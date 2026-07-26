@@ -1,0 +1,88 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { query } from '@/lib/db';
+import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
+
+export async function GET(request: NextRequest) {
+  try {
+    const token = extractTokenFromHeader(request.headers.get('authorization') || '');
+    if (!token) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const decoded = verifyToken(token);
+    if (!decoded) {
+      return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
+    }
+
+    const conversationId = request.nextUrl.searchParams.get('conversationId');
+    const limit = parseInt(request.nextUrl.searchParams.get('limit') || '20');
+
+    if (!conversationId) {
+      return NextResponse.json(
+        { error: 'Conversation ID is required' },
+        { status: 400 }
+      );
+    }
+
+    const messages = await query(
+      `SELECT m.*, u.first_name, u.last_name, u.avatar_url
+       FROM messages m
+       JOIN users u ON m.sender_id = u.id
+       WHERE m.conversation_id = ? AND m.is_deleted = false
+       ORDER BY m.created_at DESC
+       LIMIT ?`,
+      [parseInt(conversationId), limit]
+    );
+
+    return NextResponse.json(messages);
+  } catch (error) {
+    console.error('Get messages error:', error);
+    return NextResponse.json(
+      { error: 'Failed to fetch messages' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const token = extractTokenFromHeader(request.headers.get('authorization') || '');
+    if (!token) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const decoded = verifyToken(token);
+    if (!decoded) {
+      return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
+    }
+
+    const { conversationId, content, mediaUrl, mediaType } = await request.json();
+
+    if (!conversationId || !content) {
+      return NextResponse.json(
+        { error: 'Conversation ID and content are required' },
+        { status: 400 }
+      );
+    }
+
+    const result = await query(
+      `INSERT INTO messages (conversation_id, sender_id, content, media_url, media_type)
+       VALUES (?, ?, ?, ?, ?)`,
+      [conversationId, decoded.id, content, mediaUrl, mediaType]
+    );
+
+    return NextResponse.json(
+      {
+        message: 'Message sent',
+        messageId: (result as any).insertId,
+      },
+      { status: 201 }
+    );
+  } catch (error) {
+    console.error('Send message error:', error);
+    return NextResponse.json(
+      { error: 'Failed to send message' },
+      { status: 500 }
+    );
+  }
+}
