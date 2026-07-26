@@ -1,0 +1,228 @@
+╔════════════════════════════════════════════════════════════════════════════╗
+║                                                                            ║
+║              🚀 PLANETSCALE QUICK START (10 MINUTES)                       ║
+║                                                                            ║
+║         Free MySQL hosting - No credit card needed!                         ║
+║                                                                            ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+STEP 1: Create PlanetScale Account (2 minutes)
+───────────────────────────────────────────────
+  1. Go to: https://app.planetscale.com/sign-up
+  2. Click "Sign up with GitHub" (easiest)
+  3. Authorize GitHub
+  4. Verify email
+  5. Create organization (any name is fine)
+  
+  ✅ DONE
+
+
+STEP 2: Create Database (1 minute)
+──────────────────────────────────
+  1. Click "Create a database"
+  2. Database name: onecircle
+  3. Region: US East (or your region)
+  4. Click "Create database"
+  5. Wait 30 seconds...
+  
+  ✅ DONE
+
+
+STEP 3: Get Connection String (1 minute)
+─────────────────────────────────────────
+  1. In dashboard, click your "onecircle" database
+  2. Click "Connect" button (top right)
+  3. Select "Node.js" from dropdown
+  4. You'll see a connection string:
+  
+     mysql://user1234:abc123def@mysql.planetscale.com:3306/onecircle?sslaccept=strict
+  
+  5. Copy the entire string
+  
+  ✅ DONE
+
+
+STEP 4: Update Your Project (1 minute)
+──────────────────────────────────────
+  From the connection string above, extract:
+  
+  HOST = mysql.planetscale.com
+  USER = user1234
+  PASSWORD = abc123def
+  DATABASE = onecircle
+  PORT = 3306
+  
+  Now update your .env.local:
+  ────────────────────────────
+  
+  MYSQL_HOST=mysql.planetscale.com
+  MYSQL_USER=user1234
+  MYSQL_PASSWORD=abc123def
+  MYSQL_DATABASE=onecircle
+  MYSQL_PORT=3306
+  
+  Replace with YOUR values from connection string!
+  
+  ✅ DONE
+
+
+STEP 5: Import Schema (1 minute)
+───────────────────────────────
+  Run this command:
+  
+  $ node scripts/planetscale-migrate.js
+  
+  This script will:
+  - Test the connection
+  - Import database schema
+  - Create sample user
+  - Show success message
+  
+  ✅ DONE
+
+
+STEP 6: Test Everything (1 minute)
+──────────────────────────────────
+  In terminal:
+  
+  $ pnpm dev
+  
+  In another terminal:
+  
+  $ curl http://localhost:3000/api/health/check | jq
+  
+  Should show:
+  
+  {
+    "status": "healthy",
+    "database": { "connected": true, ... }
+  }
+  
+  ✅ DONE
+
+
+STEP 7: Visit Your App (1 minute)
+─────────────────────────────────
+  1. Open browser: http://localhost:3000
+  2. Click "Sign Up"
+  3. Create an account
+  4. Boom! You're in!
+  
+  ✅ DONE - 10 MINUTES COMPLETE!
+
+═══════════════════════════════════════════════════════════════════════════════
+
+REFERENCE: How to Extract Connection String
+
+If your connection string looks like:
+  mysql://user1234:abc123@mysql.planetscale.com:3306/onecircle?sslaccept=strict
+
+Then extract:
+  MYSQL_USER=user1234
+  MYSQL_PASSWORD=abc123
+  MYSQL_HOST=mysql.planetscale.com
+  MYSQL_PORT=3306
+  MYSQL_DATABASE=onecircle
+
+═══════════════════════════════════════════════════════════════════════════════
+
+TROUBLESHOOTING
+
+Problem: "Connection refused" error
+Solution:
+  1. Check .env.local has correct host: mysql.planetscale.com
+  2. Verify username/password are correct
+  3. Run: node scripts/planetscale-migrate.js again
+
+Problem: "Authentication failed"
+Solution:
+  1. Go to PlanetScale dashboard
+  2. Click your database
+  3. Click "Connect"
+  4. Get fresh credentials
+  5. Update .env.local
+  6. Try again: pnpm dev
+
+Problem: "Table doesn't exist"
+Solution:
+  1. Run: node scripts/planetscale-migrate.js
+  2. This imports the database schema
+
+Problem: Can't find connection string
+Solution:
+  1. Go to: https://app.planetscale.com
+  2. Click your "onecircle" database
+  3. Click "Connect" (top right)
+  4. Select "Node.js"
+  5. Copy the string
+
+═══════════════════════════════════════════════════════════════════════════════
+
+MANAGING YOUR DATABASE
+
+View your data online:
+  1. Go to: https://app.planetscale.com
+  2. Click "onecircle" database
+  3. Click "Console" tab
+  4. Write SQL queries to see your data
+
+Example queries:
+  SELECT * FROM users;
+  SELECT * FROM posts;
+  SELECT COUNT(*) FROM users;
+
+═══════════════════════════════════════════════════════════════════════════════
+
+FREE TIER LIMITS
+
+✅ 5GB Storage (plenty for millions of users!)
+✅ Unlimited connections
+✅ Unlimited queries
+✅ Unlimited users
+✅ Automatic backups
+✅ High availability
+
+Upgrade anytime if needed (but free tier is great for getting started!)
+
+═══════════════════════════════════════════════════════════════════════════════
+
+COMMANDS QUICK REFERENCE
+
+Create database on PlanetScale:
+  https://app.planetscale.com/sign-up → Create database → onecircle
+
+Get connection string:
+  PlanetScale dashboard → onecircle → Connect → Node.js
+
+Update .env.local:
+  nano .env.local (or open in your editor)
+
+Import schema:
+  node scripts/planetscale-migrate.js
+
+Start dev server:
+  pnpm dev
+
+Test connection:
+  curl http://localhost:3000/api/health/check | jq
+
+View data in browser:
+  https://app.planetscale.com → onecircle → Console
+
+═══════════════════════════════════════════════════════════════════════════════
+
+THAT'S IT! 🎉
+
+Your OneCircle app is now connected to PlanetScale MySQL!
+
+Next:
+  1. Customize your app
+  2. Add users and posts
+  3. Deploy when ready
+  4. Scale if it gets popular
+
+Questions? See: PLANETSCALE_SETUP.md for detailed guide
+
+Happy building! 🚀
+
+═══════════════════════════════════════════════════════════════════════════════
