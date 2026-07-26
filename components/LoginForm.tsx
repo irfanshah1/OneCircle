@@ -19,9 +19,11 @@ export function LoginForm() {
     setLoading(true);
 
     try {
+      console.log('[v0] Attempting login with:', email);
       await login(email, password);
       router.push('/feed');
     } catch (err: any) {
+      console.log('[v0] Login error:', err);
       setError(err.message || 'Login failed');
     } finally {
       setLoading(false);
