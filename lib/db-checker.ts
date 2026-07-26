@@ -20,6 +20,9 @@ export async function checkDatabaseConnection(): Promise<CheckResult> {
       waitForConnections: true,
       connectionLimit: 1,
       queueLimit: 0,
+      ssl: {
+        rejectUnauthorized: false,
+      },
     });
 
     // Test the connection
@@ -80,6 +83,9 @@ export async function testDatabaseOperations(): Promise<CheckResult> {
       password: process.env.DB_PASSWORD,
       database: process.env.DB_NAME,
       port: parseInt(process.env.DB_PORT || '3306'),
+      ssl: {
+        rejectUnauthorized: false,
+      },
     });
 
     // Test read
