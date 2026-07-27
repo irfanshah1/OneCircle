@@ -15,20 +15,16 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Protected routes require authentication
-  const token = request.cookies.get('auth-token')?.value;
-
   // For API routes, check Authorization header
   if (pathname.startsWith('/api/')) {
     // API routes handle auth via Authorization header
     return NextResponse.next();
   }
 
-  // For page routes, redirect to login if no token
-  if (!token && pathname.startsWith('/feed')) {
-    return NextResponse.redirect(new URL('/login', request.url));
-  }
-
+  // Page routes (e.g. /feed) are guarded client-side in Feed.tsx via useAuth(),
+  // since auth state lives in localStorage, not a cookie. Middleware runs on
+  // the server/edge and has no access to localStorage, so it can't check auth
+  // here without a real auth cookie being set at login.
   return NextResponse.next();
 }
 
