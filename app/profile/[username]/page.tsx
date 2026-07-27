@@ -30,7 +30,7 @@ type TabKey = 'timeline' | 'photos' | 'friends' | 'about';
 export default function ProfilePage() {
   const params = useParams<{ username: string }>();
   const router = useRouter();
-  const { user: currentUser, logout, isAuthenticated, loading: authLoading } = useAuth();
+  const { user: currentUser, logout, isAuthenticated, loading: authLoading, refreshUser } = useAuth();
 
   const [tab, setTab] = useState<TabKey>('timeline');
   const [actionBusy, setActionBusy] = useState(false);
@@ -535,6 +535,7 @@ export default function ProfilePage() {
           onSaved={() => {
             invalidateSWRCache(`profile:${params.username}`);
             refreshProfile();
+            if (viewer.isOwnProfile) refreshUser();
           }}
         />
       )}

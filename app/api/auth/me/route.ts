@@ -1,0 +1,41 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { queryOne } from '@/lib/db';
+import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
+
+// Lets the client refresh its cached `user` object (localStorage) with
+// current DB values — used on app mount and right after profile edits, so
+// the header avatar/name never goes stale between logins.
+export async function GET(request: NextRequest) {
+  try {
+    const token = extractTokenFromHeader(request.headers.get('authorization') || '');
+    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    const decoded = verifyToken(token);
+    if (!decoded) return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
+
+    const user = await queryOne(
+      `SELECT id, username, display_name, email, avatar_url, avatar_position_x,
+              avatar_position_y, bio, is_verified
+       FROM users WHERE id = ?`,
+      [decoded.id]
+    );
+    if (!user) return NextResponse.json({ error: 'User not found' }, { status: 404 });
+
+    return NextResponse.json({
+      user: {
+        id: user.id,
+        username: user.username,
+        displayName: user.display_name,
+        email: user.email,
+        avatarUrl: user.avatar_url,
+        avatarPositionX: user.avatar_position_x,
+        avatarPositionY: user.avatar_position_y,
+        bio: user.bio,
+        isVerified: !!user.is_verified,
+      },
+    });
+  } catch (error: any) {
+    console.error('Get me error:', error);
+    return NextResponse.json({ error: 'Failed to fetch user', detail: error?.message }, { status: 500 });
+  }
+}
