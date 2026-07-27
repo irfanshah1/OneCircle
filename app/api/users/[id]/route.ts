@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
+import { canViewField, canViewFullProfile, canShowFollowButton, canSendFriendRequest, areFriends } from '@/lib/privacy';
 
 async function resolveUserId(idOrUsername: string): Promise<number | null> {
   if (/^\d+$/.test(idOrUsername)) return parseInt(idOrUsername, 10);
@@ -24,8 +25,9 @@ export async function GET(
 
     const user = await queryOne(
       `SELECT id, username, display_name, bio, avatar_url, avatar_position_x, avatar_position_y,
-              cover_url, cover_position_x, cover_position_y, is_verified, is_private,
-              friend_request_privacy, created_at
+              cover_url, cover_position_x, cover_position_y, is_verified, is_private, role,
+              friend_request_privacy, avatar_privacy, cover_privacy, bio_privacy,
+              friends_list_privacy, accept_follow_requests, created_at
        FROM users WHERE id = ?`,
       [userId]
     );
@@ -34,13 +36,32 @@ export async function GET(
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
+    const isOwnProfile = viewerId === userId;
+
     const details = await queryOne(
       `SELECT workplace, job_title, college, high_school, current_city, hometown,
               relationship_status, website, nickname, birthday, birth_year_visible,
-              gender, custom_gender, languages, religious_views, political_views
+              gender, custom_gender, pronouns, languages, religious_views, political_views,
+              contact_email, mobile_phone, work_education_privacy, places_privacy,
+              relationship_privacy, basic_info_privacy, contact_info_privacy
        FROM user_profile_details WHERE user_id = ?`,
       [userId]
     );
+
+    const socialLinks = (await query(
+      `SELECT id, platform, url, position FROM user_social_links WHERE user_id = ? ORDER BY position ASC, id ASC`,
+      [userId]
+    )) as any[];
+
+    const familyMembers = (await query(
+      `SELECT f.id, f.relationship_type, f.display_name, f.related_user_id, f.status,
+              u.username AS related_username, u.display_name AS related_display_name, u.avatar_url AS related_avatar_url
+       FROM user_family_members f
+       LEFT JOIN users u ON u.id = f.related_user_id
+       WHERE f.user_id = ? AND (f.status = 'confirmed' OR ? = 1)
+       ORDER BY f.id ASC`,
+      [userId, isOwnProfile ? 1 : 0]
+    )) as any[];
 
     const stats = await queryOne(
       `SELECT
@@ -52,12 +73,15 @@ export async function GET(
     );
 
     let viewerContext: Record<string, any> = {
-      isOwnProfile: viewerId === userId,
+      isOwnProfile,
       isFollowing: false,
+      isFriend: false,
       friendStatus: null as 'accepted' | 'incoming_pending' | 'outgoing_pending' | null,
+      canShowFollowButton: canShowFollowButton(user),
+      canSendFriendRequest: false,
     };
 
-    if (viewerId && viewerId !== userId) {
+    if (viewerId && !isOwnProfile) {
       const follow = await queryOne(
         'SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?',
         [viewerId, userId]
@@ -72,24 +96,88 @@ export async function GET(
       );
       if (fr && fr.status === 'accepted') {
         viewerContext.friendStatus = 'accepted';
+        viewerContext.isFriend = true;
       } else if (fr && fr.status === 'pending') {
         viewerContext.friendStatus =
           fr.recipient_id === viewerId ? 'incoming_pending' : 'outgoing_pending';
         viewerContext.friendRequestId = fr.id;
       }
+      viewerContext.canSendFriendRequest =
+        !viewerContext.friendStatus && (await canSendFriendRequest(viewerId, user));
+    }
+
+    // Whole-profile lock: private account + not a friend -> only the basics are shown.
+    const restricted = !(await canViewFullProfile(viewerId, user));
+
+    // Per-field Facebook-style audiences (still apply even when not fully restricted).
+    const [showAvatar, showCover, showBio, showFriendsList] = await Promise.all([
+      canViewField(viewerId, user, 'avatar'),
+      canViewField(viewerId, user, 'cover'),
+      canViewField(viewerId, user, 'bio'),
+      canViewField(viewerId, user, 'friends_list'),
+    ]);
+
+    if (!showAvatar) user.avatar_url = null;
+    if (!showCover) user.cover_url = null;
+    if (!showBio) user.bio = null;
+
+    // About-section sub-audiences (work/education, places, relationship, contact) —
+    // same "friends floor when locked" rule as the field-level ones above.
+    let visibleDetails = details;
+    if (details && !isOwnProfile) {
+      const gate = async (audience: string | undefined) => {
+        let a = (audience as any) || 'public';
+        if (!['public', 'friends', 'only_me'].includes(a)) a = 'public';
+        if (user.is_private && a === 'public') a = 'friends';
+        if (a === 'only_me') return false;
+        if (a === 'friends') return areFriends(viewerId, userId);
+        return true;
+      };
+      const [showWork, showPlaces, showRelationship, showBasic, showContact] = await Promise.all([
+        gate(details.work_education_privacy),
+        gate(details.places_privacy),
+        gate(details.relationship_privacy),
+        gate(details.basic_info_privacy),
+        gate(details.contact_info_privacy),
+      ]);
+      visibleDetails = { ...details };
+      if (!showWork) { visibleDetails.workplace = null; visibleDetails.job_title = null; visibleDetails.college = null; visibleDetails.high_school = null; }
+      if (!showPlaces) { visibleDetails.current_city = null; visibleDetails.hometown = null; }
+      if (!showRelationship) visibleDetails.relationship_status = null;
+      if (!showBasic) { visibleDetails.gender = null; visibleDetails.custom_gender = null; visibleDetails.pronouns = null; visibleDetails.languages = null; visibleDetails.religious_views = null; visibleDetails.political_views = null; if (!visibleDetails.birth_year_visible) visibleDetails.birthday = visibleDetails.birthday; }
+      if (!showContact) { visibleDetails.contact_email = null; visibleDetails.mobile_phone = null; }
     }
 
     return NextResponse.json({
       ...user,
       ...stats,
-      details: details || null,
+      details: visibleDetails || null,
+      socialLinks,
+      familyMembers,
+      restricted,
       viewer: viewerContext,
+      friendsListVisible: showFriendsList,
     });
   } catch (error) {
     console.error('Get user error:', error);
     return NextResponse.json({ error: 'Failed to fetch user' }, { status: 500 });
   }
 }
+
+const ALLOWED_USER_FIELDS = [
+  'display_name', 'bio', 'avatar_url', 'avatar_position_x', 'avatar_position_y',
+  'cover_url', 'cover_position_x', 'cover_position_y', 'is_private',
+  'friend_request_privacy', 'message_privacy', 'avatar_privacy', 'cover_privacy',
+  'bio_privacy', 'friends_list_privacy', 'accept_follow_requests',
+];
+
+const ALLOWED_DETAIL_FIELDS = [
+  'workplace', 'job_title', 'college', 'high_school', 'current_city', 'hometown',
+  'relationship_status', 'website', 'nickname', 'birthday', 'birth_year_visible',
+  'gender', 'custom_gender', 'pronouns', 'languages', 'religious_views', 'political_views',
+  'contact_email', 'mobile_phone', 'work_education_privacy', 'places_privacy',
+  'relationship_privacy', 'basic_info_privacy', 'contact_info_privacy',
+];
 
 export async function PUT(
   request: NextRequest,
@@ -107,17 +195,41 @@ export async function PUT(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const updates = await request.json();
-    const ALLOWED = ['display_name', 'bio', 'avatar_url', 'cover_url', 'is_private'];
-    const fields = Object.keys(updates).filter((key) => ALLOWED.includes(key));
+    const body = await request.json();
+    const updates = body.user || body; // accept either { user, details } or flat legacy body
+    const detailUpdates = body.details || {};
 
+    const fields = Object.keys(updates).filter((key) => ALLOWED_USER_FIELDS.includes(key));
     if (fields.length) {
+      // Locking the account resets accept_follow_requests, mirroring the old setPrivacy() rule.
+      if (updates.is_private === true || updates.is_private === 1) {
+        updates.accept_follow_requests = false;
+        if (!fields.includes('accept_follow_requests')) fields.push('accept_follow_requests');
+      }
       const setClause = fields.map((key) => `${key} = ?`).join(', ');
       const values = fields.map((key) => updates[key]);
       await query(`UPDATE users SET ${setClause}, updated_at = NOW() WHERE id = ?`, [
         ...values,
         userId,
       ]);
+    }
+
+    const detailFields = Object.keys(detailUpdates).filter((key) => ALLOWED_DETAIL_FIELDS.includes(key));
+    if (detailFields.length) {
+      const existing = await queryOne('SELECT user_id FROM user_profile_details WHERE user_id = ?', [userId]);
+      if (existing) {
+        const setClause = detailFields.map((key) => `${key} = ?`).join(', ');
+        const values = detailFields.map((key) => detailUpdates[key]);
+        await query(`UPDATE user_profile_details SET ${setClause}, updated_at = NOW() WHERE user_id = ?`, [
+          ...values,
+          userId,
+        ]);
+      } else {
+        const cols = ['user_id', ...detailFields];
+        const placeholders = cols.map(() => '?').join(', ');
+        const values = [userId, ...detailFields.map((key) => detailUpdates[key])];
+        await query(`INSERT INTO user_profile_details (${cols.join(', ')}) VALUES (${placeholders})`, values);
+      }
     }
 
     return NextResponse.json({ message: 'Profile updated successfully' });
