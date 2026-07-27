@@ -82,7 +82,7 @@ export function Header({ user, onLogout }: HeaderProps) {
       className="sticky top-0 z-50 border-b"
       style={{ background: 'var(--oc-paper-raised)', borderColor: 'var(--oc-line)', backdropFilter: 'blur(8px)' }}
     >
-      <div className="max-w-6xl mx-auto flex items-center gap-3 px-4 h-16">
+      <div className="max-w-[1440px] mx-auto flex items-center gap-3 px-3 h-16">
         <Link href="/feed" className="flex items-center gap-2 shrink-0" aria-label="OneCircle home">
           <span className="oc-logo-mark" aria-hidden="true" />
           <span className="font-display font-semibold text-lg hidden sm:inline" style={{ color: 'var(--oc-ink)' }}>
