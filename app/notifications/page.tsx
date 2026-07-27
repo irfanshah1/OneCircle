@@ -1,0 +1,213 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '@/hooks/useAuth';
+import { Header } from '@/components/Header';
+import {
+  Loader2, UserPlus, UserCheck, Users, Heart, MessageCircle, AtSign, X,
+} from 'lucide-react';
+
+interface NotificationRow {
+  id: number;
+  recipient_id: number;
+  actor_id: number;
+  type: 'follow' | 'reaction' | 'comment' | 'mention' | 'friend_request' | 'friend_accept' | 'message_mention';
+  post_id: number | null;
+  comment_id: number | null;
+  message_id: number | null;
+  is_read: number;
+  created_at: string;
+  username: string;
+  display_name: string;
+  avatar_url: string | null;
+}
+
+function authHeaders(): Record<string, string> {
+  const token = localStorage.getItem('token');
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+const TYPE_META: Record<NotificationRow['type'], { verb: string; Icon: any; color: string }> = {
+  friend_request: { verb: 'sent you a friend request', Icon: UserPlus, color: 'var(--oc-violet)' },
+  friend_accept: { verb: 'accepted your friend request', Icon: UserCheck, color: 'var(--oc-violet)' },
+  follow: { verb: 'started following you', Icon: Users, color: 'var(--oc-violet)' },
+  reaction: { verb: 'reacted to your post', Icon: Heart, color: '#e0245e' },
+  comment: { verb: 'commented on your post', Icon: MessageCircle, color: 'var(--oc-violet)' },
+  mention: { verb: 'mentioned you in a post', Icon: AtSign, color: 'var(--oc-violet)' },
+  message_mention: { verb: 'mentioned you in a message', Icon: AtSign, color: 'var(--oc-violet)' },
+};
+
+function targetHref(n: NotificationRow): string {
+  switch (n.type) {
+    case 'friend_request':
+      return '/friends';
+    case 'friend_accept':
+    case 'follow':
+      return `/profile/${n.username}`;
+    case 'message_mention':
+      return '/messages';
+    default:
+      return '/feed';
+  }
+}
+
+function timeAgo(iso: string): string {
+  const diffMs = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h`;
+  const days = Math.floor(hrs / 24);
+  if (days < 7) return `${days}d`;
+  return new Date(iso).toLocaleDateString();
+}
+
+export default function NotificationsPage() {
+  const router = useRouter();
+  const { user, logout, isAuthenticated, loading: authLoading } = useAuth();
+  const [items, setItems] = useState<NotificationRow[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/notifications?limit=50', { headers: authHeaders() });
+      setItems(res.ok ? await res.json() : []);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (authLoading) return;
+    if (!isAuthenticated) {
+      router.push('/login');
+      return;
+    }
+    load();
+  }, [authLoading, isAuthenticated, router, load]);
+
+  const markRead = async (id: number) => {
+    setItems((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: 1 } : n)));
+    try {
+      await fetch('/api/notifications', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ notificationId: id }),
+      });
+    } catch {
+      // best-effort
+    }
+  };
+
+  const markAllRead = async () => {
+    setItems((prev) => prev.map((n) => ({ ...n, is_read: 1 })));
+    try {
+      await fetch('/api/notifications', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ markAll: true }),
+      });
+    } catch {
+      load();
+    }
+  };
+
+  const removeOne = async (id: number, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setItems((prev) => prev.filter((n) => n.id !== id));
+    try {
+      await fetch(`/api/notifications?notificationId=${id}`, { method: 'DELETE', headers: authHeaders() });
+    } catch {
+      load();
+    }
+  };
+
+  const unreadCount = items.filter((n) => !n.is_read).length;
+
+  if (authLoading || !user) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin" style={{ color: 'var(--oc-violet)' }} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen" style={{ background: 'var(--oc-paper)' }}>
+      <Header user={user} onLogout={() => { logout(); router.push('/login'); }} />
+
+      <div className="max-w-3xl mx-auto px-4 py-8">
+        <div className="flex items-center justify-between mb-4">
+          <h1 className="font-display font-bold text-2xl" style={{ color: 'var(--oc-ink)' }}>Notifications</h1>
+          {unreadCount > 0 && (
+            <button onClick={markAllRead} className="oc-btn-ghost px-3.5 py-1.5 text-sm">
+              Mark all as read
+            </button>
+          )}
+        </div>
+
+        {loading ? (
+          <Loader2 className="w-6 h-6 animate-spin mx-auto my-10" style={{ color: 'var(--oc-violet)' }} />
+        ) : items.length === 0 ? (
+          <p className="oc-muted text-center py-16">You're all caught up — no notifications yet.</p>
+        ) : (
+          <div className="space-y-2">
+            {items.map((n) => {
+              const meta = TYPE_META[n.type] || TYPE_META.mention;
+              const Icon = meta.Icon;
+              return (
+                <Link
+                  key={n.id}
+                  href={targetHref(n)}
+                  onClick={() => !n.is_read && markRead(n.id)}
+                  className="oc-card p-3 flex items-center gap-3 relative group"
+                  style={{ background: n.is_read ? undefined : 'var(--oc-line)' }}
+                >
+                  <div className="w-11 h-11 rounded-full overflow-hidden shrink-0 relative" style={{ background: 'var(--oc-line)' }}>
+                    {n.avatar_url ? (
+                      <img src={n.avatar_url} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      <span className="w-full h-full flex items-center justify-center font-bold text-sm" style={{ color: 'var(--oc-ink-muted)' }}>
+                        {n.display_name?.[0]}
+                      </span>
+                    )}
+                    <span
+                      className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center border-2"
+                      style={{ background: 'var(--oc-paper-raised)', borderColor: 'var(--oc-paper-raised)', color: meta.color }}
+                    >
+                      <Icon size={11} />
+                    </span>
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm leading-snug" style={{ color: 'var(--oc-ink)' }}>
+                      <span className="font-semibold">{n.display_name}</span> {meta.verb}
+                    </p>
+                    <p className="text-xs oc-muted mt-0.5">{timeAgo(n.created_at)}</p>
+                  </div>
+
+                  {!n.is_read && (
+                    <span className="w-2 h-2 rounded-full shrink-0" style={{ background: 'var(--oc-violet)' }} aria-hidden="true" />
+                  )}
+
+                  <button
+                    onClick={(e) => removeOne(n.id, e)}
+                    aria-label="Dismiss notification"
+                    className="opacity-0 group-hover:opacity-100 transition-opacity shrink-0 p-1 rounded-full hover:bg-black/10"
+                  >
+                    <X size={14} />
+                  </button>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
