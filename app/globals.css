@@ -161,3 +161,131 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* =========================================================================
+   OneCircle brand tokens â€” ported from the old PHP site's style.css so the
+   new Next.js app keeps the same "orbit ring" identity, palette, and card
+   language. See /assets/css/style.css in the old codebase for the source.
+   ========================================================================= */
+:root {
+  --oc-paper:        #F3F4F8;
+  --oc-paper-raised: #FFFFFF;
+  --oc-ink:          #1A1A26;
+  --oc-ink-muted:    #5B5B6E;
+  --oc-line:         #E3E3EE;
+  --oc-violet:       #6D4AFF;
+  --oc-violet-ink:   #5636D6;
+  --oc-coral:        #FF6B57;
+  --oc-teal:         #14B8A6;
+  --oc-danger:       #E6484B;
+  --oc-focus:        #6D4AFF;
+}
+
+.dark {
+  --oc-paper:        #101018;
+  --oc-paper-raised: #17171F;
+  --oc-ink:          #F1F1F6;
+  --oc-ink-muted:    #9797AC;
+  --oc-line:         #2B2B39;
+  --oc-violet:       #8A6DFF;
+  --oc-violet-ink:   #A796FF;
+  --oc-coral:        #FF8471;
+  --oc-teal:         #2DD4BF;
+  --oc-danger:       #FF6B6E;
+  --oc-focus:        #8A6DFF;
+}
+
+.font-display {
+  font-family: 'Space Grotesk', 'Inter', ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Signature: orbit ring around story / logo / profile avatars. */
+.oc-orbit-ring {
+  background: conic-gradient(from 210deg, var(--oc-coral), var(--oc-violet), var(--oc-teal), var(--oc-coral));
+  padding: 3px;
+  border-radius: 9999px;
+  display: inline-flex;
+}
+.oc-orbit-ring--seen { background: var(--oc-line); }
+.oc-orbit-ring > .oc-orbit-inner {
+  background: var(--oc-paper);
+  border-radius: 9999px;
+  padding: 2px;
+}
+
+.oc-logo-mark {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  background: conic-gradient(from 210deg, var(--oc-coral), var(--oc-violet), var(--oc-teal), var(--oc-coral));
+  flex-shrink: 0;
+}
+.oc-logo-mark::after {
+  content: '';
+  position: absolute;
+  top: 6px; left: 6px;
+  width: 12px; height: 12px;
+  border-radius: 9999px;
+  background: var(--oc-paper);
+  box-shadow: 12px 10px 0 -2px var(--oc-paper-raised);
+}
+
+.oc-card {
+  background: var(--oc-paper-raised);
+  border: 1px solid var(--oc-line);
+  border-radius: 1rem;
+}
+
+.oc-btn-primary {
+  background: var(--oc-violet);
+  color: white;
+  border-radius: 9999px;
+  font-weight: 600;
+  transition: background-color 150ms ease, transform 100ms ease;
+}
+.oc-btn-primary:hover { background: var(--oc-violet-ink); }
+.oc-btn-primary:active { transform: scale(0.98); }
+.oc-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.oc-btn-ghost {
+  background: transparent;
+  color: var(--oc-ink);
+  border: 1px solid var(--oc-line);
+  border-radius: 9999px;
+  transition: background-color 150ms ease;
+}
+.oc-btn-ghost:hover { background: var(--oc-line); }
+
+.oc-btn-danger {
+  background: transparent;
+  color: var(--oc-danger);
+  border: 1px solid var(--oc-line);
+  border-radius: 9999px;
+}
+.oc-btn-danger:hover { background: rgba(230, 72, 75, 0.08); }
+
+.oc-input {
+  background: var(--oc-paper-raised);
+  border: 1px solid var(--oc-line);
+  color: var(--oc-ink);
+  border-radius: 0.75rem;
+}
+.oc-input::placeholder { color: var(--oc-ink-muted); }
+.oc-input:focus { outline: none; border-color: var(--oc-violet); }
+
+.oc-muted { color: var(--oc-ink-muted); }
+.oc-border { border-color: var(--oc-line); }
+.oc-bg { background: var(--oc-paper); }
+.oc-badge {
+  min-width: 18px; height: 18px;
+  padding: 0 4px;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 600;
+  color: white;
+  background: var(--oc-coral);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
