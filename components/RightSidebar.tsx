@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
-import { useActiveStatus, sortByRecentActivity, ACTIVE_STATUS_POLL_MS } from '@/lib/activeStatus';
+import { useActiveStatus, sortByRecentActivity, useActiveStatusPolling } from '@/lib/activeStatus';
 
 interface PersonRow {
   id: number;
@@ -83,20 +83,7 @@ export function RightSidebar() {
     }
   }, []);
 
-  useEffect(() => {
-    load();
-    const interval = setInterval(() => {
-      if (document.visibilityState === 'visible') load();
-    }, ACTIVE_STATUS_POLL_MS);
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') load();
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      clearInterval(interval);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, [load]);
+  useActiveStatusPolling(load);
 
   const resolveRequest = async (requestId: number, action: 'accept' | 'decline') => {
     setPending((prev) => prev.filter((p) => p.request_id !== requestId));
