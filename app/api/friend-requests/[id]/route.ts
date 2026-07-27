@@ -5,8 +5,9 @@ import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 // PATCH /api/friend-requests/:id  { action: 'accept' | 'decline' }
 export async function PATCH(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  props: { params: Promise<{ id: string }> }
 ) {
+  const params = await props.params;
   try {
     const token = extractTokenFromHeader(request.headers.get('authorization') || '');
     if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
