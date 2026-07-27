@@ -11,8 +11,9 @@ async function resolveUserId(idOrUsername: string): Promise<number | null> {
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  props: { params: Promise<{ id: string }> }
 ) {
+  const params = await props.params;
   try {
     const userId = await resolveUserId(params.id);
     if (!userId) {
@@ -184,8 +185,9 @@ const ALLOWED_DETAIL_FIELDS = [
 
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  props: { params: Promise<{ id: string }> }
 ) {
+  const params = await props.params;
   try {
     const token = extractTokenFromHeader(request.headers.get('authorization') || '');
     if (!token) {
