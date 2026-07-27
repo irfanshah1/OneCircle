@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 // -----------------------------------------------------------------------
 // OneCircle "active status" system
@@ -26,11 +26,14 @@ const DHAKA_TZ = 'Asia/Dhaka';
 export const ONLINE_THRESHOLD_MS = 5 * 60 * 1000; // 5 minutes
 
 /** How often the client re-pings the heartbeat endpoint while active. */
-export const HEARTBEAT_INTERVAL_MS = 60 * 1000; // 1 minute
+export const HEARTBEAT_INTERVAL_MS = 15 * 1000; // 15 seconds
 
 /** How often status-bearing lists/profiles silently re-fetch, so "Active
- *  now" / online dots update on their own instead of only on page reload. */
-export const ACTIVE_STATUS_POLL_MS = 20 * 1000; // 20 seconds
+ *  now" / online dots update on their own instead of only on page reload.
+ *  Kept as low as is reasonable for a polling (non-websocket) system -
+ *  going much faster starts to strain the DB connection pool and gains
+ *  little, since the heartbeat itself only ticks every HEARTBEAT_INTERVAL_MS. */
+export const ACTIVE_STATUS_POLL_MS = 5 * 1000; // 5 seconds
 
 function parseDbTimestamp(value: string | Date | null | undefined): Date | null {
   if (!value) return null;
@@ -132,4 +135,60 @@ export function useActiveStatus(
     return () => clearInterval(id);
   }, [tickMs]);
   return getActiveStatus(lastActiveAt);
+}
+
+// -----------------------------------------------------------------------
+// Global polling bus
+//
+// Instead of every page rolling its own setInterval + visibilitychange
+// boilerplate, there's a single app-wide timer here. Any component - now
+// or in any page added later - opts in with one line:
+//
+//   useActiveStatusPolling(refetchSomething);
+//
+// and it automatically joins the shared clock: fires once immediately,
+// then every ACTIVE_STATUS_POLL_MS while the tab is visible, and again
+// the instant the tab regains focus after being backgrounded. All
+// subscribers across the whole app share the one timer, so adding more
+// live pages doesn't add more intervals.
+// -----------------------------------------------------------------------
+
+type PollListener = () => void;
+const pollListeners = new Set<PollListener>();
+let pollTimer: ReturnType<typeof setInterval> | null = null;
+
+function ensureGlobalPollTimer() {
+  if (pollTimer || typeof window === 'undefined') return;
+  pollTimer = setInterval(() => {
+    if (document.visibilityState !== 'visible') return;
+    pollListeners.forEach((fn) => fn());
+  }, ACTIVE_STATUS_POLL_MS);
+}
+
+/**
+ * Subscribes `callback` to the shared active-status polling clock. Use this
+ * for anything that should refresh live (friend lists, profile headers,
+ * conversation status, etc.) instead of writing a bespoke interval.
+ */
+export function useActiveStatusPolling(callback: () => void): void {
+  const callbackRef = useRef(callback);
+  callbackRef.current = callback;
+
+  useEffect(() => {
+    ensureGlobalPollTimer();
+    const fire = () => callbackRef.current();
+    pollListeners.add(fire);
+    fire(); // immediate first load, don't wait a full interval
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') fire();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      pollListeners.delete(fire);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 }
