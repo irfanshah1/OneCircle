@@ -42,7 +42,8 @@ export async function GET(
     }
 
     const friends = (await query(
-      `SELECT u.id, u.username, u.display_name, u.avatar_url, u.avatar_position_x, u.avatar_position_y, u.is_verified
+      `SELECT u.id, u.username, u.display_name, u.avatar_url, u.avatar_position_x, u.avatar_position_y,
+              u.is_verified, u.last_active_at
        FROM friend_requests fr
        JOIN users u ON u.id = CASE WHEN fr.sender_id = ? THEN fr.recipient_id ELSE fr.sender_id END
        WHERE fr.status = 'accepted' AND (fr.sender_id = ? OR fr.recipient_id = ?)
