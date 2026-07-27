@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { Post } from './Post';
 import { Loader2, LogOut, User, Search } from 'lucide-react';
@@ -16,26 +16,21 @@ export function Feed() {
   const [creatingPost, setCreatingPost] = useState(false);
   const [likedPosts, setLikedPosts] = useState<Set<number>>(new Set());
 
-  useEffect(() => {
-    if (!isAuthenticated) {
-      router.push('/login');
-      return;
-    }
-    fetchPosts();
-  }, [isAuthenticated]);
-
-  const fetchPosts = async () => {
+  const fetchPosts = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch('/api/posts?page=1&limit=10');
+      const token = localStorage.getItem('token');
+      const response = await fetch('/api/posts?page=1&limit=10', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       const data = await response.json();
-      
+
       if (!response.ok) {
         setError(data.error || 'Failed to fetch posts');
         setPosts([]);
       } else {
-        setPosts(data || []);
+        setPosts(Array.isArray(data) ? data : data.posts || []);
       }
     } catch (error: any) {
       setError('Failed to fetch posts');
@@ -43,7 +38,15 @@ export function Feed() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      router.push('/login');
+      return;
+    }
+    fetchPosts();
+  }, [isAuthenticated, router, fetchPosts]);
 
   const handleCreatePost = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,19 +70,43 @@ export function Feed() {
       if (response.ok) {
         setPostContent('');
         fetchPosts();
+      } else {
+        const data = await response.json().catch(() => ({}));
+        setError(data.error || 'Failed to create post');
       }
     } catch (error) {
-      // Handle error silently
+      setError('Failed to create post');
     } finally {
       setCreatingPost(false);
     }
   };
 
   const handleLike = async (postId: number) => {
+    const alreadyLiked = likedPosts.has(postId);
+
+    // Optimistic update
+    setLikedPosts((prev) => {
+      const newSet = new Set(prev);
+      if (alreadyLiked) {
+        newSet.delete(postId);
+      } else {
+        newSet.add(postId);
+      }
+      return newSet;
+    });
+
+    setPosts((prev) =>
+      prev.map((p) =>
+        p.id === postId
+          ? { ...p, likes_count: (p.likes_count || 0) + (alreadyLiked ? -1 : 1) }
+          : p
+      )
+    );
+
     try {
       const token = localStorage.getItem('token');
       const response = await fetch(`/api/posts/${postId}/like`, {
-        method: 'POST',
+        method: alreadyLiked ? 'DELETE' : 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
@@ -87,19 +114,43 @@ export function Feed() {
         body: JSON.stringify({ reactionType: 'like' }),
       });
 
-      if (response.ok) {
+      if (!response.ok) {
+        // Revert on failure
         setLikedPosts((prev) => {
           const newSet = new Set(prev);
-          if (newSet.has(postId)) {
-            newSet.delete(postId);
-          } else {
+          if (alreadyLiked) {
             newSet.add(postId);
+          } else {
+            newSet.delete(postId);
           }
           return newSet;
         });
+        setPosts((prev) =>
+          prev.map((p) =>
+            p.id === postId
+              ? { ...p, likes_count: (p.likes_count || 0) + (alreadyLiked ? 1 : -1) }
+              : p
+          )
+        );
       }
     } catch (error) {
-      // Handle error silently
+      // Revert on network error too
+      setLikedPosts((prev) => {
+        const newSet = new Set(prev);
+        if (alreadyLiked) {
+          newSet.add(postId);
+        } else {
+          newSet.delete(postId);
+        }
+        return newSet;
+      });
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === postId
+            ? { ...p, likes_count: (p.likes_count || 0) + (alreadyLiked ? 1 : -1) }
+            : p
+        )
+      );
     }
   };
 
@@ -109,6 +160,15 @@ export function Feed() {
   };
 
   if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    // Auth redirect is in-flight; avoid rendering user-dependent UI
     return (
       <div className="min-h-screen flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
@@ -135,7 +195,7 @@ export function Feed() {
           </div>
 
           <div className="flex items-center gap-4">
-            <span className="text-gray-700">{user?.firstName}</span>
+            <span className="text-gray-700">{user.firstName}</span>
             <button className="text-gray-600 hover:text-gray-900">
               <User size={24} />
             </button>
@@ -154,13 +214,14 @@ export function Feed() {
         <div className="bg-white rounded-lg shadow mb-4 p-4">
           <div className="flex items-center gap-4 mb-4">
             <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center">
-              <span className="text-white font-bold">{user?.firstName[0]}</span>
+              <span className="text-white font-bold">{user.firstName?.[0]}</span>
             </div>
             <input
               type="text"
-              placeholder={`What's on your mind, ${user?.firstName}?`}
+              placeholder={`What's on your mind, ${user.firstName}?`}
               className="flex-1 bg-gray-100 rounded-full px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
               onClick={() => document.getElementById('postForm')?.focus()}
+              readOnly
             />
           </div>
 
