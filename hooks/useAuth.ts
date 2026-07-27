@@ -13,12 +13,25 @@ export function useAuth() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Check for stored token
+    // Check for stored token + user (each useAuth() call has independent
+    // state since this isn't a Context, so every component that uses this
+    // hook needs to rehydrate from localStorage on its own mount)
     const storedToken = localStorage.getItem('token');
+    const storedUser = localStorage.getItem('user');
+
     if (storedToken) {
       setToken(storedToken);
-      // In a real app, verify token and fetch user data
     }
+
+    if (storedUser) {
+      try {
+        setUser(JSON.parse(storedUser));
+      } catch {
+        // Corrupt/stale value; clear it out so we don't crash on it again
+        localStorage.removeItem('user');
+      }
+    }
+
     setLoading(false);
   }, []);
 
