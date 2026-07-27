@@ -8,7 +8,7 @@ import { useSWRLite, invalidateSWRCache } from '@/hooks/useSWRLite';
 import { Header } from '@/components/Header';
 import { Post } from '@/components/Post';
 import { ProfileEditModal } from '@/components/ProfileEditModal';
-import { useActiveStatus } from '@/lib/activeStatus';
+import { useActiveStatus, sortByRecentActivity, ACTIVE_STATUS_POLL_MS } from '@/lib/activeStatus';
 import {
   Loader2, BadgeCheck, Lock, Briefcase, GraduationCap, School, MapPin,
   Home as HomeIcon, Heart, Link as LinkIcon, Cake, Languages, Calendar,
@@ -128,7 +128,7 @@ export default function ProfilePage() {
   );
 
   const friendsKey = tab === 'friends' && profile?.id ? `friends:${profile.id}` : null;
-  const { data: friendsData, loading: friendsLoading } = useSWRLite<any>(
+  const { data: friendsData, loading: friendsLoading, refresh: refreshFriendsList } = useSWRLite<any>(
     friendsKey,
     useCallback(async () => {
       const res = await fetch(`/api/users/${profile.id}/friends`, { headers: authHeaders() });
@@ -136,6 +136,31 @@ export default function ProfilePage() {
       return res.json();
     }, [profile?.id, authHeaders])
   );
+
+  // Active status isn't push-based (no websocket/live channel), so we poll
+  // instead: the profile being viewed silently re-fetches on an interval,
+  // which keeps the "Active now" dot/label current without the visitor
+  // having to reload the page. Paused when the tab is hidden.
+  useEffect(() => {
+    if (!profile?.id) return;
+    const interval = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      refreshProfile();
+      if (tab === 'friends') refreshFriendsList();
+    }, ACTIVE_STATUS_POLL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        refreshProfile();
+        if (tab === 'friends') refreshFriendsList();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.id, tab]);
 
   const posts = postsData?.posts || [];
   const restricted = !!postsData?.restricted;
@@ -512,7 +537,7 @@ export default function ProfilePage() {
                 <div className="oc-card p-8 text-center oc-muted">No friends to show yet.</div>
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {friendsData.friends.map((f: any) => (
+                  {sortByRecentActivity(friendsData.friends).map((f: any) => (
                     <FriendGridItem key={f.id} f={f} />
                   ))}
                 </div>
