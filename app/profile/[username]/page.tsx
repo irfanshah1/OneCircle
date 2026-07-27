@@ -57,7 +57,8 @@ export default function ProfilePage() {
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         console.error(`Profile fetch failed (${res.status}):`, body);
-        throw new Error(body.error || `Failed to load profile (status ${res.status})`);
+        const msg = body.detail || body.error || `status ${res.status}`;
+        throw new Error(body.code ? `${msg} (${body.code})` : msg);
       }
       return res.json();
     }, [params.username, authHeaders])
