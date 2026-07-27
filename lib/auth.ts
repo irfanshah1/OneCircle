@@ -7,7 +7,7 @@ const JWT_SECRET = process.env.JWT_SECRET || 'default-secret-change-me';
 export interface DecodedToken {
   id: number;
   email: string;
-  firstName: string;
+  username: string;
   iat: number;
   exp: number;
 }
@@ -23,9 +23,9 @@ export async function comparePassword(
   return bcryptjs.compare(password, hash);
 }
 
-export function generateToken(userId: number, email: string, firstName: string): string {
+export function generateToken(userId: number, email: string, username: string): string {
   return jwt.sign(
-    { id: userId, email, firstName },
+    { id: userId, email, username },
     JWT_SECRET,
     { expiresIn: '7d' }
   );
@@ -39,33 +39,43 @@ export function verifyToken(token: string): DecodedToken | null {
   }
 }
 
+// Public-safe user shape used across the app (feed, headers, profile cards)
 export async function getUserById(userId: number) {
   return queryOne(
-    `SELECT id, first_name, last_name, email, bio, avatar_url, cover_photo_url, 
-            is_verified, is_private, created_at FROM users WHERE id = ?`,
+    `SELECT id, username, display_name, email, bio, avatar_url, cover_url,
+            is_verified, is_private, role, created_at
+     FROM users WHERE id = ?`,
     [userId]
   );
 }
 
-export async function getUserByEmail(email: string) {
+// Old site allowed logging in with either username or email in one field.
+export async function getUserByIdentifier(identifier: string) {
   return queryOne(
-    `SELECT id, first_name, last_name, email, password_hash, is_active 
-     FROM users WHERE email = ?`,
-    [email]
+    `SELECT id, username, display_name, email, password_hash, status
+     FROM users WHERE email = ? OR username = ?`,
+    [identifier, identifier]
+  );
+}
+
+export async function getUserByEmailOrUsername(email: string, username: string) {
+  return queryOne(
+    `SELECT id FROM users WHERE email = ? OR username = ?`,
+    [email, username]
   );
 }
 
 export async function createUser(userData: {
-  firstName: string;
-  lastName: string;
+  username: string;
+  displayName: string;
   email: string;
   password: string;
 }) {
   const passwordHash = await hashPassword(userData.password);
   const result = await query(
-    `INSERT INTO users (first_name, last_name, email, password_hash, is_active) 
-     VALUES (?, ?, ?, ?, true)`,
-    [userData.firstName, userData.lastName, userData.email, passwordHash]
+    `INSERT INTO users (username, email, password_hash, display_name, status)
+     VALUES (?, ?, ?, ?, 'active')`,
+    [userData.username, userData.email, passwordHash, userData.displayName]
   );
   return (result as any).insertId;
 }
@@ -75,7 +85,7 @@ export async function updateUser(userId: number, updates: Record<string, any>) {
     .map((key) => `${key} = ?`)
     .join(', ');
   const values = Object.values(updates);
-  
+
   await query(`UPDATE users SET ${fields} WHERE id = ?`, [...values, userId]);
 }
 
