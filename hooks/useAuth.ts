@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { HEARTBEAT_INTERVAL_MS } from '@/lib/activeStatus';
 
 export interface User {
   id: number;
@@ -54,6 +55,34 @@ export function useAuth() {
         });
     }
   }, []);
+
+  // Active-status heartbeat: pings the server every HEARTBEAT_INTERVAL_MS
+  // (and immediately on mount / whenever the tab becomes visible again) so
+  // users.last_active_at stays fresh while the person is actually around.
+  // A backgrounded/hidden tab stops pinging, so "Active now" reflects real
+  // presence rather than just an open browser tab.
+  useEffect(() => {
+    if (!token) return;
+
+    const sendHeartbeat = () => {
+      if (document.visibilityState !== 'visible') return;
+      fetch('/api/users/heartbeat', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {
+        // best-effort; a missed heartbeat just means the status ages out
+      });
+    };
+
+    sendHeartbeat();
+    const interval = setInterval(sendHeartbeat, HEARTBEAT_INTERVAL_MS);
+    document.addEventListener('visibilitychange', sendHeartbeat);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', sendHeartbeat);
+    };
+  }, [token]);
 
   const refreshUser = async () => {
     const storedToken = localStorage.getItem('token');
