@@ -1,0 +1,496 @@
+'use client';
+
+import React, { useState } from 'react';
+import { X, Loader2, Trash2, Plus } from 'lucide-react';
+import { ImagePositionPicker } from './ImagePositionPicker';
+
+interface Props {
+  profile: any;
+  authHeaders: () => Record<string, string>;
+  onClose: () => void;
+  onSaved: () => void;
+}
+
+type TabKey = 'basic' | 'work' | 'places' | 'relationship' | 'family' | 'social' | 'privacy';
+
+const TABS: { key: TabKey; label: string }[] = [
+  { key: 'basic', label: 'Basic & photos' },
+  { key: 'work', label: 'Work & education' },
+  { key: 'places', label: 'Places' },
+  { key: 'relationship', label: 'Relationship' },
+  { key: 'family', label: 'Family' },
+  { key: 'social', label: 'Social links' },
+  { key: 'privacy', label: 'Privacy' },
+];
+
+const RELATIONSHIP_OPTIONS = [
+  ['single', 'Single'], ['in_relationship', 'In a relationship'], ['engaged', 'Engaged'],
+  ['married', 'Married'], ['complicated', "It's complicated"], ['separated', 'Separated'],
+  ['divorced', 'Divorced'], ['widowed', 'Widowed'], ['prefer_not_to_say', 'Prefer not to say'],
+];
+
+const FAMILY_TYPES = ['father', 'mother', 'sibling', 'spouse', 'partner', 'child', 'cousin', 'grandparent', 'other'];
+const SOCIAL_PLATFORMS = ['instagram', 'x_twitter', 'youtube', 'linkedin', 'tiktok', 'github', 'facebook', 'website', 'other'];
+const AUDIENCE_OPTIONS = [['public', 'Public'], ['friends', 'Friends'], ['only_me', 'Only me']];
+
+async function uploadImage(file: File, type: 'avatars' | 'covers', headers: Record<string, string>) {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('type', type);
+  const res = await fetch('/api/upload', { method: 'POST', headers, body: form });
+  if (!res.ok) throw new Error('Upload failed');
+  const data = await res.json();
+  return data.url as string;
+}
+
+export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Props) {
+  const [tab, setTab] = useState<TabKey>('basic');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [user, setUser] = useState({
+    display_name: profile.display_name || '',
+    bio: profile.bio || '',
+    avatar_url: profile.avatar_url || '',
+    avatar_position_x: Number(profile.avatar_position_x ?? 50),
+    avatar_position_y: Number(profile.avatar_position_y ?? 50),
+    cover_url: profile.cover_url || '',
+    cover_position_x: Number(profile.cover_position_x ?? 50),
+    cover_position_y: Number(profile.cover_position_y ?? 50),
+    is_private: !!profile.is_private,
+    friend_request_privacy: profile.friend_request_privacy || 'everyone',
+    accept_follow_requests: !!profile.accept_follow_requests,
+    avatar_privacy: profile.avatar_privacy || 'public',
+    cover_privacy: profile.cover_privacy || 'public',
+    bio_privacy: profile.bio_privacy || 'public',
+    friends_list_privacy: profile.friends_list_privacy || 'public',
+  });
+
+  const [details, setDetails] = useState({
+    workplace: profile.details?.workplace || '',
+    job_title: profile.details?.job_title || '',
+    college: profile.details?.college || '',
+    high_school: profile.details?.high_school || '',
+    current_city: profile.details?.current_city || '',
+    hometown: profile.details?.hometown || '',
+    relationship_status: profile.details?.relationship_status || '',
+    website: profile.details?.website || '',
+    nickname: profile.details?.nickname || '',
+    birthday: profile.details?.birthday ? String(profile.details.birthday).slice(0, 10) : '',
+    birth_year_visible: profile.details?.birth_year_visible ?? true,
+    languages: profile.details?.languages || '',
+    work_education_privacy: profile.details?.work_education_privacy || 'public',
+    places_privacy: profile.details?.places_privacy || 'public',
+    relationship_privacy: profile.details?.relationship_privacy || 'public',
+  });
+
+  const [family, setFamily] = useState<any[]>(profile.familyMembers || []);
+  const [newFamily, setNewFamily] = useState({ relationshipType: 'sibling', displayName: '', relatedUsername: '' });
+
+  const [links, setLinks] = useState<any[]>(profile.socialLinks || []);
+  const [newLink, setNewLink] = useState({ platform: 'website', url: '' });
+
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const [coverUploading, setCoverUploading] = useState(false);
+
+  const setU = (patch: Partial<typeof user>) => setUser((u) => ({ ...u, ...patch }));
+  const setD = (patch: Partial<typeof details>) => setDetails((d) => ({ ...d, ...patch }));
+
+  const handleAvatarFile = async (file: File) => {
+    setAvatarUploading(true);
+    try {
+      const url = await uploadImage(file, 'avatars', authHeaders());
+      setU({ avatar_url: url });
+    } catch {
+      setError('Avatar upload failed');
+    } finally {
+      setAvatarUploading(false);
+    }
+  };
+
+  const handleCoverFile = async (file: File) => {
+    setCoverUploading(true);
+    try {
+      const url = await uploadImage(file, 'covers', authHeaders());
+      setU({ cover_url: url });
+    } catch {
+      setError('Cover upload failed');
+    } finally {
+      setCoverUploading(false);
+    }
+  };
+
+  const addFamilyMember = async () => {
+    if (!newFamily.displayName && !newFamily.relatedUsername) return;
+    try {
+      const res = await fetch(`/api/users/${profile.id}/family`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify(newFamily),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setFamily((f) => [
+        ...f,
+        {
+          id: data.id,
+          relationship_type: newFamily.relationshipType,
+          display_name: newFamily.displayName || null,
+          related_username: newFamily.relatedUsername || null,
+          status: data.status,
+        },
+      ]);
+      setNewFamily({ relationshipType: 'sibling', displayName: '', relatedUsername: '' });
+    } catch (e: any) {
+      setError(e.message || 'Failed to add family member');
+    }
+  };
+
+  const removeFamilyMember = async (id: number) => {
+    setFamily((f) => f.filter((m) => m.id !== id));
+    await fetch(`/api/users/${profile.id}/family?memberId=${id}`, {
+      method: 'DELETE',
+      headers: authHeaders(),
+    }).catch(() => {});
+  };
+
+  const addSocialLink = async () => {
+    if (!newLink.url.trim()) return;
+    try {
+      const res = await fetch(`/api/users/${profile.id}/social-links`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify(newLink),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setLinks((l) => [...l, { id: data.id, platform: data.platform, url: data.url }]);
+      setNewLink({ platform: 'website', url: '' });
+    } catch (e: any) {
+      setError(e.message || 'Failed to add link');
+    }
+  };
+
+  const removeSocialLink = async (id: number) => {
+    setLinks((l) => l.filter((x) => x.id !== id));
+    await fetch(`/api/users/${profile.id}/social-links?linkId=${id}`, {
+      method: 'DELETE',
+      headers: authHeaders(),
+    }).catch(() => {});
+  };
+
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/users/${profile.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({
+          user: {
+            display_name: user.display_name,
+            bio: user.bio,
+            avatar_url: user.avatar_url,
+            avatar_position_x: user.avatar_position_x,
+            avatar_position_y: user.avatar_position_y,
+            cover_url: user.cover_url,
+            cover_position_x: user.cover_position_x,
+            cover_position_y: user.cover_position_y,
+            is_private: user.is_private,
+            friend_request_privacy: user.is_private ? user.friend_request_privacy : 'everyone',
+            accept_follow_requests: user.accept_follow_requests,
+            avatar_privacy: user.avatar_privacy,
+            cover_privacy: user.cover_privacy,
+            bio_privacy: user.bio_privacy,
+            friends_list_privacy: user.friends_list_privacy,
+          },
+          details: {
+            ...details,
+            birthday: details.birthday || null,
+          },
+        }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.error || 'Failed to save');
+      }
+      onSaved();
+      onClose();
+    } catch (e: any) {
+      setError(e.message || 'Failed to save');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const inputClass = 'w-full px-3 py-2 rounded-lg text-sm border';
+  const inputStyle = { background: 'var(--oc-paper)', borderColor: 'var(--oc-line)', color: 'var(--oc-ink)' };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ background: 'rgba(0,0,0,0.5)' }}
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-2xl max-h-[90vh] rounded-2xl overflow-hidden flex flex-col"
+        style={{ background: 'var(--oc-paper-raised)' }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between px-5 py-4 border-b" style={{ borderColor: 'var(--oc-line)' }}>
+          <h2 className="font-display font-semibold text-lg">Edit profile</h2>
+          <button onClick={onClose} className="oc-btn-ghost p-1.5 rounded-full">
+            <X size={18} />
+          </button>
+        </div>
+
+        <nav className="flex gap-1 px-4 pt-3 overflow-x-auto text-sm border-b" style={{ borderColor: 'var(--oc-line)' }}>
+          {TABS.map((t) => (
+            <button
+              key={t.key}
+              onClick={() => setTab(t.key)}
+              className={`px-3 py-2 whitespace-nowrap rounded-t-lg ${tab === t.key ? 'font-semibold' : 'oc-muted'}`}
+              style={tab === t.key ? { color: 'var(--oc-violet)', borderBottom: '2px solid var(--oc-violet)' } : {}}
+            >
+              {t.label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="flex-1 overflow-y-auto p-5 space-y-4 text-sm">
+          {error && (
+            <div className="p-2.5 rounded-lg" style={{ background: 'rgba(230,72,75,0.1)', color: 'var(--oc-danger)' }}>
+              {error}
+            </div>
+          )}
+
+          {tab === 'basic' && (
+            <>
+              <div>
+                <label className="block font-medium mb-1.5">Cover photo</label>
+                {user.cover_url ? (
+                  <ImagePositionPicker
+                    src={user.cover_url}
+                    posX={user.cover_position_x}
+                    posY={user.cover_position_y}
+                    onChange={(x, y) => setU({ cover_position_x: x, cover_position_y: y })}
+                    height={120}
+                  />
+                ) : (
+                  <div className="h-[120px] rounded-lg flex items-center justify-center oc-muted" style={{ background: 'var(--oc-line)' }}>
+                    No cover photo
+                  </div>
+                )}
+                <label className="oc-btn-ghost inline-block mt-2 px-3 py-1.5 text-xs cursor-pointer">
+                  {coverUploading ? <Loader2 size={14} className="animate-spin inline" /> : 'Change cover'}
+                  <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && handleCoverFile(e.target.files[0])} />
+                </label>
+              </div>
+
+              <div>
+                <label className="block font-medium mb-1.5">Profile photo</label>
+                <div className="w-28">
+                  {user.avatar_url ? (
+                    <ImagePositionPicker
+                      src={user.avatar_url}
+                      posX={user.avatar_position_x}
+                      posY={user.avatar_position_y}
+                      onChange={(x, y) => setU({ avatar_position_x: x, avatar_position_y: y })}
+                      height={112}
+                      rounded
+                    />
+                  ) : (
+                    <div className="w-28 h-28 rounded-full flex items-center justify-center oc-muted" style={{ background: 'var(--oc-line)' }}>
+                      None
+                    </div>
+                  )}
+                </div>
+                <label className="oc-btn-ghost inline-block mt-2 px-3 py-1.5 text-xs cursor-pointer">
+                  {avatarUploading ? <Loader2 size={14} className="animate-spin inline" /> : 'Change photo'}
+                  <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && handleAvatarFile(e.target.files[0])} />
+                </label>
+              </div>
+
+              <div>
+                <label className="block font-medium mb-1">Name</label>
+                <input className={inputClass} style={inputStyle} value={user.display_name} maxLength={60} onChange={(e) => setU({ display_name: e.target.value })} />
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Bio</label>
+                <textarea className={inputClass} style={inputStyle} rows={3} maxLength={280} value={user.bio} onChange={(e) => setU({ bio: e.target.value })} />
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Nickname</label>
+                <input className={inputClass} style={inputStyle} value={details.nickname} onChange={(e) => setD({ nickname: e.target.value })} />
+              </div>
+            </>
+          )}
+
+          {tab === 'work' && (
+            <>
+              <div>
+                <label className="block font-medium mb-1">Job title</label>
+                <input className={inputClass} style={inputStyle} value={details.job_title} onChange={(e) => setD({ job_title: e.target.value })} />
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Workplace</label>
+                <input className={inputClass} style={inputStyle} value={details.workplace} onChange={(e) => setD({ workplace: e.target.value })} />
+              </div>
+              <div>
+                <label className="block font-medium mb-1">College / university</label>
+                <input className={inputClass} style={inputStyle} value={details.college} onChange={(e) => setD({ college: e.target.value })} />
+              </div>
+              <div>
+                <label className="block font-medium mb-1">High school</label>
+                <input className={inputClass} style={inputStyle} value={details.high_school} onChange={(e) => setD({ high_school: e.target.value })} />
+              </div>
+              <PrivacyRow label="Who can see work & education" value={details.work_education_privacy} onChange={(v) => setD({ work_education_privacy: v })} />
+            </>
+          )}
+
+          {tab === 'places' && (
+            <>
+              <div>
+                <label className="block font-medium mb-1">Current city</label>
+                <input className={inputClass} style={inputStyle} value={details.current_city} onChange={(e) => setD({ current_city: e.target.value })} />
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Hometown</label>
+                <input className={inputClass} style={inputStyle} value={details.hometown} onChange={(e) => setD({ hometown: e.target.value })} />
+              </div>
+              <PrivacyRow label="Who can see your places" value={details.places_privacy} onChange={(v) => setD({ places_privacy: v })} />
+            </>
+          )}
+
+          {tab === 'relationship' && (
+            <>
+              <div>
+                <label className="block font-medium mb-1">Relationship status</label>
+                <select className={inputClass} style={inputStyle} value={details.relationship_status} onChange={(e) => setD({ relationship_status: e.target.value })}>
+                  <option value="">Prefer not to say</option>
+                  {RELATIONSHIP_OPTIONS.map(([v, l]) => (
+                    <option key={v} value={v}>{l}</option>
+                  ))}
+                </select>
+              </div>
+              <PrivacyRow label="Who can see your relationship status" value={details.relationship_privacy} onChange={(v) => setD({ relationship_privacy: v })} />
+            </>
+          )}
+
+          {tab === 'family' && (
+            <>
+              <div className="space-y-2">
+                {family.length === 0 && <p className="oc-muted">No family members added yet.</p>}
+                {family.map((m) => (
+                  <div key={m.id} className="flex items-center justify-between px-3 py-2 rounded-lg" style={{ background: 'var(--oc-paper)' }}>
+                    <span>
+                      <strong className="capitalize">{m.relationship_type}</strong>: {m.related_username ? `@${m.related_username}` : m.display_name}
+                      {m.status === 'pending' && <span className="oc-muted"> (pending confirmation)</span>}
+                    </span>
+                    <button onClick={() => removeFamilyMember(m.id)} className="oc-btn-ghost p-1">
+                      <Trash2 size={14} style={{ color: 'var(--oc-danger)' }} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t" style={{ borderColor: 'var(--oc-line)' }}>
+                <select className={inputClass} style={inputStyle} value={newFamily.relationshipType} onChange={(e) => setNewFamily((f) => ({ ...f, relationshipType: e.target.value }))}>
+                  {FAMILY_TYPES.map((t) => <option key={t} value={t} className="capitalize">{t}</option>)}
+                </select>
+                <input className={inputClass} style={inputStyle} placeholder="Name" value={newFamily.displayName} onChange={(e) => setNewFamily((f) => ({ ...f, displayName: e.target.value }))} />
+                <input className={inputClass} style={inputStyle} placeholder="or @username" value={newFamily.relatedUsername} onChange={(e) => setNewFamily((f) => ({ ...f, relatedUsername: e.target.value }))} />
+              </div>
+              <button onClick={addFamilyMember} className="oc-btn-ghost px-3 py-1.5 text-xs flex items-center gap-1">
+                <Plus size={14} /> Add family member
+              </button>
+            </>
+          )}
+
+          {tab === 'social' && (
+            <>
+              <div className="space-y-2">
+                {links.length === 0 && <p className="oc-muted">No social links added yet.</p>}
+                {links.map((l) => (
+                  <div key={l.id} className="flex items-center justify-between px-3 py-2 rounded-lg" style={{ background: 'var(--oc-paper)' }}>
+                    <span className="truncate"><strong className="capitalize">{l.platform.replace('_', ' ')}</strong>: {l.url}</span>
+                    <button onClick={() => removeSocialLink(l.id)} className="oc-btn-ghost p-1">
+                      <Trash2 size={14} style={{ color: 'var(--oc-danger)' }} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t" style={{ borderColor: 'var(--oc-line)' }}>
+                <select className={inputClass} style={inputStyle} value={newLink.platform} onChange={(e) => setNewLink((l) => ({ ...l, platform: e.target.value }))}>
+                  {SOCIAL_PLATFORMS.map((p) => <option key={p} value={p} className="capitalize">{p.replace('_', ' ')}</option>)}
+                </select>
+                <input className={`${inputClass} sm:col-span-2`} style={inputStyle} placeholder="https://..." value={newLink.url} onChange={(e) => setNewLink((l) => ({ ...l, url: e.target.value }))} />
+              </div>
+              <button onClick={addSocialLink} className="oc-btn-ghost px-3 py-1.5 text-xs flex items-center gap-1">
+                <Plus size={14} /> Add link
+              </button>
+            </>
+          )}
+
+          {tab === 'privacy' && (
+            <>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={user.is_private} onChange={(e) => setU({ is_private: e.target.checked })} />
+                Lock my account (only friends see posts, avatar, cover & bio by default)
+              </label>
+
+              {!user.is_private && (
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={user.accept_follow_requests} onChange={(e) => setU({ accept_follow_requests: e.target.checked })} />
+                  Let people follow me
+                </label>
+              )}
+
+              {user.is_private && (
+                <div>
+                  <label className="block font-medium mb-1">Who can send me friend requests</label>
+                  <select className={inputClass} style={inputStyle} value={user.friend_request_privacy} onChange={(e) => setU({ friend_request_privacy: e.target.value })}>
+                    <option value="friends_of_friends">Friends of friends</option>
+                    <option value="no_one">No one</option>
+                  </select>
+                </div>
+              )}
+
+              <PrivacyRow label="Profile photo" value={user.avatar_privacy} onChange={(v) => setU({ avatar_privacy: v })} />
+              <PrivacyRow label="Cover photo" value={user.cover_privacy} onChange={(v) => setU({ cover_privacy: v })} />
+              <PrivacyRow label="Bio" value={user.bio_privacy} onChange={(v) => setU({ bio_privacy: v })} />
+              <PrivacyRow label="Friends list" value={user.friends_list_privacy} onChange={(v) => setU({ friends_list_privacy: v })} />
+              <p className="oc-muted text-xs">
+                When your account is locked, these can never be wider than "Friends" even if set to "Public".
+              </p>
+            </>
+          )}
+        </div>
+
+        <div className="flex justify-end gap-2 px-5 py-4 border-t" style={{ borderColor: 'var(--oc-line)' }}>
+          <button onClick={onClose} className="oc-btn-ghost px-4 py-2 text-sm">Cancel</button>
+          <button onClick={save} disabled={saving} className="oc-btn-primary px-4 py-2 text-sm flex items-center gap-1.5">
+            {saving && <Loader2 size={14} className="animate-spin" />} Save changes
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PrivacyRow({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <div>
+      <label className="block font-medium mb-1">{label}</label>
+      <select
+        className="w-full px-3 py-2 rounded-lg text-sm border"
+        style={{ background: 'var(--oc-paper)', borderColor: 'var(--oc-line)', color: 'var(--oc-ink)' }}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {AUDIENCE_OPTIONS.map(([v, l]) => (
+          <option key={v} value={v}>{l}</option>
+        ))}
+      </select>
+    </div>
+  );
+}
