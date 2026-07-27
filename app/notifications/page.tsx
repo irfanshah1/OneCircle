@@ -1,19 +1,20 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 import { Header } from '@/components/Header';
+import { useActiveStatusPolling } from '@/lib/activeStatus';
 import {
-  Loader2, UserPlus, UserCheck, Users, Heart, MessageCircle, AtSign, X,
+  Loader2, UserPlus, UserCheck, Users, Heart, MessageCircle, AtSign, Image as ImageIcon, X,
 } from 'lucide-react';
 
 interface NotificationRow {
   id: number;
   recipient_id: number;
   actor_id: number;
-  type: 'follow' | 'reaction' | 'comment' | 'mention' | 'friend_request' | 'friend_accept' | 'message_mention';
+  type: 'follow' | 'reaction' | 'comment' | 'mention' | 'friend_request' | 'friend_accept' | 'message_mention' | 'story';
   post_id: number | null;
   comment_id: number | null;
   message_id: number | null;
@@ -37,6 +38,7 @@ const TYPE_META: Record<NotificationRow['type'], { verb: string; Icon: any; colo
   comment: { verb: 'commented on your post', Icon: MessageCircle, color: 'var(--oc-violet)' },
   mention: { verb: 'mentioned you in a post', Icon: AtSign, color: 'var(--oc-violet)' },
   message_mention: { verb: 'mentioned you in a message', Icon: AtSign, color: 'var(--oc-violet)' },
+  story: { verb: 'shared a new story', Icon: ImageIcon, color: 'var(--oc-violet)' },
 };
 
 function targetHref(n: NotificationRow): string {
@@ -45,6 +47,7 @@ function targetHref(n: NotificationRow): string {
       return '/friends';
     case 'friend_accept':
     case 'follow':
+    case 'story':
       return `/profile/${n.username}`;
     case 'message_mention':
       return '/messages';
@@ -71,12 +74,18 @@ export default function NotificationsPage() {
   const [items, setItems] = useState<NotificationRow[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const hasLoadedRef = useRef(false);
+
   const load = useCallback(async () => {
-    setLoading(true);
+    // Only the very first fetch blocks the page behind a spinner; every
+    // later call (from the polling clock below) refreshes the list silently
+    // so live updates don't flash the UI every few seconds.
+    if (!hasLoadedRef.current) setLoading(true);
     try {
       const res = await fetch('/api/notifications?limit=50', { headers: authHeaders() });
       setItems(res.ok ? await res.json() : []);
     } finally {
+      hasLoadedRef.current = true;
       setLoading(false);
     }
   }, []);
@@ -89,6 +98,11 @@ export default function NotificationsPage() {
     }
     load();
   }, [authLoading, isAuthenticated, router, load]);
+
+  // Same shared polling clock as the active-status system and the header's
+  // notification bell, so this list (and the badges elsewhere) update on
+  // their own - immediately, every 5s while visible, and on refocus.
+  useActiveStatusPolling(load);
 
   const markRead = async (id: number) => {
     setItems((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: 1 } : n)));
