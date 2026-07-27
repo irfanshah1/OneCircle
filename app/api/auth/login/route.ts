@@ -14,11 +14,10 @@ export async function POST(request: NextRequest) {
     }
 
     const results = await query(
-      `SELECT id, first_name, last_name, email, password_hash, is_active 
+      `SELECT id, first_name, last_name, email, password_hash, is_active
        FROM users WHERE email = ?`,
       [email]
     );
-
     const user = (results as any[])[0];
 
     if (!user || !user.is_active) {
@@ -32,7 +31,11 @@ export async function POST(request: NextRequest) {
     try {
       isValid = await comparePassword(password, user.password_hash);
     } catch (e) {
-      isValid = password === user.password_hash;
+      console.error('Password comparison error:', e);
+      return NextResponse.json(
+        { error: 'Login failed' },
+        { status: 500 }
+      );
     }
 
     if (!isValid) {
@@ -43,6 +46,7 @@ export async function POST(request: NextRequest) {
     }
 
     await query('UPDATE users SET last_login = NOW() WHERE id = ?', [user.id]);
+
     const token = generateToken(user.id, user.email, user.first_name);
 
     return NextResponse.json({
