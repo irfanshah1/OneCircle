@@ -221,6 +221,13 @@ export async function PUT(
 
     const detailFields = Object.keys(detailUpdates).filter((key) => ALLOWED_DETAIL_FIELDS.includes(key));
     if (detailFields.length) {
+      // Empty string ('') is not a valid value for ENUM columns (relationship_status,
+      // gender) or DATE columns (birthday) — MySQL truncates/rejects it. Treat '' as
+      // "not set" and store NULL instead, same as the old PHP site did.
+      for (const key of detailFields) {
+        if (detailUpdates[key] === '') detailUpdates[key] = null;
+      }
+
       const existing = await queryOne('SELECT user_id FROM user_profile_details WHERE user_id = ?', [userId]);
       if (existing) {
         const setClause = detailFields.map((key) => `${key} = ?`).join(', ');
