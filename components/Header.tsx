@@ -3,9 +3,11 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
-import { Home, Users, Circle, Bell, MessageCircle, Search, Menu, X, ChevronDown } from 'lucide-react';
+import { Home, Users, Circle, MessageCircle, Search, Menu, X, ChevronDown } from 'lucide-react';
 import type { User } from '@/hooks/useAuth';
 import { AccountMenu } from './AccountMenu';
+import { NotificationBell } from './NotificationBell';
+import { useActiveStatusPolling } from '@/lib/activeStatus';
 
 interface HeaderProps {
   user: User | null;
@@ -35,24 +37,13 @@ export function Header({ user, onLogout }: HeaderProps) {
     } catch {
       // Badge counts are a nice-to-have; ignore failures silently.
     }
-
-    try {
-      const res = await fetch('/api/notifications?unread=true&limit=100', { headers });
-      if (res.ok) {
-        const data = await res.json();
-        setUnreadNotifications(Array.isArray(data) ? data.length : 0);
-      }
-    } catch {
-      // ignore
-    }
   }, []);
 
-  useEffect(() => {
-    if (!user) return;
-    fetchBadgeCounts();
-    const interval = setInterval(fetchBadgeCounts, 30000);
-    return () => clearInterval(interval);
-  }, [user, fetchBadgeCounts]);
+  // Joins the same shared polling clock as the active-status system and the
+  // notification bell - one 5s tick (paused while the tab is hidden, and
+  // fired again the instant it regains focus) keeps the friend-request
+  // badge live instead of relying on a bespoke 30s interval.
+  useActiveStatusPolling(fetchBadgeCounts);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -109,7 +100,7 @@ export function Header({ user, onLogout }: HeaderProps) {
           {navLink('/feed', 'Home', Home)}
           {navLink('/friends', 'Friends', Users, pendingFriendRequests)}
           {navLink('/circles', 'Circles', Circle)}
-          {navLink('/notifications', 'Notifications', Bell, unreadNotifications)}
+          <NotificationBell active={pathname === '/notifications'} onUnreadChange={setUnreadNotifications} />
           {navLink('/messages', 'Messages', MessageCircle)}
 
           {user && (
