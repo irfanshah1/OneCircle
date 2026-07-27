@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
+import { notifyMentions } from '@/lib/notifications';
 
 export async function GET(request: NextRequest) {
   try {
@@ -71,10 +72,27 @@ export async function POST(request: NextRequest) {
       [conversationId, decoded.id, content, mediaUrl, mediaType]
     );
 
+    const messageId = (result as any).insertId;
+
+    // Only mentions of people actually in this conversation should notify -
+    // resolve participants first so a stray "@name" can't ping a stranger.
+    const participants = (await query(
+      'SELECT user_id FROM conversation_participants WHERE conversation_id = ? AND left_at IS NULL',
+      [conversationId]
+    )) as { user_id: number }[];
+
+    notifyMentions({
+      text: content,
+      actorId: decoded.id,
+      type: 'message_mention',
+      messageId,
+      allowedUserIds: participants.map((p) => p.user_id),
+    }).catch(() => {});
+
     return NextResponse.json(
       {
         message: 'Message sent',
-        messageId: (result as any).insertId,
+        messageId,
       },
       { status: 201 }
     );
