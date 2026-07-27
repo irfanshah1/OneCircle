@@ -39,6 +39,13 @@ function createPool() {
 }
 
 export async function query(sql: string, values?: any[]) {
+  if (values) {
+    const badIdx = values.findIndex((v) => v === undefined);
+    if (badIdx !== -1) {
+      console.error('Query called with undefined bind param at index', badIdx, '\nSQL:', sql, '\nvalues:', values);
+      throw new Error(`Bind parameter at index ${badIdx} is undefined. SQL: ${sql.slice(0, 120)}...`);
+    }
+  }
   try {
     const currentPool = pool || createPool();
     if (!currentPool) {
