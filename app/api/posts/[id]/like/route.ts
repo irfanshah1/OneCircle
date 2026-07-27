@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 
+const VALID_TYPES = ['like', 'love', 'celebrate', 'support', 'insightful'];
+
 export async function POST(
   request: NextRequest,
   { params }: { params: { id: string } }
@@ -18,34 +20,89 @@ export async function POST(
     }
 
     const postId = parseInt(params.id);
-    const { reactionType } = await request.json();
+    const body = await request.json().catch(() => ({}));
+    const reactionType = VALID_TYPES.includes(body.reactionType) ? body.reactionType : 'like';
 
-    // Check if already liked
-    const existing = await query(
-      'SELECT id FROM post_likes WHERE post_id = ? AND user_id = ?',
+    const existing = (await query(
+      'SELECT id, type FROM reactions WHERE post_id = ? AND user_id = ?',
       [postId, decoded.id]
-    );
+    )) as any[];
 
-    if ((existing as any[]).length > 0) {
-      // Unlike
+    if (existing.length > 0 && existing[0].type === reactionType) {
+      // Clicking the same reaction again removes it (unreact)
+      await query('DELETE FROM reactions WHERE id = ?', [existing[0].id]);
       await query(
-        'DELETE FROM post_likes WHERE post_id = ? AND user_id = ?',
-        [postId, decoded.id]
+        'UPDATE posts SET reaction_count = GREATEST(reaction_count - 1, 0) WHERE id = ?',
+        [postId]
       );
-      return NextResponse.json({ message: 'Post unliked' });
-    } else {
-      // Like
-      await query(
-        `INSERT INTO post_likes (post_id, user_id, reaction_type) 
-         VALUES (?, ?, ?)`,
-        [postId, decoded.id, reactionType || 'like']
-      );
-      return NextResponse.json({ message: 'Post liked' }, { status: 201 });
+      return NextResponse.json({ message: 'Reaction removed', reaction: null });
     }
-  } catch (error) {
-    console.error('Like post error:', error);
+
+    if (existing.length > 0) {
+      // Switching reaction type (e.g. like -> love): count doesn't change
+      await query('UPDATE reactions SET type = ?, created_at = NOW() WHERE id = ?', [
+        reactionType,
+        existing[0].id,
+      ]);
+      return NextResponse.json({ message: 'Reaction updated', reaction: reactionType });
+    }
+
+    await query(
+      'INSERT INTO reactions (user_id, post_id, type) VALUES (?, ?, ?)',
+      [decoded.id, postId, reactionType]
+    );
+    await query('UPDATE posts SET reaction_count = reaction_count + 1 WHERE id = ?', [
+      postId,
+    ]);
+
     return NextResponse.json(
-      { error: 'Failed to like post' },
+      { message: 'Reaction added', reaction: reactionType },
+      { status: 201 }
+    );
+  } catch (error) {
+    console.error('React to post error:', error);
+    return NextResponse.json(
+      { error: 'Failed to react to post' },
+      { status: 500 }
+    );
+  }
+}
+
+// DELETE kept for the client's optimistic-unlike path; behaves like re-POSTing
+// the same reaction (i.e. removes whatever the user currently has).
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: { id: string } }
+) {
+  try {
+    const token = extractTokenFromHeader(request.headers.get('authorization') || '');
+    if (!token) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    const decoded = verifyToken(token);
+    if (!decoded) {
+      return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
+    }
+
+    const postId = parseInt(params.id);
+    const existing = (await query(
+      'SELECT id FROM reactions WHERE post_id = ? AND user_id = ?',
+      [postId, decoded.id]
+    )) as any[];
+
+    if (existing.length > 0) {
+      await query('DELETE FROM reactions WHERE id = ?', [existing[0].id]);
+      await query(
+        'UPDATE posts SET reaction_count = GREATEST(reaction_count - 1, 0) WHERE id = ?',
+        [postId]
+      );
+    }
+
+    return NextResponse.json({ message: 'Reaction removed', reaction: null });
+  } catch (error) {
+    console.error('Remove reaction error:', error);
+    return NextResponse.json(
+      { error: 'Failed to remove reaction' },
       { status: 500 }
     );
   }
@@ -57,20 +114,20 @@ export async function GET(
 ) {
   try {
     const postId = parseInt(params.id);
-    const likes = await query(
-      `SELECT pl.*, u.first_name, u.last_name, u.avatar_url
-       FROM post_likes pl
-       JOIN users u ON pl.user_id = u.id
-       WHERE pl.post_id = ?
-       ORDER BY pl.created_at DESC`,
+    const reactions = await query(
+      `SELECT r.type, u.id AS user_id, u.username, u.display_name, u.avatar_url
+       FROM reactions r
+       JOIN users u ON r.user_id = u.id
+       WHERE r.post_id = ?
+       ORDER BY r.created_at DESC`,
       [postId]
     );
 
-    return NextResponse.json(likes);
+    return NextResponse.json(reactions);
   } catch (error) {
-    console.error('Get likes error:', error);
+    console.error('Get reactions error:', error);
     return NextResponse.json(
-      { error: 'Failed to fetch likes' },
+      { error: 'Failed to fetch reactions' },
       { status: 500 }
     );
   }
