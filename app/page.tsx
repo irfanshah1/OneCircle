@@ -1,143 +1,163 @@
 'use client';
 
-import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Heart, Users, MessageSquare, Zap } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '@/hooks/useAuth';
 
 export default function Page() {
   const router = useRouter();
+  const { login } = useAuth();
+
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
-    if (token) {
-      router.push('/feed');
-    }
+    if (token) router.push('/feed');
   }, [router]);
 
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+    try {
+      await login(identifier, password);
+      router.push('/feed');
+    } catch (err: any) {
+      setError(err.message || 'Login failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
-    <main className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
-      {/* Header */}
-      <header className="bg-white shadow-sm">
-        <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
-          <h1 className="text-3xl font-bold text-blue-600">OneCircle</h1>
-          <nav className="flex items-center gap-6">
-            <Link href="/login" className="text-gray-700 hover:text-blue-600 font-semibold">
-              Login
-            </Link>
-            <Link
-              href="/register"
-              className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg transition"
-            >
-              Sign Up
-            </Link>
-          </nav>
-        </div>
-      </header>
-
-      {/* Hero Section */}
-      <section className="max-w-6xl mx-auto px-4 py-20">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
-          <div>
-            <h2 className="text-5xl font-bold text-gray-900 mb-6">
-              Connect with Your Circle
-            </h2>
-            <p className="text-xl text-gray-700 mb-8">
-              Share your stories, connect with friends, and discover a world of possibilities. Join OneCircle today and be part of a vibrant community.
-            </p>
-            <div className="flex gap-4">
-              <Link
-                href="/register"
-                className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-lg transition"
-              >
-                Get Started
-              </Link>
-              <Link
-                href="/login"
-                className="border-2 border-blue-600 text-blue-600 hover:bg-blue-50 font-bold py-3 px-8 rounded-lg transition"
-              >
-                Login
-              </Link>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="bg-white rounded-lg shadow-lg p-6">
-              <Heart className="w-12 h-12 text-red-500 mb-4" />
-              <h3 className="text-xl font-bold mb-2">Share Your Moments</h3>
-              <p className="text-gray-600">Post photos, videos, and thoughts to share with your circle.</p>
-            </div>
-            <div className="bg-white rounded-lg shadow-lg p-6">
-              <Users className="w-12 h-12 text-blue-500 mb-4" />
-              <h3 className="text-xl font-bold mb-2">Build Connections</h3>
-              <p className="text-gray-600">Find and connect with friends and make new ones.</p>
-            </div>
-            <div className="bg-white rounded-lg shadow-lg p-6">
-              <MessageSquare className="w-12 h-12 text-green-500 mb-4" />
-              <h3 className="text-xl font-bold mb-2">Chat & Message</h3>
-              <p className="text-gray-600">Stay in touch with real-time messaging.</p>
-            </div>
-            <div className="bg-white rounded-lg shadow-lg p-6">
-              <Zap className="w-12 h-12 text-yellow-500 mb-4" />
-              <h3 className="text-xl font-bold mb-2">Discover More</h3>
-              <p className="text-gray-600">Explore events, groups, and exciting content.</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Features Section */}
-      <section className="bg-white py-20">
-        <div className="max-w-6xl mx-auto px-4">
-          <h2 className="text-4xl font-bold text-center mb-12">Features</h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            <div className="text-center">
-              <div className="bg-blue-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-                <Heart className="w-8 h-8 text-blue-600" />
-              </div>
-              <h3 className="text-xl font-bold mb-3">Posts & Stories</h3>
-              <p className="text-gray-600">Share your moments with beautiful posts and stories that disappear after 24 hours.</p>
-            </div>
-            <div className="text-center">
-              <div className="bg-green-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-                <Users className="w-8 h-8 text-green-600" />
-              </div>
-              <h3 className="text-xl font-bold mb-3">Groups & Circles</h3>
-              <p className="text-gray-600">Create and join groups to connect with people who share your interests.</p>
-            </div>
-            <div className="text-center">
-              <div className="bg-purple-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-                <MessageSquare className="w-8 h-8 text-purple-600" />
-              </div>
-              <h3 className="text-xl font-bold mb-3">Messaging</h3>
-              <p className="text-gray-600">Chat one-on-one or in groups with real-time messaging.</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* CTA Section */}
-      <section className="bg-blue-600 py-20">
-        <div className="max-w-4xl mx-auto px-4 text-center">
-          <h2 className="text-4xl font-bold text-white mb-6">Ready to Join OneCircle?</h2>
-          <p className="text-xl text-blue-100 mb-8">
-            Start connecting with your circle today and enjoy a world of possibilities.
-          </p>
-          <Link
-            href="/register"
-            className="bg-white text-blue-600 hover:bg-blue-50 font-bold py-3 px-8 rounded-lg transition inline-block"
+    <main className="min-h-screen flex items-center" style={{ background: 'var(--oc-paper)' }}>
+      <div className="w-full max-w-6xl mx-auto px-6 py-10 grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16 items-center">
+        {/* Left: brand illustration + tagline */}
+        <div className="flex flex-col items-center lg:items-start text-center lg:text-left">
+          <svg
+            viewBox="0 0 480 380"
+            className="w-full max-w-md mb-6"
+            aria-hidden="true"
           >
-            Sign Up Now
-          </Link>
-        </div>
-      </section>
+            <defs>
+              <linearGradient id="ringA" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="var(--oc-coral)" />
+                <stop offset="50%" stopColor="var(--oc-violet)" />
+                <stop offset="100%" stopColor="var(--oc-teal)" />
+              </linearGradient>
+              <linearGradient id="ringB" x1="1" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--oc-teal)" />
+                <stop offset="100%" stopColor="var(--oc-violet)" />
+              </linearGradient>
+            </defs>
 
-      {/* Footer */}
-      <footer className="bg-gray-900 text-gray-400 py-8">
-        <div className="max-w-6xl mx-auto px-4 text-center">
-          <p>&copy; 2026 OneCircle. All rights reserved.</p>
+            {/* connecting lines between orbiting nodes */}
+            <g stroke="var(--oc-line)" strokeWidth="2" fill="none">
+              <line x1="240" y1="180" x2="110" y2="90" />
+              <line x1="240" y1="180" x2="380" y2="80" />
+              <line x1="240" y1="180" x2="90" y2="280" />
+              <line x1="240" y1="180" x2="360" y2="290" />
+              <line x1="240" y1="180" x2="240" y2="330" />
+            </g>
+
+            {/* central large orbit ring (logo motif, scaled up) */}
+            <circle cx="240" cy="180" r="72" fill="url(#ringA)" />
+            <circle cx="240" cy="180" r="58" fill="var(--oc-paper)" />
+            <circle cx="215" cy="158" r="20" fill="var(--oc-paper-raised)" />
+
+            {/* small orbiting circles representing friends/connections */}
+            <circle cx="110" cy="90" r="26" fill="url(#ringB)" />
+            <circle cx="110" cy="90" r="19" fill="var(--oc-paper)" />
+
+            <circle cx="380" cy="80" r="20" fill="var(--oc-coral)" opacity="0.9" />
+            <circle cx="380" cy="80" r="14" fill="var(--oc-paper)" />
+
+            <circle cx="90" cy="280" r="22" fill="var(--oc-teal)" opacity="0.9" />
+            <circle cx="90" cy="280" r="15" fill="var(--oc-paper)" />
+
+            <circle cx="360" cy="290" r="28" fill="url(#ringA)" />
+            <circle cx="360" cy="290" r="20" fill="var(--oc-paper)" />
+
+            <circle cx="240" cy="330" r="16" fill="var(--oc-violet)" opacity="0.9" />
+            <circle cx="240" cy="330" r="10" fill="var(--oc-paper)" />
+          </svg>
+
+          <h1 className="font-display font-bold text-4xl sm:text-5xl leading-tight mb-4" style={{ color: 'var(--oc-ink)' }}>
+            Connect with your circle.
+          </h1>
+          <p className="text-lg max-w-md" style={{ color: 'var(--oc-ink-muted)' }}>
+            Share your moments, grow your circles, and stay close to the people who matter — all
+            in one place.
+          </p>
         </div>
-      </footer>
+
+        {/* Right: embedded login form */}
+        <div className="w-full max-w-sm mx-auto lg:mx-0 lg:ml-auto">
+          <div className="oc-card p-6 sm:p-8">
+            <div className="flex items-center gap-2 mb-6">
+              <span className="oc-logo-mark" aria-hidden="true" />
+              <span className="font-display font-semibold text-xl" style={{ color: 'var(--oc-ink)' }}>
+                OneCircle
+              </span>
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-3">
+              {error && (
+                <div
+                  className="text-sm px-3 py-2 rounded-lg"
+                  style={{ background: 'rgba(230,72,75,0.1)', color: 'var(--oc-danger)' }}
+                >
+                  {error}
+                </div>
+              )}
+
+              <input
+                type="text"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                placeholder="Username or email"
+                autoComplete="username"
+                required
+                className="oc-input w-full px-4 py-2.5 text-sm"
+              />
+
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Password"
+                autoComplete="current-password"
+                required
+                className="oc-input w-full px-4 py-2.5 text-sm"
+              />
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="oc-btn-primary w-full py-2.5 text-sm"
+              >
+                {loading ? 'Logging in…' : 'Log in'}
+              </button>
+            </form>
+
+            <div className="my-6 border-t" style={{ borderColor: 'var(--oc-line)' }} />
+
+            <div className="flex justify-center">
+              <Link href="/register" className="oc-btn-ghost px-6 py-2.5 text-sm font-semibold">
+                Create new account
+              </Link>
+            </div>
+          </div>
+
+          <p className="text-xs text-center mt-4" style={{ color: 'var(--oc-ink-muted)' }}>
+            By continuing, you agree to OneCircle's Terms and acknowledge our Privacy Policy.
+          </p>
+        </div>
+      </div>
     </main>
   );
 }
