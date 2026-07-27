@@ -54,7 +54,11 @@ export default function ProfilePage() {
     useCallback(async () => {
       const res = await fetch(`/api/users/${params.username}`, { headers: authHeaders() });
       if (res.status === 404) return { __notFound: true };
-      if (!res.ok) throw new Error('Failed to load profile');
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        console.error(`Profile fetch failed (${res.status}):`, body);
+        throw new Error(body.error || `Failed to load profile (status ${res.status})`);
+      }
       return res.json();
     }, [params.username, authHeaders])
   );
@@ -190,11 +194,21 @@ export default function ProfilePage() {
   }
 
   if (profile?.__notFound || profileFetchError || !profile) {
+    const isRealNotFound = profile?.__notFound === true;
     return (
       <div className="min-h-screen" style={{ background: 'var(--oc-paper)' }}>
         <Header user={currentUser} onLogout={handleLogout} />
         <main className="max-w-2xl mx-auto px-4 py-16 text-center">
-          <p className="oc-muted">That profile does not exist.</p>
+          <p className="oc-muted">
+            {isRealNotFound
+              ? 'That profile does not exist.'
+              : `Couldn't load this profile: ${profileFetchError?.message || 'unknown error'}`}
+          </p>
+          {!isRealNotFound && (
+            <button onClick={() => refreshProfile()} className="oc-btn-ghost px-4 py-2 text-sm mt-4">
+              Try again
+            </button>
+          )}
         </main>
       </div>
     );
