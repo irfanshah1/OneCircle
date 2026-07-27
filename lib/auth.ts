@@ -52,7 +52,8 @@ export async function getUserById(userId: number) {
 // Old site allowed logging in with either username or email in one field.
 export async function getUserByIdentifier(identifier: string) {
   return queryOne(
-    `SELECT id, username, display_name, email, password_hash, status
+    `SELECT id, username, display_name, email, password_hash, status,
+            avatar_url, avatar_position_x, avatar_position_y, bio, is_verified
      FROM users WHERE email = ? OR username = ?`,
     [identifier, identifier]
   );
