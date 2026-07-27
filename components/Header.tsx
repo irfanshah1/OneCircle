@@ -118,7 +118,12 @@ export function Header({ user, onLogout }: HeaderProps) {
             >
               <span className="oc-orbit-inner w-full h-full flex">
                 {user.avatarUrl ? (
-                  <img src={user.avatarUrl} alt="" className="w-full h-full rounded-full object-cover" />
+                  <img
+                    src={user.avatarUrl}
+                    alt=""
+                    className="w-full h-full rounded-full object-cover"
+                    style={{ objectPosition: `${user.avatarPositionX ?? 50}% ${user.avatarPositionY ?? 50}%` }}
+                  />
                 ) : (
                   <span
                     className="w-full h-full rounded-full flex items-center justify-center text-xs font-bold text-white"
