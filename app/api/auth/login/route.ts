@@ -75,10 +75,12 @@ export async function POST(request: NextRequest) {
         email: user.email,
       },
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error('[v0] Login error:', error);
+    console.error('[v0] Error message:', error?.message);
+    console.error('[v0] Error code:', error?.code);
     return NextResponse.json(
-      { error: 'Login failed' },
+      { error: error?.message || 'Login failed' },
       { status: 500 }
     );
   }
