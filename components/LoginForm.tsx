@@ -8,7 +8,7 @@ import { useAuth } from '@/hooks/useAuth';
 export function LoginForm() {
   const router = useRouter();
   const { login } = useAuth();
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -19,7 +19,7 @@ export function LoginForm() {
     setLoading(true);
 
     try {
-      await login(email, password);
+      await login(identifier, password);
       router.push('/feed');
     } catch (err: any) {
       setError(err.message || 'Login failed');
@@ -45,14 +45,14 @@ export function LoginForm() {
 
           <div>
             <label className="block text-gray-700 font-semibold mb-2">
-              Email
+              Username or Email
             </label>
             <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              type="text"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              placeholder="you@example.com"
+              placeholder="you@example.com or your.username"
               required
             />
           </div>
