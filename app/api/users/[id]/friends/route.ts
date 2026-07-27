@@ -1,87 +1,57 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
+import { canViewField, canViewFullProfile } from '@/lib/privacy';
 
-// GET /api/friends?status=accepted|pending  (pending = incoming requests awaiting the caller)
-export async function GET(request: NextRequest) {
-  try {
-    const token = extractTokenFromHeader(request.headers.get('authorization') || '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const decoded = verifyToken(token);
-    if (!decoded) return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
-
-    const status = request.nextUrl.searchParams.get('status') || 'accepted';
-
-    if (status === 'pending') {
-      const incoming = await query(
-        `SELECT fr.id AS request_id, fr.created_at, u.id, u.username, u.display_name, u.avatar_url, u.bio
-         FROM friend_requests fr
-         JOIN users u ON u.id = fr.sender_id
-         WHERE fr.recipient_id = ? AND fr.status = 'pending'
-         ORDER BY fr.created_at DESC`,
-        [decoded.id]
-      );
-      return NextResponse.json(incoming);
-    }
-
-    const friends = await query(
-      `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio, fr.status, fr.created_at
-       FROM friend_requests fr
-       JOIN users u ON (
-         (fr.sender_id = ? AND fr.recipient_id = u.id) OR
-         (fr.recipient_id = ? AND fr.sender_id = u.id)
-       )
-       WHERE fr.status = 'accepted'
-       ORDER BY fr.updated_at DESC`,
-      [decoded.id, decoded.id]
-    );
-
-    return NextResponse.json(friends);
-  } catch (error) {
-    console.error('Get friends error:', error);
-    return NextResponse.json({ error: 'Failed to fetch friends' }, { status: 500 });
-  }
+async function resolveUserId(idOrUsername: string): Promise<number | null> {
+  if (/^\d+$/.test(idOrUsername)) return parseInt(idOrUsername, 10);
+  const row = await queryOne('SELECT id FROM users WHERE username = ?', [idOrUsername]);
+  return row ? row.id : null;
 }
 
-// POST /api/friends { friendId } -> send a friend request (mirrors /api/users/:id/friend-request)
-export async function POST(request: NextRequest) {
+export async function GET(
+  request: NextRequest,
+  { params }: { params: { id: string } }
+) {
   try {
-    const token = extractTokenFromHeader(request.headers.get('authorization') || '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const decoded = verifyToken(token);
-    if (!decoded) return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
-
-    const { friendId } = await request.json();
-    if (!friendId) return NextResponse.json({ error: 'Friend ID is required' }, { status: 400 });
-    if (friendId === decoded.id) {
-      return NextResponse.json({ error: "You can't friend yourself" }, { status: 400 });
+    const profileUserId = await resolveUserId(params.id);
+    if (!profileUserId) {
+      return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
-    const existing = (await query(
-      `SELECT id, status FROM friend_requests
-       WHERE (sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?)
-       ORDER BY id DESC LIMIT 1`,
-      [decoded.id, friendId, friendId, decoded.id]
+    const token = extractTokenFromHeader(request.headers.get('authorization') || '');
+    const decoded = token ? verifyToken(token) : null;
+    const viewerId = decoded?.id ?? 0;
+
+    const profile = await queryOne(
+      `SELECT id, is_private, friends_list_privacy FROM users WHERE id = ?`,
+      [profileUserId]
+    );
+    if (!profile) {
+      return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    }
+
+    // Whole-profile lock takes priority (matches the Timeline/Photos gating).
+    if (!(await canViewFullProfile(viewerId, profile))) {
+      return NextResponse.json({ friends: [], restricted: true });
+    }
+
+    if (!(await canViewField(viewerId, profile, 'friends_list'))) {
+      return NextResponse.json({ friends: [], restricted: true });
+    }
+
+    const friends = (await query(
+      `SELECT u.id, u.username, u.display_name, u.avatar_url, u.avatar_position_x, u.avatar_position_y, u.is_verified
+       FROM friend_requests fr
+       JOIN users u ON u.id = CASE WHEN fr.sender_id = ? THEN fr.recipient_id ELSE fr.sender_id END
+       WHERE fr.status = 'accepted' AND (fr.sender_id = ? OR fr.recipient_id = ?)
+       ORDER BY u.display_name ASC`,
+      [profileUserId, profileUserId, profileUserId]
     )) as any[];
 
-    if (existing.length > 0 && ['pending', 'accepted'].includes(existing[0].status)) {
-      return NextResponse.json(
-        { error: `Friend request already exists (${existing[0].status})` },
-        { status: 400 }
-      );
-    }
-
-    const result = await query(
-      `INSERT INTO friend_requests (sender_id, recipient_id, status) VALUES (?, ?, 'pending')`,
-      [decoded.id, friendId]
-    );
-
-    return NextResponse.json(
-      { message: 'Friend request sent', requestId: (result as any).insertId },
-      { status: 201 }
-    );
+    return NextResponse.json({ friends, restricted: false });
   } catch (error) {
-    console.error('Add friend error:', error);
-    return NextResponse.json({ error: 'Failed to add friend' }, { status: 500 });
+    console.error('Get friends list error:', error);
+    return NextResponse.json({ error: 'Failed to fetch friends' }, { status: 500 });
   }
 }
