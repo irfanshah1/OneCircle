@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
+import { useActiveStatus } from '@/lib/activeStatus';
 
 interface PersonRow {
   id: number;
@@ -10,6 +11,7 @@ interface PersonRow {
   username: string;
   display_name: string;
   avatar_url: string | null;
+  last_active_at?: string | null;
 }
 
 function authHeaders(): Record<string, string> {
@@ -17,17 +19,47 @@ function authHeaders(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-function Avatar({ person }: { person: PersonRow }) {
+function Avatar({ person, showStatus }: { person: PersonRow; showStatus?: boolean }) {
+  const { online } = useActiveStatus(showStatus ? person.last_active_at : null);
   return (
-    <div className="w-11 h-11 rounded-full overflow-hidden shrink-0" style={{ background: 'var(--oc-line)' }}>
-      {person.avatar_url ? (
-        <img src={person.avatar_url} alt="" className="w-full h-full object-cover" />
-      ) : (
-        <span className="w-full h-full flex items-center justify-center font-bold text-sm" style={{ color: 'var(--oc-ink-muted)' }}>
-          {person.display_name?.[0]}
-        </span>
+    <div className="relative w-11 h-11 shrink-0">
+      <div className="w-11 h-11 rounded-full overflow-hidden" style={{ background: 'var(--oc-line)' }}>
+        {person.avatar_url ? (
+          <img src={person.avatar_url} alt="" className="w-full h-full object-cover" />
+        ) : (
+          <span className="w-full h-full flex items-center justify-center font-bold text-sm" style={{ color: 'var(--oc-ink-muted)' }}>
+            {person.display_name?.[0]}
+          </span>
+        )}
+      </div>
+      {showStatus && online && (
+        <span
+          className="absolute bottom-0 right-0 w-3 h-3 rounded-full"
+          style={{ background: 'var(--oc-teal)', border: '2px solid var(--oc-paper-raised)' }}
+          aria-label="Active now"
+        />
       )}
     </div>
+  );
+}
+
+function FriendRow({ friend }: { friend: PersonRow }) {
+  const { online, label } = useActiveStatus(friend.last_active_at);
+  return (
+    <Link
+      href={`/profile/${friend.username}`}
+      className="flex items-center gap-2.5 px-1 py-1.5 rounded-lg hover:bg-black/5 transition-colors"
+    >
+      <Avatar person={friend} showStatus />
+      <span className="min-w-0">
+        <span className="block font-medium text-sm truncate" style={{ color: 'var(--oc-ink)' }}>
+          {friend.display_name}
+        </span>
+        <span className="block text-xs truncate" style={{ color: online ? 'var(--oc-teal)' : 'var(--oc-ink-muted)' }}>
+          {label}
+        </span>
+      </span>
+    </Link>
   );
 }
 
@@ -131,16 +163,7 @@ export function RightSidebar() {
           ) : (
             <div className="space-y-0.5">
               {friends.slice(0, 8).map((f) => (
-                <Link
-                  key={f.id}
-                  href={`/profile/${f.username}`}
-                  className="flex items-center gap-2.5 px-1 py-1.5 rounded-lg hover:bg-black/5 transition-colors"
-                >
-                  <Avatar person={f} />
-                  <span className="font-medium text-sm truncate" style={{ color: 'var(--oc-ink)' }}>
-                    {f.display_name}
-                  </span>
-                </Link>
+                <FriendRow key={f.id} friend={f} />
               ))}
             </div>
           )}
