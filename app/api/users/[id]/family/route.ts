@@ -17,8 +17,9 @@ const RELATIONSHIP_TYPES = [
 // POST /api/users/:id/family -> add a family member (owner only)
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  props: { params: Promise<{ id: string }> }
 ) {
+  const params = await props.params;
   try {
     const token = extractTokenFromHeader(request.headers.get('authorization') || '');
     if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -72,8 +73,9 @@ export async function POST(
 // DELETE /api/users/:id/family?memberId=123 -> remove a family member (owner only)
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  props: { params: Promise<{ id: string }> }
 ) {
+  const params = await props.params;
   try {
     const token = extractTokenFromHeader(request.headers.get('authorization') || '');
     if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
