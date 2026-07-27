@@ -238,8 +238,11 @@ export async function PUT(
     }
 
     return NextResponse.json({ message: 'Profile updated successfully' });
-  } catch (error) {
+  } catch (error: any) {
     console.error('Update user error:', error);
-    return NextResponse.json({ error: 'Failed to update profile' }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Failed to update profile', detail: error?.message || String(error), code: error?.code },
+      { status: 500 }
+    );
   }
 }
