@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { Post } from './Post';
+import { StoriesTray } from './StoriesTray';
 import { Loader2, LogOut, User, Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
@@ -14,7 +15,6 @@ export function Feed() {
   const [error, setError] = useState<string | null>(null);
   const [postContent, setPostContent] = useState('');
   const [creatingPost, setCreatingPost] = useState(false);
-  const [likedPosts, setLikedPosts] = useState<Set<number>>(new Set());
 
   const fetchPosts = useCallback(async () => {
     setLoading(true);
@@ -30,7 +30,7 @@ export function Feed() {
         setError(data.error || 'Failed to fetch posts');
         setPosts([]);
       } else {
-        setPosts(Array.isArray(data) ? data : data.posts || []);
+        setPosts(Array.isArray(data) ? data : []);
       }
     } catch (error: any) {
       setError('Failed to fetch posts');
@@ -83,24 +83,26 @@ export function Feed() {
     }
   };
 
-  const handleLike = async (postId: number) => {
-    const alreadyLiked = likedPosts.has(postId);
+  const handleReact = async (postId: number, reactionType: string) => {
+    const idx = posts.findIndex((p) => p.id === postId);
+    if (idx === -1) return;
+
+    const prevReaction = posts[idx].my_reaction;
+    const willRemove = prevReaction === reactionType;
 
     // Optimistic update
-    setLikedPosts((prev) => {
-      const newSet = new Set(prev);
-      if (alreadyLiked) {
-        newSet.delete(postId);
-      } else {
-        newSet.add(postId);
-      }
-      return newSet;
-    });
-
     setPosts((prev) =>
       prev.map((p) =>
         p.id === postId
-          ? { ...p, likes_count: (p.likes_count || 0) + (alreadyLiked ? -1 : 1) }
+          ? {
+              ...p,
+              my_reaction: willRemove ? null : reactionType,
+              likes_count: willRemove
+                ? Math.max(0, p.likes_count - 1)
+                : prevReaction
+                ? p.likes_count // switching type, count unchanged
+                : p.likes_count + 1,
+            }
           : p
       )
     );
@@ -108,51 +110,18 @@ export function Feed() {
     try {
       const token = localStorage.getItem('token');
       const response = await fetch(`/api/posts/${postId}/like`, {
-        method: alreadyLiked ? 'DELETE' : 'POST',
+        method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ reactionType: 'like' }),
+        body: JSON.stringify({ reactionType }),
       });
 
-      if (!response.ok) {
-        // Revert on failure
-        setLikedPosts((prev) => {
-          const newSet = new Set(prev);
-          if (alreadyLiked) {
-            newSet.add(postId);
-          } else {
-            newSet.delete(postId);
-          }
-          return newSet;
-        });
-        setPosts((prev) =>
-          prev.map((p) =>
-            p.id === postId
-              ? { ...p, likes_count: (p.likes_count || 0) + (alreadyLiked ? 1 : -1) }
-              : p
-          )
-        );
-      }
-    } catch (error) {
-      // Revert on network error too
-      setLikedPosts((prev) => {
-        const newSet = new Set(prev);
-        if (alreadyLiked) {
-          newSet.add(postId);
-        } else {
-          newSet.delete(postId);
-        }
-        return newSet;
-      });
-      setPosts((prev) =>
-        prev.map((p) =>
-          p.id === postId
-            ? { ...p, likes_count: (p.likes_count || 0) + (alreadyLiked ? 1 : -1) }
-            : p
-        )
-      );
+      if (!response.ok) throw new Error('failed');
+    } catch {
+      // Revert on failure by refetching that one post's state via the full feed
+      fetchPosts();
     }
   };
 
@@ -170,7 +139,6 @@ export function Feed() {
   }
 
   if (!user) {
-    // Auth redirect is in-flight; avoid rendering user-dependent UI
     return (
       <div className="min-h-screen flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
@@ -197,7 +165,7 @@ export function Feed() {
           </div>
 
           <div className="flex items-center gap-4">
-            <span className="text-gray-700">{user.firstName}</span>
+            <span className="text-gray-700">{user.displayName}</span>
             <button className="text-gray-600 hover:text-gray-900">
               <User size={24} />
             </button>
@@ -212,15 +180,22 @@ export function Feed() {
       </header>
 
       <div className="max-w-2xl mx-auto px-4 py-8">
+        {/* Stories */}
+        <StoriesTray user={user} />
+
         {/* Create Post */}
         <div className="bg-white rounded-lg shadow mb-4 p-4">
           <div className="flex items-center gap-4 mb-4">
-            <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center">
-              <span className="text-white font-bold">{user.firstName?.[0]}</span>
+            <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center overflow-hidden">
+              {user.avatarUrl ? (
+                <img src={user.avatarUrl} alt="" className="w-full h-full object-cover" />
+              ) : (
+                <span className="text-white font-bold">{user.displayName?.[0]}</span>
+              )}
             </div>
             <input
               type="text"
-              placeholder={`What's on your mind, ${user.firstName}?`}
+              placeholder={`What's on your mind, ${user.displayName}?`}
               className="flex-1 bg-gray-100 rounded-full px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
               onClick={() => document.getElementById('postForm')?.focus()}
               readOnly
@@ -287,16 +262,15 @@ export function Feed() {
               id={post.id}
               content={post.content}
               mediaUrl={post.media_url}
-              userName={`${post.first_name} ${post.last_name}`}
+              extraMedia={post.extra_media}
+              username={post.username}
+              displayName={post.display_name}
               userAvatar={post.avatar_url}
               likesCount={post.likes_count || 0}
               commentsCount={post.comments_count || 0}
               createdAt={post.created_at}
-              isLiked={likedPosts.has(post.id)}
-              onLike={() => handleLike(post.id)}
-              onComment={() => {
-                // Handle comment
-              }}
+              myReaction={post.my_reaction}
+              onReact={(type) => handleReact(post.id, type)}
               onShare={() => {
                 // Handle share
               }}
