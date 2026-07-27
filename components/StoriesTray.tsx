@@ -27,11 +27,6 @@ export function StoriesTray({ user }: { user: User | null }) {
   const [createError, setCreateError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Same shared polling clock as the active-status system and notifications -
-  // fires immediately, then every few seconds while the tab is visible, so a
-  // friend's newly-shared story shows up in the tray on its own.
-  useActiveStatusPolling(fetchStories);
-
   const fetchStories = async () => {
     try {
       const token = localStorage.getItem('token');
@@ -47,6 +42,11 @@ export function StoriesTray({ user }: { user: User | null }) {
       setLoading(false);
     }
   };
+
+  // Same shared polling clock as the active-status system and notifications -
+  // fires immediately, then every few seconds while the tab is visible, so a
+  // friend's newly-shared story shows up in the tray on its own.
+  useActiveStatusPolling(fetchStories);
 
   const openCreate = () => {
     setCreateError(null);
