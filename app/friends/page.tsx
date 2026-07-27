@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 import { Header } from '@/components/Header';
 import { Loader2 } from 'lucide-react';
-import { useActiveStatus } from '@/lib/activeStatus';
+import { useActiveStatus, sortByRecentActivity, ACTIVE_STATUS_POLL_MS } from '@/lib/activeStatus';
 
 interface PersonRow {
   id: number;
@@ -86,7 +86,7 @@ export default function FriendsPage() {
         fetch('/api/friends?status=accepted', { headers: authHeaders() }),
       ]);
       setPending(pendingRes.ok ? await pendingRes.json() : []);
-      setFriends(friendsRes.ok ? await friendsRes.json() : []);
+      setFriends(friendsRes.ok ? sortByRecentActivity(await friendsRes.json()) : []);
     } finally {
       setLoading(false);
     }
@@ -100,6 +100,21 @@ export default function FriendsPage() {
     }
     load();
   }, [authLoading, isAuthenticated, router, load]);
+
+  useEffect(() => {
+    if (authLoading || !isAuthenticated) return;
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') load();
+    }, ACTIVE_STATUS_POLL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') load();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [authLoading, isAuthenticated, load]);
 
   const resolveRequest = async (requestId: number, action: 'accept' | 'decline') => {
     setPending((prev) => prev.filter((p) => p.request_id !== requestId));

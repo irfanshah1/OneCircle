@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
-import { useActiveStatus } from '@/lib/activeStatus';
+import { useActiveStatus, sortByRecentActivity, ACTIVE_STATUS_POLL_MS } from '@/lib/activeStatus';
 
 interface PersonRow {
   id: number;
@@ -75,7 +75,7 @@ export function RightSidebar() {
         fetch('/api/friends?status=accepted', { headers: authHeaders() }),
       ]);
       setPending(pendingRes.ok ? await pendingRes.json() : []);
-      setFriends(friendsRes.ok ? await friendsRes.json() : []);
+      setFriends(friendsRes.ok ? sortByRecentActivity(await friendsRes.json()) : []);
     } catch {
       // sidebar data is a nice-to-have; fail quietly
     } finally {
@@ -85,6 +85,17 @@ export function RightSidebar() {
 
   useEffect(() => {
     load();
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') load();
+    }, ACTIVE_STATUS_POLL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') load();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [load]);
 
   const resolveRequest = async (requestId: number, action: 'accept' | 'decline') => {
