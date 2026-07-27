@@ -7,12 +7,6 @@ function createPool() {
   if (poolInitialized) return pool;
   poolInitialized = true;
 
-  // Skip pool creation during build
-  if (process.env.NODE_ENV === 'production' && !process.env.DB_HOST) {
-    console.log('[v0] Skipping database pool during build');
-    return null;
-  }
-
   if (!process.env.DB_HOST) {
     console.log('[v0] Database environment variables not set');
     return null;
@@ -29,7 +23,6 @@ function createPool() {
     queueLimit: 0,
   };
 
-  // Enable SSL for remote connections (but not as a string profile)
   if (dbConfig.host !== 'localhost' && dbConfig.host !== '127.0.0.1') {
     dbConfig.ssl = {
       rejectUnauthorized: false,

@@ -11,6 +11,7 @@ export function Feed() {
   const { user, logout, isAuthenticated } = useAuth();
   const [posts, setPosts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [postContent, setPostContent] = useState('');
   const [creatingPost, setCreatingPost] = useState(false);
   const [likedPosts, setLikedPosts] = useState<Set<number>>(new Set());
@@ -24,14 +25,25 @@ export function Feed() {
   }, [isAuthenticated]);
 
   const fetchPosts = async () => {
+    setLoading(true);
+    setError(null);
     try {
+      console.log('[v0] Fetching posts...');
       const response = await fetch('/api/posts?page=1&limit=10');
-      if (response.ok) {
-        const data = await response.json();
-        setPosts(data);
+      const data = await response.json();
+      
+      if (!response.ok) {
+        console.error('[v0] Posts fetch error:', data);
+        setError(data.error || 'Failed to fetch posts');
+        setPosts([]);
+      } else {
+        console.log('[v0] Posts fetched:', data?.length || 0);
+        setPosts(data || []);
       }
-    } catch (error) {
-      console.error('Failed to fetch posts:', error);
+    } catch (error: any) {
+      console.error('[v0] Failed to fetch posts:', error?.message);
+      setError(error?.message || 'Failed to fetch posts');
+      setPosts([]);
     } finally {
       setLoading(false);
     }
@@ -195,10 +207,19 @@ export function Feed() {
           </form>
         </div>
 
+        {/* Error Message */}
+        {error && (
+          <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4">
+            <p>{error}</p>
+          </div>
+        )}
+
         {/* Posts Feed */}
         {posts.length === 0 ? (
           <div className="bg-white rounded-lg shadow p-8 text-center">
-            <p className="text-gray-500">No posts yet. Be the first to post!</p>
+            <p className="text-gray-500">
+              {error ? 'Failed to load posts' : 'No posts yet. Be the first to post!'}
+            </p>
           </div>
         ) : (
           posts.map((post) => (
