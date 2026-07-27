@@ -73,7 +73,7 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
     high_school: profile.details?.high_school || '',
     current_city: profile.details?.current_city || '',
     hometown: profile.details?.hometown || '',
-    relationship_status: profile.details?.relationship_status || '',
+    relationship_status: profile.details?.relationship_status || 'prefer_not_to_say',
     website: profile.details?.website || '',
     nickname: profile.details?.nickname || '',
     birthday: profile.details?.birthday ? String(profile.details.birthday).slice(0, 10) : '',
@@ -369,7 +369,6 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
               <div>
                 <label className="block font-medium mb-1">Relationship status</label>
                 <select className={inputClass} style={inputStyle} value={details.relationship_status} onChange={(e) => setD({ relationship_status: e.target.value })}>
-                  <option value="">Prefer not to say</option>
                   {RELATIONSHIP_OPTIONS.map(([v, l]) => (
                     <option key={v} value={v}>{l}</option>
                   ))}
