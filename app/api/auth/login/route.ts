@@ -56,6 +56,11 @@ export async function POST(request: NextRequest) {
         username: user.username,
         displayName: user.display_name,
         email: user.email,
+        avatarUrl: user.avatar_url,
+        avatarPositionX: user.avatar_position_x,
+        avatarPositionY: user.avatar_position_y,
+        bio: user.bio,
+        isVerified: !!user.is_verified,
       },
     });
   } catch (error: any) {
