@@ -8,6 +8,7 @@ import { useSWRLite, invalidateSWRCache } from '@/hooks/useSWRLite';
 import { Header } from '@/components/Header';
 import { Post } from '@/components/Post';
 import { ProfileEditModal } from '@/components/ProfileEditModal';
+import { useActiveStatus } from '@/lib/activeStatus';
 import {
   Loader2, BadgeCheck, Lock, Briefcase, GraduationCap, School, MapPin,
   Home as HomeIcon, Heart, Link as LinkIcon, Cake, Languages, Calendar,
@@ -26,6 +27,46 @@ const PLATFORM_LABELS: Record<string, string> = {
 };
 
 type TabKey = 'timeline' | 'photos' | 'friends' | 'about';
+
+function FriendGridItem({ f }: { f: any }) {
+  const { online } = useActiveStatus(f.last_active_at);
+  return (
+    <Link
+      href={`/profile/${f.username}`}
+      prefetch
+      className="oc-card p-3 flex items-center gap-2.5 hover:opacity-90 transition-opacity"
+    >
+      <span className="relative w-10 h-10 flex-shrink-0">
+        <span className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center block" style={{ background: 'var(--oc-line)' }}>
+          {f.avatar_url ? (
+            <img
+              src={f.avatar_url}
+              alt=""
+              className="w-full h-full object-cover"
+              style={{ objectPosition: `${f.avatar_position_x ?? 50}% ${f.avatar_position_y ?? 50}%` }}
+            />
+          ) : (
+            <span className="text-sm font-bold" style={{ color: 'var(--oc-violet)' }}>{f.display_name?.[0]}</span>
+          )}
+        </span>
+        {online && (
+          <span
+            className="absolute bottom-0 right-0 w-3 h-3 rounded-full"
+            style={{ background: 'var(--oc-teal)', border: '2px solid var(--oc-paper-raised)' }}
+            aria-label="Active now"
+          />
+        )}
+      </span>
+      <span className="min-w-0">
+        <span className="block font-medium truncate flex items-center gap-1">
+          {f.display_name}
+          {!!f.is_verified && <BadgeCheck size={12} style={{ color: 'var(--oc-violet)' }} />}
+        </span>
+        <span className="block oc-muted text-xs truncate">@{f.username}</span>
+      </span>
+    </Link>
+  );
+}
 
 export default function ProfilePage() {
   const params = useParams<{ username: string }>();
@@ -63,6 +104,8 @@ export default function ProfilePage() {
       return res.json();
     }, [params.username, authHeaders])
   );
+
+  const { online: profileOnline, label: profileActiveLabel } = useActiveStatus(profile?.last_active_at);
 
   const postsKey = profile?.id ? `posts:${profile.id}` : null;
   const { data: postsData, mutate: mutatePosts } = useSWRLite<any>(
@@ -253,6 +296,13 @@ export default function ProfilePage() {
                 ) : (
                   <span className="text-lg font-bold" style={{ color: 'var(--oc-violet)' }}>{profile.display_name?.[0]}</span>
                 )}
+                {profileOnline && (
+                  <span
+                    className="absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full"
+                    style={{ background: 'var(--oc-teal)', border: '2.5px solid var(--oc-paper-raised)', zIndex: 11 }}
+                    aria-label="Active now"
+                  />
+                )}
               </span>
 
               <div className="flex items-center gap-2 mb-1 flex-wrap justify-end">
@@ -297,6 +347,9 @@ export default function ProfilePage() {
               {!!profile.is_private && <Lock size={15} className="oc-muted" aria-label="Private account" />}
             </h1>
             <p className="oc-muted text-sm">@{profile.username}</p>
+            <p className="text-sm font-medium" style={{ color: profileOnline ? 'var(--oc-teal)' : 'var(--oc-ink-muted)' }}>
+              {profileActiveLabel}
+            </p>
 
             {profile.bio && <p className="mt-2 leading-relaxed">{profile.bio}</p>}
 
@@ -460,32 +513,7 @@ export default function ProfilePage() {
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   {friendsData.friends.map((f: any) => (
-                    <Link
-                      key={f.id}
-                      href={`/profile/${f.username}`}
-                      prefetch
-                      className="oc-card p-3 flex items-center gap-2.5 hover:opacity-90 transition-opacity"
-                    >
-                      <span className="w-10 h-10 rounded-full overflow-hidden flex-shrink-0 flex items-center justify-center" style={{ background: 'var(--oc-line)' }}>
-                        {f.avatar_url ? (
-                          <img
-                            src={f.avatar_url}
-                            alt=""
-                            className="w-full h-full object-cover"
-                            style={{ objectPosition: `${f.avatar_position_x ?? 50}% ${f.avatar_position_y ?? 50}%` }}
-                          />
-                        ) : (
-                          <span className="text-sm font-bold" style={{ color: 'var(--oc-violet)' }}>{f.display_name?.[0]}</span>
-                        )}
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block font-medium truncate flex items-center gap-1">
-                          {f.display_name}
-                          {!!f.is_verified && <BadgeCheck size={12} style={{ color: 'var(--oc-violet)' }} />}
-                        </span>
-                        <span className="block oc-muted text-xs truncate">@{f.username}</span>
-                      </span>
-                    </Link>
+                    <FriendGridItem key={f.id} f={f} />
                   ))}
                 </div>
               )
