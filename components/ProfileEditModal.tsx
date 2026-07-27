@@ -212,7 +212,9 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
       });
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
-        throw new Error(d.error || 'Failed to save');
+        console.error('Profile save failed:', d);
+        const msg = d.detail || d.error || 'Failed to save';
+        throw new Error(d.code ? `${msg} (${d.code})` : msg);
       }
       onSaved();
       onClose();
