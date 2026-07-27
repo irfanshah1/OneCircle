@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
+import { notifyFriendsOfNewStory } from '@/lib/notifications';
 
 export async function GET(request: NextRequest) {
   try {
@@ -71,8 +72,11 @@ export async function POST(request: NextRequest) {
       [decoded.id, mediaUrl, caption || null]
     );
 
+    const storyId = (result as any).insertId;
+    notifyFriendsOfNewStory(decoded.id, storyId).catch(() => {});
+
     return NextResponse.json(
-      { message: 'Story created', storyId: (result as any).insertId },
+      { message: 'Story created', storyId },
       { status: 201 }
     );
   } catch (error) {
