@@ -29,66 +29,65 @@ export function LoginForm() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100">
-      <div className="w-full max-w-md bg-white rounded-lg shadow-lg p-8">
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-blue-600">OneCircle</h1>
-          <p className="text-gray-600 mt-2">Connect with your circle</p>
-        </div>
+    <main className="min-h-screen flex items-center justify-center px-4 py-10" style={{ background: 'var(--oc-paper)' }}>
+      <div className="w-full max-w-sm">
+        <Link href="/" className="flex items-center justify-center gap-2 mb-6">
+          <span className="oc-logo-mark" aria-hidden="true" />
+          <span className="font-display font-semibold text-xl" style={{ color: 'var(--oc-ink)' }}>
+            OneCircle
+          </span>
+        </Link>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {error && (
-            <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">
-              {error}
-            </div>
-          )}
+        <div className="oc-card p-6 sm:p-8">
+          <h1 className="font-display font-bold text-2xl mb-1" style={{ color: 'var(--oc-ink)' }}>
+            Log in
+          </h1>
+          <p className="text-sm mb-6" style={{ color: 'var(--oc-ink-muted)' }}>
+            Welcome back to your circle.
+          </p>
 
-          <div>
-            <label className="block text-gray-700 font-semibold mb-2">
-              Username or Email
-            </label>
+          <form onSubmit={handleSubmit} className="space-y-3">
+            {error && (
+              <div
+                className="text-sm px-3 py-2 rounded-lg"
+                style={{ background: 'rgba(230,72,75,0.1)', color: 'var(--oc-danger)' }}
+              >
+                {error}
+              </div>
+            )}
+
             <input
               type="text"
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              placeholder="you@example.com or your.username"
+              placeholder="Username or email"
+              autoComplete="username"
               required
+              className="oc-input w-full px-4 py-2.5 text-sm"
             />
-          </div>
 
-          <div>
-            <label className="block text-gray-700 font-semibold mb-2">
-              Password
-            </label>
             <input
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              placeholder="••••••••"
+              placeholder="Password"
+              autoComplete="current-password"
               required
+              className="oc-input w-full px-4 py-2.5 text-sm"
             />
-          </div>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-bold py-2 px-4 rounded-lg transition"
-          >
-            {loading ? 'Logging in...' : 'Login'}
-          </button>
-        </form>
+            <button type="submit" disabled={loading} className="oc-btn-primary w-full py-2.5 text-sm">
+              {loading ? 'Logging in…' : 'Log in'}
+            </button>
+          </form>
 
-        <div className="mt-6 text-center">
-          <p className="text-gray-600">
-            {"Don't have an account? "}
-            <Link href="/register" className="text-blue-600 hover:underline font-semibold">
-              Sign up
-            </Link>
-          </p>
+          <div className="my-6 border-t" style={{ borderColor: 'var(--oc-line)' }} />
+
+          <Link href="/register" className="oc-btn-ghost w-full py-2.5 text-sm font-semibold flex items-center justify-center">
+            Create new account
+          </Link>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
