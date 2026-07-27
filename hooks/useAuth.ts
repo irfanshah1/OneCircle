@@ -2,9 +2,12 @@ import { useEffect, useState } from 'react';
 
 export interface User {
   id: number;
-  firstName: string;
-  lastName: string;
+  username: string;
+  displayName: string;
   email: string;
+  avatarUrl?: string | null;
+  bio?: string | null;
+  isVerified?: boolean;
 }
 
 export function useAuth() {
@@ -13,42 +16,39 @@ export function useAuth() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Check for stored token + user (each useAuth() call has independent
-    // state since this isn't a Context, so every component that uses this
-    // hook needs to rehydrate from localStorage on its own mount)
+    // Each component that calls useAuth() gets independent state (this isn't
+    // a Context), so every instance needs to rehydrate from localStorage on
+    // its own mount - both the token AND the user object.
     const storedToken = localStorage.getItem('token');
     const storedUser = localStorage.getItem('user');
 
     if (storedToken) {
       setToken(storedToken);
     }
-
     if (storedUser) {
       try {
         setUser(JSON.parse(storedUser));
       } catch {
-        // Corrupt/stale value; clear it out so we don't crash on it again
         localStorage.removeItem('user');
       }
     }
-
     setLoading(false);
   }, []);
 
-  const login = async (email: string, password: string) => {
+  const login = async (identifier: string, password: string) => {
     try {
       const response = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ identifier, password }),
       });
-      
+
+      const data = await response.json();
+
       if (!response.ok) {
-        const data = await response.json();
         throw new Error(data.error || 'Login failed');
       }
 
-      const data = await response.json();
       setUser(data.user);
       setToken(data.token);
       localStorage.setItem('token', data.token);
@@ -61,8 +61,8 @@ export function useAuth() {
   };
 
   const register = async (
-    firstName: string,
-    lastName: string,
+    username: string,
+    displayName: string,
     email: string,
     password: string,
     confirmPassword: string
@@ -72,20 +72,20 @@ export function useAuth() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          firstName,
-          lastName,
+          username,
+          displayName,
           email,
           password,
           confirmPassword,
         }),
       });
 
+      const data = await response.json();
+
       if (!response.ok) {
-        const data = await response.json();
         throw new Error(data.error || 'Registration failed');
       }
 
-      const data = await response.json();
       setUser(data.user);
       setToken(data.token);
       localStorage.setItem('token', data.token);
