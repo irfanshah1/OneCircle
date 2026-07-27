@@ -158,9 +158,12 @@ export async function GET(
       viewer: viewerContext,
       friendsListVisible: showFriendsList,
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error('Get user error:', error);
-    return NextResponse.json({ error: 'Failed to fetch user' }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Failed to fetch user', detail: error?.message || String(error), code: error?.code },
+      { status: 500 }
+    );
   }
 }
 
