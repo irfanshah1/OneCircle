@@ -14,7 +14,8 @@ export async function GET(request: NextRequest) {
 
     if (status === 'pending') {
       const incoming = await query(
-        `SELECT fr.id AS request_id, fr.created_at, u.id, u.username, u.display_name, u.avatar_url, u.bio
+        `SELECT fr.id AS request_id, fr.created_at, u.id, u.username, u.display_name, u.avatar_url, u.bio,
+                u.last_active_at
          FROM friend_requests fr
          JOIN users u ON u.id = fr.sender_id
          WHERE fr.recipient_id = ? AND fr.status = 'pending'
@@ -25,7 +26,7 @@ export async function GET(request: NextRequest) {
     }
 
     const friends = await query(
-      `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio, fr.status, fr.created_at
+      `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio, u.last_active_at, fr.status, fr.created_at
        FROM friend_requests fr
        JOIN users u ON (
          (fr.sender_id = ? AND fr.recipient_id = u.id) OR
