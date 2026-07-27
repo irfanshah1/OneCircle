@@ -202,7 +202,7 @@ export default function ProfilePage() {
           <p className="oc-muted">
             {isRealNotFound
               ? 'That profile does not exist.'
-              : `Couldn't load this profile: ${profileFetchError?.message || 'unknown error'}`}
+              : `Couldn't load this profile: ${profileFetchError || 'unknown error'}`}
           </p>
           {!isRealNotFound && (
             <button onClick={() => refreshProfile()} className="oc-btn-ghost px-4 py-2 text-sm mt-4">
