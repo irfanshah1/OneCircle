@@ -8,11 +8,15 @@ const ALLOWED_TYPES = ['posts', 'stories', 'avatars', 'covers', 'messages'];
 const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const MAX_BYTES = 15 * 1024 * 1024; // 15MB
 
-// NOTE: this writes to /public/uploads on local disk, same layout as the old
-// PHP site (/uploads/posts, /uploads/stories, ...). That works for local dev
-// and for a traditional Node server, but Vercel's serverless filesystem is
-// read-only/ephemeral in production — swap this for S3/Vercel Blob/Cloudinary
-// before deploying there.
+// Vercel's serverless filesystem is read-only/ephemeral in production, so any
+// file written to /public/uploads there disappears on the next deploy/cold
+// start (this is the "upload succeeds but the image 404s later" bug).
+// If BLOB_READ_WRITE_TOKEN is present (Vercel Blob storage is attached to the
+// project), we upload there instead and get back a permanent CDN URL.
+// Locally (no token), we keep writing to /public/uploads exactly like before,
+// same layout as the old PHP site (/uploads/posts, /uploads/stories, ...).
+const useBlob = !!process.env.BLOB_READ_WRITE_TOKEN;
+
 export async function POST(request: NextRequest) {
   try {
     const token = extractTokenFromHeader(request.headers.get('authorization') || '');
@@ -37,10 +41,21 @@ export async function POST(request: NextRequest) {
 
     const ext = (file.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
     const filename = `${crypto.randomBytes(16).toString('hex')}.${ext}`;
+    const buffer = Buffer.from(await file.arrayBuffer());
+
+    if (useBlob) {
+      // npm install @vercel/blob, then attach Blob storage to the project in
+      // the Vercel dashboard (Storage tab) — that auto-sets BLOB_READ_WRITE_TOKEN.
+      const { put } = await import('@vercel/blob');
+      const blob = await put(`${type}/${filename}`, buffer, {
+        access: 'public',
+        contentType: file.type,
+      });
+      return NextResponse.json({ url: blob.url }, { status: 201 });
+    }
+
     const dir = path.join(process.cwd(), 'public', 'uploads', type);
     await mkdir(dir, { recursive: true });
-
-    const buffer = Buffer.from(await file.arrayBuffer());
     await writeFile(path.join(dir, filename), buffer);
 
     return NextResponse.json({ url: `/uploads/${type}/${filename}` }, { status: 201 });
