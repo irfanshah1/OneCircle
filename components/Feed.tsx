@@ -4,7 +4,8 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { Post } from './Post';
 import { StoriesTray } from './StoriesTray';
-import { Loader2, LogOut, User, Search } from 'lucide-react';
+import { Header } from './Header';
+import { Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
 export function Feed() {
@@ -133,7 +134,7 @@ export function Feed() {
   if (authLoading || loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+        <Loader2 className="w-8 h-8 animate-spin " style={{ color: "var(--oc-violet)" }} />
       </div>
     );
   }
@@ -141,50 +142,21 @@ export function Feed() {
   if (!user) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+        <Loader2 className="w-8 h-8 animate-spin " style={{ color: "var(--oc-violet)" }} />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-100">
-      {/* Header */}
-      <header className="bg-white shadow-sm sticky top-0 z-50">
-        <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
-          <h1 className="text-2xl font-bold text-blue-600">OneCircle</h1>
-
-          <div className="flex-1 max-w-md mx-4">
-            <div className="relative">
-              <Search className="absolute left-3 top-3 text-gray-400" size={20} />
-              <input
-                type="text"
-                placeholder="Search..."
-                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center gap-4">
-            <span className="text-gray-700">{user.displayName}</span>
-            <button className="text-gray-600 hover:text-gray-900">
-              <User size={24} />
-            </button>
-            <button
-              onClick={handleLogout}
-              className="text-gray-600 hover:text-gray-900 flex items-center gap-2"
-            >
-              <LogOut size={20} />
-            </button>
-          </div>
-        </div>
-      </header>
+    <div className="min-h-screen" style={{ background: 'var(--oc-paper)' }}>
+      <Header user={user} onLogout={handleLogout} />
 
       <div className="max-w-2xl mx-auto px-4 py-8">
         {/* Stories */}
         <StoriesTray user={user} />
 
         {/* Create Post */}
-        <div className="bg-white rounded-lg shadow mb-4 p-4">
+        <div className="oc-card mb-4 p-4">
           <div className="flex items-center gap-4 mb-4">
             <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center overflow-hidden">
               {user.avatarUrl ? (
@@ -196,7 +168,7 @@ export function Feed() {
             <input
               type="text"
               placeholder={`What's on your mind, ${user.displayName}?`}
-              className="flex-1 bg-gray-100 rounded-full px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="oc-input flex-1 rounded-full px-4 py-2"
               onClick={() => document.getElementById('postForm')?.focus()}
               readOnly
             />
@@ -208,25 +180,25 @@ export function Feed() {
               value={postContent}
               onChange={(e) => setPostContent(e.target.value)}
               placeholder="Share what you're thinking..."
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+              className="oc-input w-full px-4 py-2 resize-none"
               rows={3}
             />
             <div className="flex gap-2 mt-4">
               <button
                 type="button"
-                className="flex-1 py-2 text-gray-600 hover:bg-gray-100 rounded-lg font-semibold transition"
+                className="flex-1 py-2 oc-muted hover:bg-black/5 rounded-lg font-semibold transition"
               >
                 📷 Photo
               </button>
               <button
                 type="button"
-                className="flex-1 py-2 text-gray-600 hover:bg-gray-100 rounded-lg font-semibold transition"
+                className="flex-1 py-2 oc-muted hover:bg-black/5 rounded-lg font-semibold transition"
               >
                 😊 Feeling
               </button>
               <button
                 type="button"
-                className="flex-1 py-2 text-gray-600 hover:bg-gray-100 rounded-lg font-semibold transition"
+                className="flex-1 py-2 oc-muted hover:bg-black/5 rounded-lg font-semibold transition"
               >
                 📍 Check in
               </button>
@@ -234,7 +206,7 @@ export function Feed() {
             <button
               type="submit"
               disabled={creatingPost || !postContent.trim()}
-              className="w-full mt-4 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-bold py-2 px-4 rounded-lg transition"
+              className="oc-btn-primary w-full mt-4 py-2 px-4"
             >
               {creatingPost ? 'Posting...' : 'Post'}
             </button>
@@ -250,8 +222,8 @@ export function Feed() {
 
         {/* Posts Feed */}
         {posts.length === 0 ? (
-          <div className="bg-white rounded-lg shadow p-8 text-center">
-            <p className="text-gray-500">
+          <div className="oc-card p-8 text-center">
+            <p className="oc-muted">
               {error ? 'Failed to load posts' : 'No posts yet. Be the first to post!'}
             </p>
           </div>
