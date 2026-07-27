@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
+import { createNotification } from '@/lib/notifications';
 
 const VALID_TYPES = ['like', 'love', 'celebrate', 'support', 'insightful'];
 
@@ -55,6 +56,16 @@ export async function POST(
     await query('UPDATE posts SET reaction_count = reaction_count + 1 WHERE id = ?', [
       postId,
     ]);
+
+    const post = await queryOne('SELECT user_id FROM posts WHERE id = ?', [postId]);
+    if (post) {
+      createNotification({
+        recipientId: post.user_id,
+        actorId: decoded.id,
+        type: 'reaction',
+        postId,
+      }).catch(() => {});
+    }
 
     return NextResponse.json(
       { message: 'Reaction added', reaction: reactionType },
