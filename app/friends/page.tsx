@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 import { Header } from '@/components/Header';
 import { Loader2 } from 'lucide-react';
+import { useActiveStatus } from '@/lib/activeStatus';
 
 interface PersonRow {
   id: number;
@@ -14,6 +15,7 @@ interface PersonRow {
   avatar_url: string | null;
   bio: string | null;
   request_id?: number;
+  last_active_at?: string | null;
 }
 
 function authHeaders(): Record<string, string> {
@@ -21,23 +23,47 @@ function authHeaders(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-function PersonCard({ person, children }: { person: PersonRow; children?: React.ReactNode }) {
+function PersonCard({
+  person,
+  children,
+  showStatus,
+}: {
+  person: PersonRow;
+  children?: React.ReactNode;
+  showStatus?: boolean;
+}) {
+  const { online, label } = useActiveStatus(showStatus ? person.last_active_at : null);
   return (
     <div className="oc-card p-4 flex items-center gap-3">
-      <Link href={`/profile/${person.username}`} className="w-14 h-14 rounded-full overflow-hidden shrink-0" style={{ background: 'var(--oc-line)' }}>
-        {person.avatar_url ? (
-          <img src={person.avatar_url} alt="" className="w-full h-full object-cover" />
-        ) : (
-          <span className="w-full h-full flex items-center justify-center font-bold" style={{ color: 'var(--oc-ink-muted)' }}>
-            {person.display_name?.[0]}
-          </span>
+      <Link href={`/profile/${person.username}`} className="relative w-14 h-14 shrink-0 block">
+        <span className="w-14 h-14 rounded-full overflow-hidden flex items-center justify-center" style={{ background: 'var(--oc-line)' }}>
+          {person.avatar_url ? (
+            <img src={person.avatar_url} alt="" className="w-full h-full object-cover" />
+          ) : (
+            <span className="font-bold" style={{ color: 'var(--oc-ink-muted)' }}>
+              {person.display_name?.[0]}
+            </span>
+          )}
+        </span>
+        {showStatus && online && (
+          <span
+            className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full"
+            style={{ background: 'var(--oc-teal)', border: '2px solid var(--oc-paper-raised)' }}
+            aria-label="Active now"
+          />
         )}
       </Link>
       <div className="min-w-0 flex-1">
         <Link href={`/profile/${person.username}`} className="font-semibold hover:underline block truncate" style={{ color: 'var(--oc-ink)' }}>
           {person.display_name}
         </Link>
-        <p className="text-sm oc-muted truncate">@{person.username}</p>
+        {showStatus ? (
+          <p className="text-sm truncate" style={{ color: online ? 'var(--oc-teal)' : 'var(--oc-ink-muted)' }}>
+            {label}
+          </p>
+        ) : (
+          <p className="text-sm oc-muted truncate">@{person.username}</p>
+        )}
       </div>
       {children}
     </div>
@@ -159,7 +185,7 @@ export default function FriendsPage() {
         ) : (
           <div className="space-y-3">
             {friends.map((f) => (
-              <PersonCard key={f.id} person={f} />
+              <PersonCard key={f.id} person={f} showStatus />
             ))}
           </div>
         )}
