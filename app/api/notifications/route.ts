@@ -52,7 +52,15 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
     }
 
-    const { notificationId } = await request.json();
+    const { notificationId, markAll } = await request.json();
+
+    if (markAll) {
+      await query(
+        `UPDATE notifications SET is_read = 1 WHERE recipient_id = ? AND is_read = 0`,
+        [decoded.id]
+      );
+      return NextResponse.json({ message: 'All notifications marked as read' });
+    }
 
     if (!notificationId) {
       return NextResponse.json(
@@ -72,6 +80,42 @@ export async function PUT(request: NextRequest) {
     console.error('Update notification error:', error);
     return NextResponse.json(
       { error: 'Failed to update notification' },
+      { status: 500 }
+    );
+  }
+}
+
+// DELETE /api/notifications?notificationId=123 -> dismiss a single notification
+export async function DELETE(request: NextRequest) {
+  try {
+    const token = extractTokenFromHeader(request.headers.get('authorization') || '');
+    if (!token) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const decoded = verifyToken(token);
+    if (!decoded) {
+      return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
+    }
+
+    const notificationId = request.nextUrl.searchParams.get('notificationId');
+    if (!notificationId) {
+      return NextResponse.json(
+        { error: 'Notification ID is required' },
+        { status: 400 }
+      );
+    }
+
+    await query('DELETE FROM notifications WHERE id = ? AND recipient_id = ?', [
+      notificationId,
+      decoded.id,
+    ]);
+
+    return NextResponse.json({ message: 'Notification dismissed' });
+  } catch (error) {
+    console.error('Delete notification error:', error);
+    return NextResponse.json(
+      { error: 'Failed to delete notification' },
       { status: 500 }
     );
   }
