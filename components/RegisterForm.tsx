@@ -9,8 +9,8 @@ export function RegisterForm() {
   const router = useRouter();
   const { register } = useAuth();
   const [formData, setFormData] = useState({
-    firstName: '',
-    lastName: '',
+    username: '',
+    displayName: '',
     email: '',
     password: '',
     confirmPassword: '',
@@ -32,8 +32,8 @@ export function RegisterForm() {
 
     try {
       await register(
-        formData.firstName,
-        formData.lastName,
+        formData.username,
+        formData.displayName,
         formData.email,
         formData.password,
         formData.confirmPassword
@@ -61,36 +61,36 @@ export function RegisterForm() {
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-gray-700 font-semibold mb-1 text-sm">
-                First Name
-              </label>
-              <input
-                type="text"
-                name="firstName"
-                value={formData.firstName}
-                onChange={handleChange}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
-                placeholder="John"
-                required
-              />
-            </div>
+          <div>
+            <label className="block text-gray-700 font-semibold mb-1 text-sm">
+              Display Name
+            </label>
+            <input
+              type="text"
+              name="displayName"
+              value={formData.displayName}
+              onChange={handleChange}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+              placeholder="John Doe"
+              required
+            />
+          </div>
 
-            <div>
-              <label className="block text-gray-700 font-semibold mb-1 text-sm">
-                Last Name
-              </label>
-              <input
-                type="text"
-                name="lastName"
-                value={formData.lastName}
-                onChange={handleChange}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
-                placeholder="Doe"
-                required
-              />
-            </div>
+          <div>
+            <label className="block text-gray-700 font-semibold mb-1 text-sm">
+              Username
+            </label>
+            <input
+              type="text"
+              name="username"
+              value={formData.username}
+              onChange={handleChange}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+              placeholder="john.doe"
+              pattern="[a-zA-Z0-9._]{3,30}"
+              title="3-30 characters: letters, numbers, dots, underscores"
+              required
+            />
           </div>
 
           <div>
