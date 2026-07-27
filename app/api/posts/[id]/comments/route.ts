@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
+import { createNotification, notifyMentions } from '@/lib/notifications';
 
 export async function GET(
   request: NextRequest,
@@ -64,10 +65,33 @@ export async function POST(
       postId,
     ]);
 
+    const commentId = (result as any).insertId;
+
+    const post = await queryOne('SELECT user_id FROM posts WHERE id = ?', [postId]);
+    if (post) {
+      createNotification({
+        recipientId: post.user_id,
+        actorId: decoded.id,
+        type: 'comment',
+        postId,
+        commentId,
+      }).catch(() => {});
+    }
+
+    notifyMentions({
+      text: content,
+      actorId: decoded.id,
+      type: 'mention',
+      postId,
+      commentId,
+      // Post owner already gets a 'comment' notification above; skip the duplicate.
+      exclude: post ? [post.user_id] : [],
+    }).catch(() => {});
+
     return NextResponse.json(
       {
         message: 'Comment created successfully',
-        commentId: (result as any).insertId,
+        commentId,
       },
       { status: 201 }
     );
