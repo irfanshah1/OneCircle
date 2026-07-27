@@ -16,6 +16,10 @@ export function Feed() {
   const [error, setError] = useState<string | null>(null);
   const [postContent, setPostContent] = useState('');
   const [creatingPost, setCreatingPost] = useState(false);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   const fetchPosts = useCallback(async () => {
     setLoading(true);
@@ -51,13 +55,51 @@ export function Feed() {
     fetchPosts();
   }, [authLoading, isAuthenticated, router, fetchPosts]);
 
+  const handlePickImage = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImageFile(file);
+    setImagePreview(URL.createObjectURL(file));
+  };
+
+  const clearImage = () => {
+    setImageFile(null);
+    if (imagePreview) URL.revokeObjectURL(imagePreview);
+    setImagePreview(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
   const handleCreatePost = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!postContent.trim()) return;
+    if (!postContent.trim() && !imageFile) return;
 
     setCreatingPost(true);
+    setError(null);
     try {
       const token = localStorage.getItem('token');
+      let mediaUrl: string | null = null;
+
+      if (imageFile) {
+        setUploadingImage(true);
+        const formData = new FormData();
+        formData.append('file', imageFile);
+        formData.append('type', 'posts');
+        const uploadRes = await fetch('/api/upload', {
+          method: 'POST',
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          body: formData,
+        });
+        setUploadingImage(false);
+        if (!uploadRes.ok) {
+          const d = await uploadRes.json().catch(() => ({}));
+          setError(d.error || 'Failed to upload image');
+          setCreatingPost(false);
+          return;
+        }
+        const uploadData = await uploadRes.json();
+        mediaUrl = uploadData.url;
+      }
+
       const response = await fetch('/api/posts', {
         method: 'POST',
         headers: {
@@ -66,12 +108,14 @@ export function Feed() {
         },
         body: JSON.stringify({
           content: postContent,
+          mediaUrl,
           privacy: 'public',
         }),
       });
 
       if (response.ok) {
         setPostContent('');
+        clearImage();
         fetchPosts();
       } else {
         const data = await response.json().catch(() => ({}));
@@ -81,6 +125,7 @@ export function Feed() {
       setError('Failed to create post');
     } finally {
       setCreatingPost(false);
+      setUploadingImage(false);
     }
   };
 
@@ -183,32 +228,44 @@ export function Feed() {
               className="oc-input w-full px-4 py-2 resize-none"
               rows={3}
             />
+
+            {imagePreview && (
+              <div className="relative mt-3 rounded-lg overflow-hidden bg-gray-100">
+                <img src={imagePreview} alt="Selected" className="w-full max-h-72 object-cover" />
+                <button
+                  type="button"
+                  onClick={clearImage}
+                  className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 text-white flex items-center justify-center text-sm"
+                  aria-label="Remove image"
+                >
+                  ×
+                </button>
+              </div>
+            )}
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              onChange={handlePickImage}
+              className="hidden"
+            />
+
             <div className="flex gap-2 mt-4">
               <button
                 type="button"
+                onClick={() => fileInputRef.current?.click()}
                 className="flex-1 py-2 oc-muted hover:bg-black/5 rounded-lg font-semibold transition"
               >
                 📷 Photo
               </button>
-              <button
-                type="button"
-                className="flex-1 py-2 oc-muted hover:bg-black/5 rounded-lg font-semibold transition"
-              >
-                😊 Feeling
-              </button>
-              <button
-                type="button"
-                className="flex-1 py-2 oc-muted hover:bg-black/5 rounded-lg font-semibold transition"
-              >
-                📍 Check in
-              </button>
             </div>
             <button
               type="submit"
-              disabled={creatingPost || !postContent.trim()}
+              disabled={creatingPost || (!postContent.trim() && !imageFile)}
               className="oc-btn-primary w-full mt-4 py-2 px-4"
             >
-              {creatingPost ? 'Posting...' : 'Post'}
+              {uploadingImage ? 'Uploading image...' : creatingPost ? 'Posting...' : 'Post'}
             </button>
           </form>
         </div>
