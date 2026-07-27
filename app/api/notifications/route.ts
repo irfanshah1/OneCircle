@@ -17,14 +17,14 @@ export async function GET(request: NextRequest) {
     const limit = parseInt(request.nextUrl.searchParams.get('limit') || '20');
     const unread = request.nextUrl.searchParams.get('unread') === 'true';
 
-    let sql = `SELECT n.*, u.first_name, u.last_name, u.avatar_url
+    let sql = `SELECT n.*, u.username, u.display_name, u.avatar_url
                FROM notifications n
                JOIN users u ON n.actor_id = u.id
-               WHERE n.user_id = ?`;
+               WHERE n.recipient_id = ?`;
     const params: any[] = [decoded.id];
 
     if (unread) {
-      sql += ' AND n.is_read = false';
+      sql += ' AND n.is_read = 0';
     }
 
     sql += ` ORDER BY n.created_at DESC LIMIT ${Math.min(100, limit)}`;
@@ -62,8 +62,8 @@ export async function PUT(request: NextRequest) {
     }
 
     await query(
-      `UPDATE notifications SET is_read = true, read_at = NOW() 
-       WHERE id = ? AND user_id = ?`,
+      `UPDATE notifications SET is_read = 1
+       WHERE id = ? AND recipient_id = ?`,
       [notificationId, decoded.id]
     );
 
