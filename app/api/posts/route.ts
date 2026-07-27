@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
+import { notifyMentions } from '@/lib/notifications';
 
 export async function GET(request: NextRequest) {
   try {
@@ -91,10 +92,16 @@ export async function POST(request: NextRequest) {
       [decoded.id, content || null, mediaUrl || null, postType, visibility]
     );
 
+    const postId = (result as any).insertId;
+
+    if (content) {
+      notifyMentions({ text: content, actorId: decoded.id, type: 'mention', postId }).catch(() => {});
+    }
+
     return NextResponse.json(
       {
         message: 'Post created successfully',
-        postId: (result as any).insertId,
+        postId,
       },
       { status: 201 }
     );
