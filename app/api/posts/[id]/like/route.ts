@@ -6,8 +6,9 @@ const VALID_TYPES = ['like', 'love', 'celebrate', 'support', 'insightful'];
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  props: { params: Promise<{ id: string }> }
 ) {
+  const params = await props.params;
   try {
     const token = extractTokenFromHeader(request.headers.get('authorization') || '');
     if (!token) {
@@ -72,8 +73,9 @@ export async function POST(
 // the same reaction (i.e. removes whatever the user currently has).
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  props: { params: Promise<{ id: string }> }
 ) {
+  const params = await props.params;
   try {
     const token = extractTokenFromHeader(request.headers.get('authorization') || '');
     if (!token) {
@@ -110,8 +112,9 @@ export async function DELETE(
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  props: { params: Promise<{ id: string }> }
 ) {
+  const params = await props.params;
   try {
     const postId = parseInt(params.id);
     const reactions = await query(
