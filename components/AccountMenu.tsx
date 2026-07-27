@@ -1,0 +1,155 @@
+'use client';
+
+import React, { useEffect, useRef } from 'react';
+import Link from 'next/link';
+import { Settings, HelpCircle, Moon, Sun, MessageSquareWarning, LogOut } from 'lucide-react';
+import type { User } from '@/hooks/useAuth';
+import { useTheme } from '@/hooks/useTheme';
+
+interface AccountMenuProps {
+  user: User;
+  open: boolean;
+  onClose: () => void;
+  onLogout: () => void;
+}
+
+export function AccountMenu({ user, open, onClose, onLogout }: AccountMenuProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { isDark, toggle } = useTheme();
+
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const itemClass =
+    'flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-sm font-medium text-left transition-colors';
+
+  return (
+    <div
+      ref={ref}
+      className="absolute right-0 top-full mt-2 w-80 oc-card p-2 z-50 shadow-lg"
+      role="menu"
+    >
+      <Link
+        href={`/profile/${user.username}`}
+        onClick={onClose}
+        className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-black/5 transition-colors"
+        role="menuitem"
+      >
+        <span className="oc-orbit-ring w-10 h-10 shrink-0">
+          <span className="oc-orbit-inner w-full h-full flex">
+            {user.avatarUrl ? (
+              <img
+                src={user.avatarUrl}
+                alt=""
+                className="w-full h-full rounded-full object-cover"
+                style={{ objectPosition: `${user.avatarPositionX ?? 50}% ${user.avatarPositionY ?? 50}%` }}
+              />
+            ) : (
+              <span
+                className="w-full h-full rounded-full flex items-center justify-center text-sm font-bold text-white"
+                style={{ background: 'var(--oc-violet)' }}
+              >
+                {user.displayName?.[0]}
+              </span>
+            )}
+          </span>
+        </span>
+        <span className="font-display font-semibold text-base" style={{ color: 'var(--oc-ink)' }}>
+          {user.displayName}
+        </span>
+      </Link>
+
+      <div className="my-2 border-t" style={{ borderColor: 'var(--oc-line)' }} />
+
+      <Link
+        href={`/profile/${user.username}`}
+        onClick={onClose}
+        className={itemClass}
+        style={{ color: 'var(--oc-ink)' }}
+        role="menuitem"
+      >
+        <span
+          className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+          style={{ background: 'var(--oc-line)' }}
+        >
+          <Settings size={18} />
+        </span>
+        Settings &amp; privacy
+      </Link>
+
+      <Link
+        href="/help"
+        onClick={onClose}
+        className={itemClass}
+        style={{ color: 'var(--oc-ink)' }}
+        role="menuitem"
+      >
+        <span
+          className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+          style={{ background: 'var(--oc-line)' }}
+        >
+          <HelpCircle size={18} />
+        </span>
+        Help &amp; support
+      </Link>
+
+      <button
+        type="button"
+        onClick={toggle}
+        className={itemClass}
+        style={{ color: 'var(--oc-ink)' }}
+        role="menuitem"
+      >
+        <span
+          className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+          style={{ background: 'var(--oc-line)' }}
+        >
+          {isDark ? <Sun size={18} /> : <Moon size={18} />}
+        </span>
+        Display &amp; accessibility
+        <span className="ml-auto text-xs oc-muted">{isDark ? 'Dark' : 'Light'}</span>
+      </button>
+
+      <a
+        href="mailto:feedback@onecircle.app?subject=OneCircle%20feedback"
+        className={itemClass}
+        style={{ color: 'var(--oc-ink)' }}
+        role="menuitem"
+      >
+        <span
+          className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+          style={{ background: 'var(--oc-line)' }}
+        >
+          <MessageSquareWarning size={18} />
+        </span>
+        Give feedback
+      </a>
+
+      <div className="my-2 border-t" style={{ borderColor: 'var(--oc-line)' }} />
+
+      <button
+        type="button"
+        onClick={onLogout}
+        className={itemClass}
+        style={{ color: 'var(--oc-ink)' }}
+        role="menuitem"
+      >
+        <span
+          className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+          style={{ background: 'var(--oc-line)' }}
+        >
+          <LogOut size={18} />
+        </span>
+        Log out
+      </button>
+    </div>
+  );
+}

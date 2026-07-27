@@ -3,8 +3,9 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
-import { Home, Users, Circle, Bell, MessageCircle, Search, Menu, X, LogOut } from 'lucide-react';
+import { Home, Users, Circle, Bell, MessageCircle, Search, Menu, X, ChevronDown } from 'lucide-react';
 import type { User } from '@/hooks/useAuth';
+import { AccountMenu } from './AccountMenu';
 
 interface HeaderProps {
   user: User | null;
@@ -17,6 +18,7 @@ export function Header({ user, onLogout }: HeaderProps) {
   const [pendingFriendRequests, setPendingFriendRequests] = useState(0);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [searchValue, setSearchValue] = useState('');
 
   const fetchBadgeCounts = useCallback(async () => {
@@ -111,38 +113,44 @@ export function Header({ user, onLogout }: HeaderProps) {
           {navLink('/messages', 'Messages', MessageCircle)}
 
           {user && (
-            <Link
-              href={`/profile/${user.username}`}
-              aria-label="Your profile"
-              className="oc-orbit-ring w-9 h-9"
-            >
-              <span className="oc-orbit-inner w-full h-full flex">
-                {user.avatarUrl ? (
-                  <img
-                    src={user.avatarUrl}
-                    alt=""
-                    className="w-full h-full rounded-full object-cover"
-                    style={{ objectPosition: `${user.avatarPositionX ?? 50}% ${user.avatarPositionY ?? 50}%` }}
-                  />
-                ) : (
-                  <span
-                    className="w-full h-full rounded-full flex items-center justify-center text-xs font-bold text-white"
-                    style={{ background: 'var(--oc-violet)' }}
-                  >
-                    {user.displayName?.[0]}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setAccountMenuOpen((v) => !v)}
+                aria-label="Account menu"
+                aria-expanded={accountMenuOpen}
+                className="flex items-center gap-1 pl-0.5 pr-1.5 py-0.5 rounded-full"
+                style={{ background: accountMenuOpen ? 'var(--oc-line)' : 'transparent' }}
+              >
+                <span className="oc-orbit-ring w-9 h-9">
+                  <span className="oc-orbit-inner w-full h-full flex">
+                    {user.avatarUrl ? (
+                      <img
+                        src={user.avatarUrl}
+                        alt=""
+                        className="w-full h-full rounded-full object-cover"
+                        style={{ objectPosition: `${user.avatarPositionX ?? 50}% ${user.avatarPositionY ?? 50}%` }}
+                      />
+                    ) : (
+                      <span
+                        className="w-full h-full rounded-full flex items-center justify-center text-xs font-bold text-white"
+                        style={{ background: 'var(--oc-violet)' }}
+                      >
+                        {user.displayName?.[0]}
+                      </span>
+                    )}
                   </span>
-                )}
-              </span>
-            </Link>
+                </span>
+                <ChevronDown size={16} style={{ color: 'var(--oc-ink-muted)' }} />
+              </button>
+              <AccountMenu
+                user={user}
+                open={accountMenuOpen}
+                onClose={() => setAccountMenuOpen(false)}
+                onLogout={onLogout}
+              />
+            </div>
           )}
-
-          <button
-            type="button"
-            onClick={onLogout}
-            className="oc-btn-ghost hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 text-sm ml-1"
-          >
-            <LogOut size={16} /> Log out
-          </button>
 
           <button
             type="button"

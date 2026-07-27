@@ -121,53 +121,77 @@ export function StoriesTray({ user }: { user: User | null }) {
 
   return (
     <div className="oc-card mb-4 p-3">
-      <div className="flex gap-3 overflow-x-auto pb-1">
-        {/* "Your story" / add-story tile */}
+      <div className="flex gap-2.5 overflow-x-auto pb-1">
+        {/* "Create story" tile */}
         <button
           type="button"
           onClick={openCreate}
-          className="flex-shrink-0 flex flex-col items-center gap-1 w-16"
+          className="relative flex-shrink-0 w-28 h-48 rounded-xl overflow-hidden group"
+          style={{ background: 'var(--oc-line)' }}
         >
-          <div className="relative">
-            <div className="w-14 h-14 rounded-full bg-gray-200 flex items-center justify-center overflow-hidden border-2 border-gray-200">
-              {user?.avatarUrl ? (
-                <img src={user.avatarUrl} alt="" className="w-full h-full object-cover" />
-              ) : (
-                <span className="text-gray-500 font-bold">{user?.displayName?.[0]}</span>
-              )}
+          {user?.avatarUrl ? (
+            <img
+              src={user.avatarUrl}
+              alt=""
+              className="absolute inset-x-0 top-0 h-28 w-full object-cover"
+              style={{ objectPosition: `${user.avatarPositionX ?? 50}% ${user.avatarPositionY ?? 50}%` }}
+            />
+          ) : (
+            <div className="absolute inset-x-0 top-0 h-28 w-full flex items-center justify-center" style={{ background: 'var(--oc-violet)' }}>
+              <span className="text-white text-2xl font-bold">{user?.displayName?.[0]}</span>
             </div>
-            <div
-              className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center border-2 border-white"
-              style={{ background: 'var(--oc-violet)' }}
-            >
-              <Plus size={12} className="text-white" />
-            </div>
+          )}
+          <div className="absolute inset-x-0 bottom-0 h-20" style={{ background: 'var(--oc-paper-raised)' }} />
+          <div
+            className="absolute left-1/2 -translate-x-1/2 bottom-9 w-9 h-9 rounded-full flex items-center justify-center border-4"
+            style={{ background: 'var(--oc-violet)', borderColor: 'var(--oc-paper-raised)' }}
+          >
+            <Plus size={18} className="text-white" />
           </div>
-          <span className="text-xs oc-muted truncate w-full text-center">Your story</span>
+          <span
+            className="absolute inset-x-0 bottom-2 text-center text-xs font-semibold px-1"
+            style={{ color: 'var(--oc-ink)' }}
+          >
+            Create story
+          </span>
         </button>
 
-        {groups.map((g) => (
-          <button
-            key={g.user_id}
-            onClick={() => setActiveGroup(g)}
-            className="flex-shrink-0 flex flex-col items-center gap-1 w-16"
-          >
-            <div className={g.has_unseen ? 'oc-orbit-ring w-14 h-14' : 'oc-orbit-ring oc-orbit-ring--seen w-14 h-14'}>
-              <span className="oc-orbit-inner w-full h-full flex">
-                <div className="w-full h-full rounded-full overflow-hidden bg-gray-100">
+        {groups.map((g) => {
+          const previewMedia = g.stories[0]?.media_url;
+          return (
+            <button
+              key={g.user_id}
+              onClick={() => setActiveGroup(g)}
+              className="relative flex-shrink-0 w-28 h-48 rounded-xl overflow-hidden"
+              style={{ background: '#000' }}
+            >
+              {previewMedia && (
+                <img src={previewMedia} alt="" className="absolute inset-0 w-full h-full object-cover opacity-90" />
+              )}
+              <div
+                className="absolute inset-0"
+                style={{ background: 'linear-gradient(180deg, rgba(0,0,0,0.05) 0%, rgba(0,0,0,0) 35%, rgba(0,0,0,0.65) 100%)' }}
+              />
+              <div
+                className="absolute top-2 left-2 w-9 h-9 rounded-full p-[2.5px]"
+                style={{ background: g.has_unseen ? 'var(--oc-violet)' : 'var(--oc-line)' }}
+              >
+                <div className="w-full h-full rounded-full overflow-hidden border-2" style={{ borderColor: '#000' }}>
                   {g.avatar_url ? (
                     <img src={g.avatar_url} alt="" className="w-full h-full object-cover" />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center text-gray-500 font-bold">
+                    <div className="w-full h-full flex items-center justify-center text-xs font-bold" style={{ background: 'var(--oc-violet)', color: '#fff' }}>
                       {g.display_name?.[0]}
                     </div>
                   )}
                 </div>
+              </div>
+              <span className="absolute inset-x-0 bottom-2 text-center text-xs font-semibold text-white px-1.5 truncate">
+                {g.display_name}
               </span>
-            </div>
-            <span className="text-xs oc-muted truncate w-full text-center">{g.display_name}</span>
-          </button>
-        ))}
+            </button>
+          );
+        })}
       </div>
 
       {/* Create-story modal */}

@@ -1,0 +1,91 @@
+'use client';
+
+import React from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { Users, Clock, Bookmark, CalendarDays, Circle as CircleIcon } from 'lucide-react';
+import type { User } from '@/hooks/useAuth';
+
+interface SidebarProps {
+  user: User;
+}
+
+const SOON_ITEMS: { label: string; Icon: any }[] = [
+  { label: 'Memories', Icon: Clock },
+  { label: 'Saved', Icon: Bookmark },
+  { label: 'Circles', Icon: CircleIcon },
+  { label: 'Events', Icon: CalendarDays },
+];
+
+export function Sidebar({ user }: SidebarProps) {
+  const pathname = usePathname();
+
+  return (
+    <aside className="hidden lg:block w-64 shrink-0">
+      <div className="sticky top-20 space-y-1">
+        <Link
+          href={`/profile/${user.username}`}
+          className="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-black/5 transition-colors"
+        >
+          <span className="oc-orbit-ring w-9 h-9 shrink-0">
+            <span className="oc-orbit-inner w-full h-full flex">
+              {user.avatarUrl ? (
+                <img
+                  src={user.avatarUrl}
+                  alt=""
+                  className="w-full h-full rounded-full object-cover"
+                  style={{ objectPosition: `${user.avatarPositionX ?? 50}% ${user.avatarPositionY ?? 50}%` }}
+                />
+              ) : (
+                <span
+                  className="w-full h-full rounded-full flex items-center justify-center text-xs font-bold text-white"
+                  style={{ background: 'var(--oc-violet)' }}
+                >
+                  {user.displayName?.[0]}
+                </span>
+              )}
+            </span>
+          </span>
+          <span className="font-semibold text-sm truncate" style={{ color: 'var(--oc-ink)' }}>
+            {user.displayName}
+          </span>
+        </Link>
+
+        <Link
+          href="/friends"
+          className="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-black/5 transition-colors"
+        >
+          <span
+            className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+            style={{ background: pathname === '/friends' ? 'var(--oc-violet)' : 'var(--oc-line)' }}
+          >
+            <Users size={18} style={{ color: pathname === '/friends' ? '#fff' : 'var(--oc-ink)' }} />
+          </span>
+          <span
+            className="font-semibold text-sm"
+            style={{ color: pathname === '/friends' ? 'var(--oc-violet)' : 'var(--oc-ink)' }}
+          >
+            Friends
+          </span>
+        </Link>
+
+        {SOON_ITEMS.map(({ label, Icon }) => (
+          <div
+            key={label}
+            className="flex items-center gap-3 px-2 py-2 rounded-lg opacity-50 cursor-default"
+            title="Coming soon"
+          >
+            <span
+              className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+              style={{ background: 'var(--oc-line)' }}
+            >
+              <Icon size={18} style={{ color: 'var(--oc-ink)' }} />
+            </span>
+            <span className="font-semibold text-sm" style={{ color: 'var(--oc-ink)' }}>{label}</span>
+            <span className="ml-auto text-[10px] font-semibold oc-muted uppercase tracking-wide">Soon</span>
+          </div>
+        ))}
+      </div>
+    </aside>
+  );
+}

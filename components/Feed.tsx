@@ -5,7 +5,9 @@ import { useAuth } from '@/hooks/useAuth';
 import { Post } from './Post';
 import { StoriesTray } from './StoriesTray';
 import { Header } from './Header';
-import { Loader2 } from 'lucide-react';
+import { Sidebar } from './Sidebar';
+import { RightSidebar } from './RightSidebar';
+import { Loader2, Image as ImageIcon, X as XIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
 export function Feed() {
@@ -15,11 +17,13 @@ export function Feed() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [postContent, setPostContent] = useState('');
+  const [composerOpen, setComposerOpen] = useState(false);
   const [creatingPost, setCreatingPost] = useState(false);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const textareaRef = React.useRef<HTMLTextAreaElement>(null);
 
   const fetchPosts = useCallback(async () => {
     setLoading(true);
@@ -116,6 +120,7 @@ export function Feed() {
       if (response.ok) {
         setPostContent('');
         clearImage();
+        setComposerOpen(false);
         fetchPosts();
       } else {
         const data = await response.json().catch(() => ({}));
@@ -196,116 +201,164 @@ export function Feed() {
     <div className="min-h-screen" style={{ background: 'var(--oc-paper)' }}>
       <Header user={user} onLogout={handleLogout} />
 
-      <div className="max-w-2xl mx-auto px-4 py-8">
-        {/* Stories */}
-        <StoriesTray user={user} />
+      <div className="max-w-6xl mx-auto px-4 py-6 flex gap-6 items-start">
+        <Sidebar user={user} />
 
-        {/* Create Post */}
-        <div className="oc-card mb-4 p-4">
-          <div className="flex items-center gap-4 mb-4">
-            <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center overflow-hidden">
-              {user.avatarUrl ? (
-                <img src={user.avatarUrl} alt="" className="w-full h-full object-cover" />
-              ) : (
-                <span className="text-white font-bold">{user.displayName?.[0]}</span>
-              )}
-            </div>
-            <input
-              type="text"
-              placeholder={`What's on your mind, ${user.displayName}?`}
-              className="oc-input flex-1 rounded-full px-4 py-2"
-              onClick={() => document.getElementById('postForm')?.focus()}
-              readOnly
-            />
-          </div>
+        <div className="flex-1 min-w-0 max-w-2xl mx-auto lg:mx-0">
+          {/* Stories */}
+          <StoriesTray user={user} />
 
-          <form onSubmit={handleCreatePost} className="border-t border-gray-200 pt-4">
-            <textarea
-              id="postForm"
-              value={postContent}
-              onChange={(e) => setPostContent(e.target.value)}
-              placeholder="Share what you're thinking..."
-              className="oc-input w-full px-4 py-2 resize-none"
-              rows={3}
-            />
-
-            {imagePreview && (
-              <div className="relative mt-3 rounded-lg overflow-hidden bg-gray-100">
-                <img src={imagePreview} alt="Selected" className="w-full max-h-72 object-cover" />
+          {/* Create Post */}
+          <div className="oc-card mb-4 p-4">
+            {!composerOpen ? (
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full overflow-hidden shrink-0" style={{ background: 'var(--oc-line)' }}>
+                  {user.avatarUrl ? (
+                    <img src={user.avatarUrl} alt="" className="w-full h-full object-cover" />
+                  ) : (
+                    <span className="w-full h-full flex items-center justify-center font-bold" style={{ color: 'var(--oc-ink-muted)' }}>
+                      {user.displayName?.[0]}
+                    </span>
+                  )}
+                </div>
                 <button
                   type="button"
-                  onClick={clearImage}
-                  className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 text-white flex items-center justify-center text-sm"
-                  aria-label="Remove image"
+                  onClick={() => {
+                    setComposerOpen(true);
+                    setTimeout(() => textareaRef.current?.focus(), 0);
+                  }}
+                  className="oc-input flex-1 rounded-full px-4 py-2.5 text-left text-sm"
+                  style={{ color: 'var(--oc-ink-muted)' }}
                 >
-                  ×
+                  What's on your mind, {user.displayName?.split(' ')[0]}?
                 </button>
               </div>
+            ) : (
+              <form onSubmit={handleCreatePost}>
+                <div className="flex items-center justify-between mb-3">
+                  <span className="font-display font-semibold" style={{ color: 'var(--oc-ink)' }}>
+                    Create post
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setComposerOpen(false);
+                      setPostContent('');
+                      clearImage();
+                    }}
+                    className="w-8 h-8 rounded-full flex items-center justify-center"
+                    style={{ background: 'var(--oc-line)' }}
+                    aria-label="Close"
+                  >
+                    <XIcon size={16} />
+                  </button>
+                </div>
+
+                <div className="flex items-start gap-3 mb-3">
+                  <div className="w-10 h-10 rounded-full overflow-hidden shrink-0" style={{ background: 'var(--oc-line)' }}>
+                    {user.avatarUrl ? (
+                      <img src={user.avatarUrl} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      <span className="w-full h-full flex items-center justify-center font-bold" style={{ color: 'var(--oc-ink-muted)' }}>
+                        {user.displayName?.[0]}
+                      </span>
+                    )}
+                  </div>
+                  <textarea
+                    ref={textareaRef}
+                    value={postContent}
+                    onChange={(e) => setPostContent(e.target.value)}
+                    placeholder={`What's on your mind, ${user.displayName?.split(' ')[0]}?`}
+                    className="flex-1 resize-none bg-transparent focus:outline-none text-lg pt-1.5"
+                    style={{ color: 'var(--oc-ink)' }}
+                    rows={imagePreview ? 2 : 4}
+                  />
+                </div>
+
+                {imagePreview && (
+                  <div className="relative mb-3 rounded-lg overflow-hidden" style={{ background: 'var(--oc-line)' }}>
+                    <img src={imagePreview} alt="Selected" className="w-full max-h-72 object-cover" />
+                    <button
+                      type="button"
+                      onClick={clearImage}
+                      className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 text-white flex items-center justify-center text-sm"
+                      aria-label="Remove image"
+                    >
+                      ×
+                    </button>
+                  </div>
+                )}
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  onChange={handlePickImage}
+                  className="hidden"
+                />
+
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="w-full flex items-center justify-center gap-2 py-2.5 mb-3 rounded-xl border text-sm font-semibold"
+                  style={{ borderColor: 'var(--oc-line)', color: 'var(--oc-ink)' }}
+                >
+                  <ImageIcon size={20} style={{ color: 'var(--oc-teal)' }} />
+                  Photo
+                </button>
+
+                {error && <p className="text-sm mb-3" style={{ color: 'var(--oc-danger)' }}>{error}</p>}
+
+                <button
+                  type="submit"
+                  disabled={creatingPost || (!postContent.trim() && !imageFile)}
+                  className="oc-btn-primary w-full py-2.5 text-sm"
+                >
+                  {uploadingImage ? 'Uploading image…' : creatingPost ? 'Posting…' : 'Post'}
+                </button>
+              </form>
             )}
+          </div>
 
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/gif"
-              onChange={handlePickImage}
-              className="hidden"
-            />
-
-            <div className="flex gap-2 mt-4">
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="flex-1 py-2 oc-muted hover:bg-black/5 rounded-lg font-semibold transition"
-              >
-                📷 Photo
-              </button>
+          {/* Error Message (feed load errors, not composer errors) */}
+          {!composerOpen && error && (
+            <div className="oc-card mb-4 p-3 text-sm" style={{ color: 'var(--oc-danger)' }}>
+              {error}
             </div>
-            <button
-              type="submit"
-              disabled={creatingPost || (!postContent.trim() && !imageFile)}
-              className="oc-btn-primary w-full mt-4 py-2 px-4"
-            >
-              {uploadingImage ? 'Uploading image...' : creatingPost ? 'Posting...' : 'Post'}
-            </button>
-          </form>
+          )}
+
+          {/* Posts Feed */}
+          {posts.length === 0 ? (
+            <div className="oc-card p-8 text-center">
+              <p className="oc-muted">
+                {error ? 'Failed to load posts' : 'No posts yet. Be the first to post!'}
+              </p>
+            </div>
+          ) : (
+            posts.map((post) => (
+              <Post
+                key={post.id}
+                id={post.id}
+                content={post.content}
+                mediaUrl={post.media_url}
+                extraMedia={post.extra_media}
+                username={post.username}
+                displayName={post.display_name}
+                userAvatar={post.avatar_url}
+                likesCount={post.likes_count || 0}
+                commentsCount={post.comments_count || 0}
+                createdAt={post.created_at}
+                myReaction={post.my_reaction}
+                onReact={(type) => handleReact(post.id, type)}
+                onShare={() => {
+                  // Handle share
+                }}
+              />
+            ))
+          )}
         </div>
 
-        {/* Error Message */}
-        {error && (
-          <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4">
-            <p>{error}</p>
-          </div>
-        )}
-
-        {/* Posts Feed */}
-        {posts.length === 0 ? (
-          <div className="oc-card p-8 text-center">
-            <p className="oc-muted">
-              {error ? 'Failed to load posts' : 'No posts yet. Be the first to post!'}
-            </p>
-          </div>
-        ) : (
-          posts.map((post) => (
-            <Post
-              key={post.id}
-              id={post.id}
-              content={post.content}
-              mediaUrl={post.media_url}
-              extraMedia={post.extra_media}
-              username={post.username}
-              displayName={post.display_name}
-              userAvatar={post.avatar_url}
-              likesCount={post.likes_count || 0}
-              commentsCount={post.comments_count || 0}
-              createdAt={post.created_at}
-              myReaction={post.my_reaction}
-              onReact={(type) => handleReact(post.id, type)}
-              onShare={() => {
-                // Handle share
-              }}
-            />
-          ))
-        )}
+        <RightSidebar />
       </div>
     </div>
   );
