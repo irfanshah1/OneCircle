@@ -8,7 +8,6 @@ function createPool() {
   poolInitialized = true;
 
   if (!process.env.DB_HOST) {
-    console.log('[v0] Database environment variables not set');
     return null;
   }
 
@@ -31,10 +30,9 @@ function createPool() {
 
   try {
     pool = mysql.createPool(dbConfig);
-    console.log('[v0] Database pool created');
     return pool;
   } catch (error) {
-    console.error('[v0] Database pool error:', error);
+    console.error('Database pool error:', error);
     pool = null;
     return null;
   }
@@ -50,8 +48,8 @@ export async function query(sql: string, values?: any[]) {
     const [results] = await connection.execute(sql, values || []);
     connection.release();
     return results;
-  } catch (error: any) {
-    console.error('[v0] Database query error:', error?.message);
+  } catch (error) {
+    console.error('Database query error:', error);
     throw error;
   }
 }

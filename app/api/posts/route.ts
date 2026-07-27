@@ -4,18 +4,13 @@ import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 
 export async function GET(request: NextRequest) {
   try {
-    console.log('[v0] GET /api/posts - Starting');
     const page = Math.max(1, parseInt(request.nextUrl.searchParams.get('page') || '1'));
     const limit = Math.min(100, parseInt(request.nextUrl.searchParams.get('limit') || '10'));
     const offset = (page - 1) * limit;
 
-    console.log('[v0] GET /api/posts - Page:', page, 'Limit:', limit, 'Offset:', offset);
-
     const posts = await query(
       `SELECT p.id, p.user_id, p.content, p.media_url, p.privacy, p.created_at, 
-              u.first_name, u.last_name, u.avatar_url,
-              (SELECT COUNT(*) FROM post_likes WHERE post_id = p.id) as likes_count,
-              (SELECT COUNT(*) FROM comments WHERE post_id = p.id) as comments_count
+              u.first_name, u.last_name, u.avatar_url
        FROM posts p
        JOIN users u ON p.user_id = u.id
        WHERE p.privacy = 'public'
@@ -23,12 +18,11 @@ export async function GET(request: NextRequest) {
        LIMIT ${limit} OFFSET ${offset}`
     );
 
-    console.log('[v0] GET /api/posts - Found:', posts?.length || 0, 'posts');
-    return NextResponse.json(posts);
+    return NextResponse.json(posts || []);
   } catch (error: any) {
-    console.error('[v0] Get posts error:', error?.message);
+    console.error('Get posts error:', error);
     return NextResponse.json(
-      { error: error?.message || 'Failed to fetch posts' },
+      { error: 'Failed to fetch posts' },
       { status: 500 }
     );
   }

@@ -24,23 +24,18 @@ export function useAuth() {
 
   const login = async (email: string, password: string) => {
     try {
-      console.log('[v0] useAuth login - sending:', { email, passwordLength: password.length });
       const response = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
-
-      console.log('[v0] useAuth response status:', response.status);
       
       if (!response.ok) {
         const data = await response.json();
-        console.log('[v0] useAuth error data:', data);
         throw new Error(data.error || 'Login failed');
       }
 
       const data = await response.json();
-      console.log('[v0] useAuth login success:', data.user);
       setUser(data.user);
       setToken(data.token);
       localStorage.setItem('token', data.token);
@@ -48,7 +43,6 @@ export function useAuth() {
 
       return data;
     } catch (error) {
-      console.log('[v0] useAuth login catch error:', error);
       throw error;
     }
   };

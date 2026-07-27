@@ -28,21 +28,17 @@ export function Feed() {
     setLoading(true);
     setError(null);
     try {
-      console.log('[v0] Fetching posts...');
       const response = await fetch('/api/posts?page=1&limit=10');
       const data = await response.json();
       
       if (!response.ok) {
-        console.error('[v0] Posts fetch error:', data);
         setError(data.error || 'Failed to fetch posts');
         setPosts([]);
       } else {
-        console.log('[v0] Posts fetched:', data?.length || 0);
         setPosts(data || []);
       }
     } catch (error: any) {
-      console.error('[v0] Failed to fetch posts:', error?.message);
-      setError(error?.message || 'Failed to fetch posts');
+      setError('Failed to fetch posts');
       setPosts([]);
     } finally {
       setLoading(false);
@@ -73,7 +69,7 @@ export function Feed() {
         fetchPosts();
       }
     } catch (error) {
-      console.error('Failed to create post:', error);
+      // Handle error silently
     } finally {
       setCreatingPost(false);
     }
@@ -103,7 +99,7 @@ export function Feed() {
         });
       }
     } catch (error) {
-      console.error('Failed to like post:', error);
+      // Handle error silently
     }
   };
 
