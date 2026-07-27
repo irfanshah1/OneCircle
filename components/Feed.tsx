@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation';
 
 export function Feed() {
   const router = useRouter();
-  const { user, logout, isAuthenticated } = useAuth();
+  const { user, logout, isAuthenticated, loading: authLoading } = useAuth();
   const [posts, setPosts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -41,12 +41,14 @@ export function Feed() {
   }, []);
 
   useEffect(() => {
+    if (authLoading) return; // wait for useAuth to hydrate from localStorage first
+
     if (!isAuthenticated) {
       router.push('/login');
       return;
     }
     fetchPosts();
-  }, [isAuthenticated, router, fetchPosts]);
+  }, [authLoading, isAuthenticated, router, fetchPosts]);
 
   const handleCreatePost = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -159,7 +161,7 @@ export function Feed() {
     router.push('/login');
   };
 
-  if (loading) {
+  if (authLoading || loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
