@@ -27,8 +27,7 @@ export async function GET(request: NextRequest) {
       sql += ' AND n.is_read = false';
     }
 
-    sql += ' ORDER BY n.created_at DESC LIMIT ?';
-    params.push(limit);
+    sql += ` ORDER BY n.created_at DESC LIMIT ${Math.min(100, limit)}`;
 
     const notifications = await query(sql, params);
     return NextResponse.json(notifications);

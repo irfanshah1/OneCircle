@@ -18,13 +18,15 @@ export async function GET(request: NextRequest) {
 
     let results: any[] = [];
 
+    const safeLimit = Math.min(100, limit);
+
     if (type === 'users' || type === 'all') {
       const users = await query(
         `SELECT id, first_name, last_name, avatar_url, bio 
          FROM users 
          WHERE first_name LIKE ? OR last_name LIKE ? OR email LIKE ?
-         LIMIT ?`,
-        [searchTerm, searchTerm, searchTerm, limit]
+         LIMIT ${safeLimit}`,
+        [searchTerm, searchTerm, searchTerm]
       );
       results = users;
     }
@@ -37,8 +39,8 @@ export async function GET(request: NextRequest) {
          JOIN users u ON p.user_id = u.id
          WHERE p.content LIKE ? AND p.privacy = 'public'
          ORDER BY p.created_at DESC
-         LIMIT ?`,
-        [searchTerm, limit]
+         LIMIT ${safeLimit}`,
+        [searchTerm]
       );
       results = type === 'all' ? [...results, ...posts] : posts;
     }
@@ -49,8 +51,8 @@ export async function GET(request: NextRequest) {
          FROM hashtags 
          WHERE tag LIKE ?
          ORDER BY usage_count DESC
-         LIMIT ?`,
-        [searchTerm, limit]
+         LIMIT ${safeLimit}`,
+        [searchTerm]
       );
       results = type === 'all' ? [...results, ...hashtags] : hashtags;
     }

@@ -30,8 +30,8 @@ export async function GET(request: NextRequest) {
        JOIN users u ON m.sender_id = u.id
        WHERE m.conversation_id = ? AND m.is_deleted = false
        ORDER BY m.created_at DESC
-       LIMIT ?`,
-      [parseInt(conversationId), limit]
+       LIMIT ${Math.min(100, limit)}`,
+      [parseInt(conversationId)]
     );
 
     return NextResponse.json(messages);
