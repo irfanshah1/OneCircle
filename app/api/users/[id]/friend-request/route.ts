@@ -11,8 +11,9 @@ async function resolveUserId(idOrUsername: string): Promise<number | null> {
 // POST /api/users/:id/friend-request  -> send a friend request to :id
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  props: { params: Promise<{ id: string }> }
 ) {
+  const params = await props.params;
   try {
     const token = extractTokenFromHeader(request.headers.get('authorization') || '');
     if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -63,8 +64,9 @@ export async function POST(
 // DELETE /api/users/:id/friend-request -> cancel an outgoing pending request, or unfriend if accepted
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  props: { params: Promise<{ id: string }> }
 ) {
+  const params = await props.params;
   try {
     const token = extractTokenFromHeader(request.headers.get('authorization') || '');
     if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
