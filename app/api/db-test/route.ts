@@ -1,19 +1,9 @@
 import { NextResponse } from 'next/server';
-import pool, { query } from '@/lib/db';
+import { query } from '@/lib/db';
 
 export async function GET() {
   try {
     console.log('[v0] DB Test - Starting database connection test');
-
-    // Test 1: Check pool exists
-    if (!pool) {
-      console.log('[v0] DB Test - Pool is null');
-      return NextResponse.json(
-        { error: 'Database pool not initialized', status: 'FAILED' },
-        { status: 500 }
-      );
-    }
-    console.log('[v0] DB Test - Pool exists');
 
     // Test 2: Try simple query
     console.log('[v0] DB Test - Running test query');
@@ -34,7 +24,6 @@ export async function GET() {
       status: 'SUCCESS',
       message: 'Database connection successful',
       tests: {
-        poolExists: true,
         simpleQuery: true,
         userCount: (userCount as any[])[0]?.count || 0,
         firstUser: (firstUser as any[])[0] || null,
