@@ -28,6 +28,10 @@ export const ONLINE_THRESHOLD_MS = 5 * 60 * 1000; // 5 minutes
 /** How often the client re-pings the heartbeat endpoint while active. */
 export const HEARTBEAT_INTERVAL_MS = 60 * 1000; // 1 minute
 
+/** How often status-bearing lists/profiles silently re-fetch, so "Active
+ *  now" / online dots update on their own instead of only on page reload. */
+export const ACTIVE_STATUS_POLL_MS = 20 * 1000; // 20 seconds
+
 function parseDbTimestamp(value: string | Date | null | undefined): Date | null {
   if (!value) return null;
   if (value instanceof Date) return isNaN(value.getTime()) ? null : value;
@@ -42,6 +46,25 @@ export function isOnline(lastActiveAt: string | Date | null | undefined): boolea
   const d = parseDbTimestamp(lastActiveAt);
   if (!d) return false;
   return Date.now() - d.getTime() < ONLINE_THRESHOLD_MS;
+}
+
+/** Milliseconds since last activity. Never-active users sort to the very end. */
+export function msSinceActive(lastActiveAt: string | Date | null | undefined): number {
+  const d = parseDbTimestamp(lastActiveAt);
+  if (!d) return Infinity;
+  return Date.now() - d.getTime();
+}
+
+/**
+ * Orders a list so online people are on top, and among everyone else the
+ * most recently active come first — i.e. longer-inactive users sink lower.
+ * This single comparator produces both groupings at once, since "online"
+ * is just "very small time since active".
+ */
+export function sortByRecentActivity<T extends { last_active_at?: string | Date | null }>(
+  items: T[]
+): T[] {
+  return [...items].sort((a, b) => msSinceActive(a.last_active_at) - msSinceActive(b.last_active_at));
 }
 
 const dhakaTimeFmt = new Intl.DateTimeFormat('en-US', {
