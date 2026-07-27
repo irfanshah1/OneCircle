@@ -29,7 +29,7 @@ function createPool() {
     queueLimit: 0,
   };
 
-  // Only add SSL for non-localhost connections
+  // Enable SSL for remote connections (but not as a string profile)
   if (dbConfig.host !== 'localhost' && dbConfig.host !== '127.0.0.1') {
     dbConfig.ssl = {
       rejectUnauthorized: false,
