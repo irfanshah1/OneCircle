@@ -28,7 +28,7 @@ export async function GET(
       `SELECT id, username, display_name, bio, avatar_url, avatar_position_x, avatar_position_y,
               cover_url, cover_position_x, cover_position_y, is_verified, is_private, role,
               friend_request_privacy, avatar_privacy, cover_privacy, bio_privacy,
-              friends_list_privacy, accept_follow_requests, created_at
+              friends_list_privacy, accept_follow_requests, created_at, last_active_at
        FROM users WHERE id = ?`,
       [userId]
     );
