@@ -101,7 +101,8 @@ export function useAuth() {
     displayName: string,
     email: string,
     password: string,
-    confirmPassword: string
+    confirmPassword: string,
+    extra?: { birthday?: string; gender?: string }
   ) => {
     try {
       const response = await fetch('/api/auth/register', {
@@ -113,6 +114,8 @@ export function useAuth() {
           email,
           password,
           confirmPassword,
+          birthday: extra?.birthday,
+          gender: extra?.gender,
         }),
       });
 
