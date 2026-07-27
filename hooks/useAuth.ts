@@ -6,6 +6,8 @@ export interface User {
   displayName: string;
   email: string;
   avatarUrl?: string | null;
+  avatarPositionX?: number;
+  avatarPositionY?: number;
   bio?: string | null;
   isVerified?: boolean;
 }
@@ -33,7 +35,41 @@ export function useAuth() {
       }
     }
     setLoading(false);
+
+    // The cached user object (avatar, display name, bio) can go stale —
+    // e.g. it was saved at login and the person edits their avatar later in
+    // the same session, or on a different device. Silently refresh it from
+    // the DB so the header always shows what's actually in the database.
+    if (storedToken) {
+      fetch('/api/auth/me', { headers: { Authorization: `Bearer ${storedToken}` } })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data?.user) {
+            setUser(data.user);
+            localStorage.setItem('user', JSON.stringify(data.user));
+          }
+        })
+        .catch(() => {
+          // Stale cached data is better than nothing here; ignore network errors.
+        });
+    }
   }, []);
+
+  const refreshUser = async () => {
+    const storedToken = localStorage.getItem('token');
+    if (!storedToken) return;
+    try {
+      const res = await fetch('/api/auth/me', { headers: { Authorization: `Bearer ${storedToken}` } });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.user) {
+        setUser(data.user);
+        localStorage.setItem('user', JSON.stringify(data.user));
+      }
+    } catch {
+      // best-effort
+    }
+  };
 
   const login = async (identifier: string, password: string) => {
     try {
@@ -111,6 +147,7 @@ export function useAuth() {
     login,
     register,
     logout,
+    refreshUser,
     isAuthenticated: !!token,
   };
 }
