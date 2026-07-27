@@ -201,10 +201,10 @@ export function Feed() {
     <div className="min-h-screen" style={{ background: 'var(--oc-paper)' }}>
       <Header user={user} onLogout={handleLogout} />
 
-      <div className="max-w-6xl mx-auto px-4 py-6 flex gap-6 items-start">
+      <div className="max-w-[1440px] mx-auto px-3 py-6 flex gap-6 items-start">
         <Sidebar user={user} />
 
-        <div className="flex-1 min-w-0 max-w-2xl mx-auto lg:mx-0">
+        <div className="flex-1 min-w-0 max-w-3xl mx-auto lg:mx-0">
           {/* Stories */}
           <StoriesTray user={user} />
 
