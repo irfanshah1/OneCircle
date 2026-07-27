@@ -1,28 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
-import { comparePassword, generateToken } from '@/lib/auth';
+import { comparePassword, generateToken, getUserByIdentifier } from '@/lib/auth';
 
 export async function POST(request: NextRequest) {
   try {
-    const { email, password } = await request.json();
+    // Old site accepted username OR email in one "identifier" field.
+    // We also accept a legacy { email, password } body for backward compatibility.
+    const body = await request.json();
+    const identifier = (body.identifier ?? body.email ?? '').trim();
+    const password = body.password ?? '';
 
-    if (!email || !password) {
+    if (!identifier || !password) {
       return NextResponse.json(
-        { error: 'Email and password are required' },
+        { error: 'Username/email and password are required' },
         { status: 400 }
       );
     }
 
-    const results = await query(
-      `SELECT id, first_name, last_name, email, password_hash, is_active
-       FROM users WHERE email = ?`,
-      [email]
-    );
-    const user = (results as any[])[0];
+    const user = await getUserByIdentifier(identifier);
 
-    if (!user || !user.is_active) {
+    if (!user || user.status !== 'active') {
       return NextResponse.json(
-        { error: 'Invalid email or password' },
+        { error: 'Incorrect username/email or password' },
         { status: 401 }
       );
     }
@@ -32,38 +31,35 @@ export async function POST(request: NextRequest) {
       isValid = await comparePassword(password, user.password_hash);
     } catch (e) {
       console.error('Password comparison error:', e);
-      return NextResponse.json(
-        { error: 'Login failed' },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: 'Login failed' }, { status: 500 });
     }
 
     if (!isValid) {
       return NextResponse.json(
-        { error: 'Invalid email or password' },
+        { error: 'Incorrect username/email or password' },
         { status: 401 }
       );
     }
 
-    await query('UPDATE users SET last_login = NOW() WHERE id = ?', [user.id]);
+    await query(
+      'UPDATE users SET last_login_at = NOW(), last_active_at = NOW() WHERE id = ?',
+      [user.id]
+    );
 
-    const token = generateToken(user.id, user.email, user.first_name);
+    const token = generateToken(user.id, user.email, user.username);
 
     return NextResponse.json({
       message: 'Login successful',
       token,
       user: {
         id: user.id,
-        firstName: user.first_name,
-        lastName: user.last_name,
+        username: user.username,
+        displayName: user.display_name,
         email: user.email,
       },
     });
   } catch (error: any) {
     console.error('Login error:', error);
-    return NextResponse.json(
-      { error: 'Login failed' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Login failed' }, { status: 500 });
   }
 }
