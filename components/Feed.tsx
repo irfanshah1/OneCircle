@@ -7,7 +7,8 @@ import { StoriesTray } from './StoriesTray';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
 import { RightSidebar } from './RightSidebar';
-import { Loader2, Image as ImageIcon, X as XIcon } from 'lucide-react';
+import { Image as ImageIcon, X as XIcon } from 'lucide-react';
+import { FeedSkeleton } from './skeletons/FeedSkeleton';
 import { useRouter } from 'next/navigation';
 
 export function Feed() {
@@ -181,20 +182,8 @@ export function Feed() {
     router.push('/login');
   };
 
-  if (authLoading || loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin " style={{ color: "var(--oc-violet)" }} />
-      </div>
-    );
-  }
-
-  if (!user) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin " style={{ color: "var(--oc-violet)" }} />
-      </div>
-    );
+  if (authLoading || loading || !user) {
+    return <FeedSkeleton />;
   }
 
   return (

@@ -1,12 +1,12 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 import { Header } from '@/components/Header';
-import { Loader2 } from 'lucide-react';
 import { useActiveStatus, sortByRecentActivity, useActiveStatusPolling } from '@/lib/activeStatus';
+import { FriendsSkeleton, PersonCardSkeleton } from '@/components/skeletons/FriendsSkeleton';
 
 interface PersonRow {
   id: number;
@@ -78,8 +78,10 @@ export default function FriendsPage() {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<'requests' | 'all'>('requests');
 
+  const hasLoadedRef = useRef(false);
+
   const load = useCallback(async () => {
-    setLoading(true);
+    if (!hasLoadedRef.current) setLoading(true);
     try {
       const [pendingRes, friendsRes] = await Promise.all([
         fetch('/api/friends?status=pending', { headers: authHeaders() }),
@@ -88,6 +90,7 @@ export default function FriendsPage() {
       setPending(pendingRes.ok ? await pendingRes.json() : []);
       setFriends(friendsRes.ok ? sortByRecentActivity(await friendsRes.json()) : []);
     } finally {
+      hasLoadedRef.current = true;
       setLoading(false);
     }
   }, []);
@@ -118,11 +121,7 @@ export default function FriendsPage() {
   };
 
   if (authLoading || !user) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin" style={{ color: 'var(--oc-violet)' }} />
-      </div>
-    );
+    return <FriendsSkeleton />;
   }
 
   return (
@@ -156,7 +155,11 @@ export default function FriendsPage() {
         </div>
 
         {loading ? (
-          <Loader2 className="w-6 h-6 animate-spin mx-auto my-10" style={{ color: 'var(--oc-violet)' }} />
+          <div className="space-y-3">
+            <PersonCardSkeleton />
+            <PersonCardSkeleton />
+            <PersonCardSkeleton />
+          </div>
         ) : tab === 'requests' ? (
           pending.length === 0 ? (
             <p className="oc-muted text-center py-10">No pending friend requests.</p>
