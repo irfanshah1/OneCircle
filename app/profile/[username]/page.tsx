@@ -10,10 +10,12 @@ import { Post } from '@/components/Post';
 import { ProfileEditModal } from '@/components/ProfileEditModal';
 import { useActiveStatus, sortByRecentActivity, useActiveStatusPolling } from '@/lib/activeStatus';
 import {
-  Loader2, BadgeCheck, Lock, Briefcase, GraduationCap, School, MapPin,
+  BadgeCheck, Lock, Briefcase, GraduationCap, School, MapPin,
   Home as HomeIcon, Heart, Link as LinkIcon, Cake, Languages, Calendar,
   Users as UsersIcon, Image as ImageIcon, UserPlus,
 } from 'lucide-react';
+import { ProfileSkeleton } from '@/components/skeletons/ProfileSkeleton';
+import { Skeleton } from '@/components/Skeleton';
 
 const RELATIONSHIP_LABELS: Record<string, string> = {
   single: 'Single', in_relationship: 'In a relationship', engaged: 'Engaged', married: 'Married',
@@ -232,14 +234,10 @@ export default function ProfilePage() {
       if (!res.ok) throw new Error('Failed to update follow status');
     });
 
-  // First-ever load (no cache yet) -> spinner. Every later visit renders
+  // First-ever load (no cache yet) -> skeleton. Every later visit renders
   // cached data instantly while this silently revalidates in the background.
   if (authLoading || (profileLoading && !profile)) {
-    return (
-      <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--oc-paper)' }}>
-        <Loader2 className="w-8 h-8 animate-spin" style={{ color: 'var(--oc-violet)' }} />
-      </div>
-    );
+    return <ProfileSkeleton />;
   }
 
   if (!authLoading && !isAuthenticated) {
@@ -494,7 +492,11 @@ export default function ProfilePage() {
 
             {tab === 'photos' && (
               photosLoading && !photosData ? (
-                <div className="oc-card p-8 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto" style={{ color: 'var(--oc-violet)' }} /></div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[0, 1, 2, 3, 4, 5].map((i) => (
+                    <Skeleton key={i} className="aspect-square rounded-lg" />
+                  ))}
+                </div>
               ) : !photosData?.photos?.length ? (
                 <div className="oc-card p-8 text-center oc-muted flex flex-col items-center gap-2">
                   <ImageIcon size={28} className="oc-muted" />
@@ -513,7 +515,14 @@ export default function ProfilePage() {
 
             {tab === 'friends' && (
               friendsLoading && !friendsData ? (
-                <div className="oc-card p-8 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto" style={{ color: 'var(--oc-violet)' }} /></div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {[0, 1, 2, 3, 4, 5].map((i) => (
+                    <div key={i} className="oc-card p-3 flex items-center gap-2.5">
+                      <Skeleton className="w-10 h-10 rounded-full shrink-0" />
+                      <Skeleton className="h-3 flex-1 rounded" />
+                    </div>
+                  ))}
+                </div>
               ) : friendsData?.restricted ? (
                 <div className="oc-card p-8 text-center oc-muted">
                   {profile.display_name}'s friends list is private.
@@ -537,7 +546,21 @@ export default function ProfilePage() {
                   <p className="oc-muted text-sm">Be friends with {profile.display_name} to see their photos and posts.</p>
                 </div>
               ) : !postsData ? (
-                <div className="oc-card p-8 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto" style={{ color: 'var(--oc-violet)' }} /></div>
+                <div className="space-y-4">
+                  {[0, 1].map((i) => (
+                    <div key={i} className="oc-card p-4">
+                      <div className="flex items-center gap-3 mb-3">
+                        <Skeleton className="w-10 h-10 rounded-full shrink-0" />
+                        <div className="flex-1 space-y-2">
+                          <Skeleton className="h-3.5 w-32 rounded" />
+                          <Skeleton className="h-3 w-20 rounded" />
+                        </div>
+                      </div>
+                      <Skeleton className="h-3.5 w-full rounded mb-2" />
+                      <Skeleton className="h-3.5 w-2/3 rounded" />
+                    </div>
+                  ))}
+                </div>
               ) : posts.length === 0 ? (
                 <div className="oc-card p-8 text-center oc-muted">
                   {viewer.isOwnProfile ? "You haven't posted anything yet." : `${profile.display_name} hasn't posted anything yet.`}
