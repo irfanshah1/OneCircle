@@ -6,6 +6,9 @@ import { ReactionPicker, ReactionSummary } from './ReactionPicker';
 import { CommentThread, CommentNode } from './CommentThread';
 import { AudienceSelector, AudienceValue, audienceLabel } from './AudienceSelector';
 import { ShareModal } from './ShareModal';
+import { ProfileHoverCard } from './ProfileHoverCard';
+import { ReactionsModal } from './ReactionsModal';
+import { MediaLightbox } from './MediaLightbox';
 
 const AUDIENCE_ICON: Record<string, React.ReactNode> = {
   public: <Globe size={12} />,
@@ -20,6 +23,7 @@ interface PostProps {
   content: string;
   mediaUrl?: string;
   extraMedia?: { media_url: string; media_type: string }[];
+  userId: number;
   username: string;
   displayName: string;
   userAvatar?: string | null;
@@ -47,6 +51,7 @@ export function Post({
   content,
   mediaUrl,
   extraMedia = [],
+  userId,
   username,
   displayName,
   userAvatar,
@@ -69,6 +74,8 @@ export function Post({
   const [loadingComments, setLoadingComments] = useState(false);
   const [commentText, setCommentText] = useState('');
   const [showShare, setShowShare] = useState(false);
+  const [showReactionsModal, setShowReactionsModal] = useState(false);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   const [editing, setEditing] = useState(false);
   const [editContent, setEditContent] = useState(content);
@@ -167,16 +174,21 @@ export function Post({
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center overflow-hidden">
-            {userAvatar ? (
-              <img src={userAvatar} alt={displayName} className="w-10 h-10 object-cover" />
-            ) : (
-              <span className="text-white font-bold text-sm">{displayName?.[0]}</span>
-            )}
-          </div>
+          <ProfileHoverCard userId={userId} username={username}>
+            <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center overflow-hidden cursor-pointer">
+              {userAvatar ? (
+                <img src={userAvatar} alt={displayName} className="w-10 h-10 object-cover" />
+              ) : (
+                <span className="text-white font-bold text-sm">{displayName?.[0]}</span>
+              )}
+            </div>
+          </ProfileHoverCard>
           <div>
             <p className="font-bold text-gray-900">
-              {displayName} <span className="text-gray-400 font-normal">@{username}</span>
+              <ProfileHoverCard userId={userId} username={username}>
+                <span className="hover:underline cursor-pointer">{displayName}</span>
+              </ProfileHoverCard>{' '}
+              <span className="text-gray-400 font-normal">@{username}</span>
             </p>
             <p className="text-xs text-gray-500 flex items-center gap-1">
               {formatDate(createdAt)}
@@ -247,10 +259,19 @@ export function Post({
                 <p className="text-sm text-gray-400 italic">This post is no longer available.</p>
               ) : (
                 <>
-                  <p className="text-sm font-semibold text-gray-900">{sharedPost.display_name}</p>
+                  <ProfileHoverCard userId={sharedPost.user_id} username={sharedPost.username}>
+                    <span className="text-sm font-semibold text-gray-900 hover:underline cursor-pointer">
+                      {sharedPost.display_name}
+                    </span>
+                  </ProfileHoverCard>
                   {sharedPost.content && <p className="text-sm text-gray-800 mt-1">{sharedPost.content}</p>}
                   {sharedPost.media_url && (
-                    <img src={sharedPost.media_url} alt="" className="mt-2 rounded-md w-full max-h-72 object-cover" />
+                    <img
+                      src={sharedPost.media_url}
+                      alt=""
+                      className="mt-2 rounded-md w-full max-h-72 object-cover cursor-pointer"
+                      onClick={() => setLightboxIndex(0)}
+                    />
                   )}
                 </>
               )}
@@ -258,7 +279,7 @@ export function Post({
           )}
 
           {mediaUrl && extraMedia.length === 0 && (
-            <div className="mb-4 rounded-lg overflow-hidden bg-gray-100">
+            <div className="mb-4 rounded-lg overflow-hidden bg-gray-100 cursor-pointer" onClick={() => setLightboxIndex(0)}>
               <img src={mediaUrl} alt="post media" className="w-full h-auto max-h-96 object-cover" />
             </div>
           )}
@@ -267,7 +288,13 @@ export function Post({
               {[mediaUrl, ...extraMedia.map((m) => m.media_url)]
                 .filter(Boolean)
                 .map((url, i) => (
-                  <img key={i} src={url as string} alt="" className="w-full h-40 object-cover bg-gray-100" />
+                  <img
+                    key={i}
+                    src={url as string}
+                    alt=""
+                    className="w-full h-40 object-cover bg-gray-100 cursor-pointer"
+                    onClick={() => setLightboxIndex(i)}
+                  />
                 ))}
             </div>
           )}
@@ -276,7 +303,7 @@ export function Post({
 
       {/* Stats */}
       <div className="flex justify-between text-sm text-gray-500 mb-2 pb-3 border-b border-gray-200">
-        <span className="hover:underline cursor-pointer">
+        <span className="hover:underline cursor-pointer" onClick={() => likesCount > 0 && setShowReactionsModal(true)}>
           {likesCount > 0 && <ReactionSummary counts={{ any: likesCount }} />}
         </span>
         <div className="flex gap-3">
@@ -333,6 +360,30 @@ export function Post({
 
       {showShare && (
         <ShareModal postId={id} onClose={() => setShowShare(false)} onShared={() => {}} />
+      )}
+
+      {showReactionsModal && <ReactionsModal postId={id} onClose={() => setShowReactionsModal(false)} />}
+
+      {lightboxIndex !== null && (
+        <MediaLightbox
+          post={{
+            id,
+            content: postContent,
+            username,
+            displayName,
+            userAvatar,
+            userId,
+            likesCount,
+            commentsCount,
+            createdAt,
+            myReaction,
+          }}
+          mediaUrls={[mediaUrl, ...extraMedia.map((m) => m.media_url)].filter(Boolean) as string[]}
+          startIndex={lightboxIndex}
+          currentUserId={currentUserId}
+          onClose={() => setLightboxIndex(null)}
+          onReact={(t) => onReact?.(t)}
+        />
       )}
     </div>
   );

@@ -340,6 +340,7 @@ export function Feed() {
                 content={post.content}
                 mediaUrl={post.media_url}
                 extraMedia={post.extra_media}
+                userId={post.user_id}
                 username={post.username}
                 displayName={post.display_name}
                 userAvatar={post.avatar_url}
