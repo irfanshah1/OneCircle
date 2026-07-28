@@ -237,6 +237,23 @@
   border-radius: 1rem;
 }
 
+/* Skeleton loading - shimmering placeholder blocks used while a page's real
+   data is still in flight, instead of blocking the whole page behind a
+   spinner. See components/Skeleton.tsx and components/skeletons/*. */
+.oc-skeleton {
+  background: linear-gradient(90deg, var(--oc-line) 25%, var(--oc-paper) 37%, var(--oc-line) 63%);
+  background-size: 400% 100%;
+  animation: oc-shimmer 1.4s ease infinite;
+  border-radius: 0.5rem;
+}
+@keyframes oc-shimmer {
+  0% { background-position: 100% 50%; }
+  100% { background-position: 0 50%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .oc-skeleton { animation: none; background: var(--oc-line); }
+}
+
 .oc-btn-primary {
   background: var(--oc-violet);
   color: white;
