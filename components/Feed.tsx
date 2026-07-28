@@ -10,6 +10,7 @@ import { RightSidebar } from './RightSidebar';
 import { Image as ImageIcon, X as XIcon } from 'lucide-react';
 import { FeedSkeleton } from './skeletons/FeedSkeleton';
 import { useRouter } from 'next/navigation';
+import { AudienceSelector, AudienceValue } from './AudienceSelector';
 
 export function Feed() {
   const router = useRouter();
@@ -23,6 +24,7 @@ export function Feed() {
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [audience, setAudience] = useState<AudienceValue>({ visibility: 'public', userIds: [], listIds: [] });
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
 
@@ -114,7 +116,9 @@ export function Feed() {
         body: JSON.stringify({
           content: postContent,
           mediaUrl,
-          privacy: 'public',
+          privacy: audience.visibility,
+          audienceUserIds: audience.userIds,
+          audienceListIds: audience.listIds,
         }),
       });
 
@@ -122,6 +126,7 @@ export function Feed() {
         setPostContent('');
         clearImage();
         setComposerOpen(false);
+        setAudience({ visibility: 'public', userIds: [], listIds: [] });
         fetchPosts();
       } else {
         const data = await response.json().catch(() => ({}));
@@ -243,6 +248,10 @@ export function Feed() {
                   </button>
                 </div>
 
+                <div className="mb-3">
+                  <AudienceSelector value={audience} onChange={setAudience} />
+                </div>
+
                 <div className="flex items-start gap-3 mb-3">
                   <div className="w-10 h-10 rounded-full overflow-hidden shrink-0" style={{ background: 'var(--oc-line)' }}>
                     {user.avatarUrl ? (
@@ -338,10 +347,14 @@ export function Feed() {
                 commentsCount={post.comments_count || 0}
                 createdAt={post.created_at}
                 myReaction={post.my_reaction}
+                privacy={post.privacy}
+                isEdited={!!post.is_edited}
+                isOwner={user?.id === post.user_id}
+                currentUserId={user?.id || 0}
+                shareCount={post.share_count || 0}
+                sharedPost={post.shared_post}
                 onReact={(type) => handleReact(post.id, type)}
-                onShare={() => {
-                  // Handle share
-                }}
+                onDeleted={() => setPosts((prev) => prev.filter((p) => p.id !== post.id))}
               />
             ))
           )}
