@@ -3,7 +3,7 @@ import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 import { createNotification } from '@/lib/notifications';
 
-const VALID_TYPES = ['like', 'love', 'celebrate', 'support', 'insightful'];
+const VALID_TYPES = ['like', 'love', 'haha', 'wow', 'sad', 'angry', 'care'];
 
 export async function POST(
   request: NextRequest,
