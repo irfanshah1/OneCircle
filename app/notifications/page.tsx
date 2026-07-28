@@ -7,8 +7,9 @@ import { useAuth } from '@/hooks/useAuth';
 import { Header } from '@/components/Header';
 import { useActiveStatusPolling } from '@/lib/activeStatus';
 import {
-  Loader2, UserPlus, UserCheck, Users, Heart, MessageCircle, AtSign, Image as ImageIcon, X,
+  UserPlus, UserCheck, Users, Heart, MessageCircle, AtSign, Image as ImageIcon, X,
 } from 'lucide-react';
+import { NotificationsSkeleton, NotificationRowSkeleton } from '@/components/skeletons/NotificationsSkeleton';
 
 interface NotificationRow {
   id: number;
@@ -144,11 +145,7 @@ export default function NotificationsPage() {
   const unreadCount = items.filter((n) => !n.is_read).length;
 
   if (authLoading || !user) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin" style={{ color: 'var(--oc-violet)' }} />
-      </div>
-    );
+    return <NotificationsSkeleton />;
   }
 
   return (
@@ -166,7 +163,12 @@ export default function NotificationsPage() {
         </div>
 
         {loading ? (
-          <Loader2 className="w-6 h-6 animate-spin mx-auto my-10" style={{ color: 'var(--oc-violet)' }} />
+          <div className="space-y-2">
+            <NotificationRowSkeleton />
+            <NotificationRowSkeleton />
+            <NotificationRowSkeleton />
+            <NotificationRowSkeleton />
+          </div>
         ) : items.length === 0 ? (
           <p className="oc-muted text-center py-16">You're all caught up — no notifications yet.</p>
         ) : (
