@@ -8,6 +8,7 @@ import { useSWRLite, invalidateSWRCache } from '@/hooks/useSWRLite';
 import { Header } from '@/components/Header';
 import { Post } from '@/components/Post';
 import { ProfileEditModal } from '@/components/ProfileEditModal';
+import { PostComposer } from '@/components/PostComposer';
 import { useActiveStatus, sortByRecentActivity, useActiveStatusPolling } from '@/lib/activeStatus';
 import {
   BadgeCheck, Lock, Briefcase, GraduationCap, School, MapPin,
@@ -28,7 +29,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   tiktok: 'TikTok', github: 'GitHub', facebook: 'Facebook', website: 'Website', other: 'Link',
 };
 
-type TabKey = 'timeline' | 'photos' | 'friends' | 'about';
+type TabKey = 'timeline' | 'photos' | 'friends';
 
 function FriendGridItem({ f }: { f: any }) {
   const { online } = useActiveStatus(f.last_active_at);
@@ -40,16 +41,12 @@ function FriendGridItem({ f }: { f: any }) {
     >
       <span className="relative w-10 h-10 flex-shrink-0">
         <span className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center block" style={{ background: 'var(--oc-line)' }}>
-          {f.avatar_url ? (
-            <img
-              src={f.avatar_url}
-              alt=""
-              className="w-full h-full object-cover"
-              style={{ objectPosition: `${f.avatar_position_x ?? 50}% ${f.avatar_position_y ?? 50}%` }}
-            />
-          ) : (
-            <span className="text-sm font-bold" style={{ color: 'var(--oc-violet)' }}>{f.display_name?.[0]}</span>
-          )}
+          <img
+            src={f.avatar_url || '/placeholder-user.svg'}
+            alt=""
+            className="w-full h-full object-cover"
+            style={{ objectPosition: `${f.avatar_position_x ?? 50}% ${f.avatar_position_y ?? 50}%` }}
+          />
         </span>
         {online && (
           <span
@@ -110,7 +107,7 @@ export default function ProfilePage() {
   const { online: profileOnline, label: profileActiveLabel } = useActiveStatus(profile?.last_active_at);
 
   const postsKey = profile?.id ? `posts:${profile.id}` : null;
-  const { data: postsData, mutate: mutatePosts } = useSWRLite<any>(
+  const { data: postsData, mutate: mutatePosts, refresh: refreshPosts } = useSWRLite<any>(
     postsKey,
     useCallback(async () => {
       const res = await fetch(`/api/users/${profile.id}/posts`, { headers: authHeaders() });
@@ -119,7 +116,10 @@ export default function ProfilePage() {
     }, [profile?.id, authHeaders])
   );
 
-  const photosKey = tab === 'photos' && profile?.id ? `photos:${profile.id}` : null;
+  // Photos/friends previews live in the left sidebar on every tab (Facebook
+  // shows them there regardless of which tab is active), so both are fetched
+  // as soon as we have a profile id rather than gated to their own tab.
+  const photosKey = profile?.id ? `photos:${profile.id}` : null;
   const { data: photosData, loading: photosLoading } = useSWRLite<any>(
     photosKey,
     useCallback(async () => {
@@ -129,7 +129,7 @@ export default function ProfilePage() {
     }, [profile?.id, authHeaders])
   );
 
-  const friendsKey = tab === 'friends' && profile?.id ? `friends:${profile.id}` : null;
+  const friendsKey = profile?.id ? `friends:${profile.id}` : null;
   const { data: friendsData, loading: friendsLoading, refresh: refreshFriendsList } = useSWRLite<any>(
     friendsKey,
     useCallback(async () => {
@@ -274,36 +274,30 @@ export default function ProfilePage() {
     <div className="min-h-screen" style={{ background: 'var(--oc-paper)' }}>
       <Header user={currentUser} onLogout={handleLogout} />
 
-      <main className="max-w-2xl mx-auto px-4 py-6">
-        {/* Cover + avatar + actions */}
+      <main className="max-w-5xl mx-auto px-4 py-6">
+        {/* Cover + avatar + actions + sub-nav, Facebook-style */}
         <section className="oc-card overflow-hidden mb-4">
-          <div className="w-full h-28 sm:h-40" style={{ background: 'var(--oc-line)' }}>
-            {profile.cover_url ? (
-              <img
-                src={profile.cover_url}
-                alt=""
-                className="w-full h-full object-cover"
-                style={{ objectPosition: `${profile.cover_position_x}% ${profile.cover_position_y}%` }}
-              />
-            ) : null}
+          <div className="w-full h-48 sm:h-64 md:h-80" style={{ background: 'var(--oc-line)' }}>
+            <img
+              src={profile.cover_url || '/default-cover.svg'}
+              alt=""
+              className="w-full h-full object-cover"
+              style={profile.cover_url ? { objectPosition: `${profile.cover_position_x ?? 50}% ${profile.cover_position_y ?? 50}%` } : undefined}
+            />
           </div>
 
           <div className="px-5 pb-5">
-            <div className="flex items-end justify-between -mt-10">
+            <div className="flex items-end justify-between -mt-12 sm:-mt-14">
               <span
-                className="w-20 h-20 rounded-full border-4 overflow-hidden flex items-center justify-center relative flex-shrink-0"
+                className="w-24 h-24 sm:w-28 sm:h-28 rounded-full border-4 overflow-hidden flex items-center justify-center relative flex-shrink-0"
                 style={{ borderColor: 'var(--oc-paper-raised)', background: 'var(--oc-paper-raised)', zIndex: 10, boxShadow: '0 2px 10px rgba(0,0,0,0.18)' }}
               >
-                {profile.avatar_url ? (
-                  <img
-                    src={profile.avatar_url}
-                    alt=""
-                    className="w-full h-full object-cover"
-                    style={{ objectPosition: `${profile.avatar_position_x}% ${profile.avatar_position_y}%` }}
-                  />
-                ) : (
-                  <span className="text-lg font-bold" style={{ color: 'var(--oc-violet)' }}>{profile.display_name?.[0]}</span>
-                )}
+                <img
+                  src={profile.avatar_url || '/placeholder-user.svg'}
+                  alt=""
+                  className="w-full h-full object-cover"
+                  style={profile.avatar_url ? { objectPosition: `${profile.avatar_position_x ?? 50}% ${profile.avatar_position_y ?? 50}%` } : undefined}
+                />
                 {profileOnline && (
                   <span
                     className="absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full"
@@ -359,13 +353,25 @@ export default function ProfilePage() {
               {profileActiveLabel}
             </p>
 
-            {profile.bio && <p className="mt-2 leading-relaxed">{profile.bio}</p>}
-
             <div className="flex gap-4 mt-3 text-sm">
               <span><strong>{profile.following_count}</strong> <span className="oc-muted">Following</span></span>
               <span><strong>{profile.follower_count}</strong> <span className="oc-muted">Followers</span></span>
               <span><strong>{profile.friend_count}</strong> <span className="oc-muted">Friends</span></span>
             </div>
+
+            {!wholeProfileRestricted && (
+              <nav aria-label="Profile sections" className="flex gap-1 overflow-x-auto mt-4 pt-3 text-sm" style={{ borderTop: '1px solid var(--oc-line)' }}>
+                {(['timeline', 'photos', 'friends'] as TabKey[]).map((t) => (
+                  <button
+                    key={t}
+                    onClick={() => setTab(t)}
+                    className={`${tab === t ? 'oc-btn-primary' : 'oc-btn-ghost'} px-3.5 py-1.5 whitespace-nowrap capitalize`}
+                  >
+                    {t === 'timeline' ? 'Posts' : t}
+                  </button>
+                ))}
+              </nav>
+            )}
           </div>
         </section>
 
@@ -380,211 +386,286 @@ export default function ProfilePage() {
             <p className="oc-muted text-sm">Be friends with {profile.display_name} to see their photos and posts.</p>
           </div>
         ) : (
-          <>
-            {/* Sub-nav */}
-            <nav aria-label="Profile sections" className="flex gap-1 overflow-x-auto mb-4 text-sm">
-              {(['timeline', 'photos', 'friends', 'about'] as TabKey[]).map((t) => (
-                <button
-                  key={t}
-                  onClick={() => setTab(t)}
-                  className={`${tab === t ? 'oc-btn-primary' : 'oc-btn-ghost'} px-3.5 py-1.5 whitespace-nowrap capitalize`}
-                >
-                  {t}
-                </button>
-              ))}
-            </nav>
-
-            {tab === 'about' && (
-              <section className="oc-card p-5 mb-4 space-y-5">
-                <div>
-                  <h2 className="font-display font-semibold mb-3">Intro</h2>
-                  {profile.details?.nickname && (
-                    <p className="text-sm oc-muted mb-2">Also known as <strong>{profile.details.nickname}</strong></p>
-                  )}
-                  <ul className="space-y-2 text-sm">
-                    {(profile.details?.job_title || profile.details?.workplace) && (
-                      <li className="flex items-center gap-2">
-                        <Briefcase size={16} className="oc-muted" />
+          <div className="flex flex-col lg:flex-row gap-4 items-start">
+            {/* Left column: Intro/About is the default, always-visible view - not a tab
+                you have to click into, matching how Facebook profiles work. */}
+            <aside className="w-full lg:w-[340px] shrink-0 space-y-4 order-2 lg:order-1">
+              <section className="oc-card p-5">
+                <h2 className="font-display font-semibold mb-3">Intro</h2>
+                {profile.bio && <p className="text-sm leading-relaxed mb-3">{profile.bio}</p>}
+                {profile.details?.nickname && (
+                  <p className="text-sm oc-muted mb-2">Also known as <strong>{profile.details.nickname}</strong></p>
+                )}
+                <ul className="space-y-2 text-sm">
+                  {(profile.details?.job_title || profile.details?.workplace) && (
+                    <li className="flex items-center gap-2">
+                      <Briefcase size={16} className="oc-muted shrink-0" />
+                      <span>
                         {profile.details.job_title ? `${profile.details.job_title} at ` : 'Works at '}
                         <strong>{profile.details.workplace || '—'}</strong>
+                      </span>
+                    </li>
+                  )}
+                  {profile.details?.college && (
+                    <li className="flex items-center gap-2"><GraduationCap size={16} className="oc-muted shrink-0" /> Studied at <strong>{profile.details.college}</strong></li>
+                  )}
+                  {profile.details?.high_school && (
+                    <li className="flex items-center gap-2"><School size={16} className="oc-muted shrink-0" /> Went to <strong>{profile.details.high_school}</strong></li>
+                  )}
+                  {profile.details?.current_city && (
+                    <li className="flex items-center gap-2"><MapPin size={16} className="oc-muted shrink-0" /> Lives in <strong>{profile.details.current_city}</strong></li>
+                  )}
+                  {profile.details?.hometown && (
+                    <li className="flex items-center gap-2"><HomeIcon size={16} className="oc-muted shrink-0" /> From <strong>{profile.details.hometown}</strong></li>
+                  )}
+                  {profile.details?.relationship_status && (
+                    <li className="flex items-center gap-2">
+                      <Heart size={16} className="oc-muted shrink-0" />
+                      <strong>{RELATIONSHIP_LABELS[profile.details.relationship_status] || profile.details.relationship_status}</strong>
+                    </li>
+                  )}
+                  {profile.details?.website && (
+                    <li className="flex items-center gap-2">
+                      <LinkIcon size={16} className="oc-muted shrink-0" />
+                      <a href={profile.details.website} target="_blank" rel="noopener noreferrer nofollow" className="hover:underline truncate" style={{ color: 'var(--oc-violet)' }}>
+                        {profile.details.website}
+                      </a>
+                    </li>
+                  )}
+                  {profile.details?.birthday && (
+                    <li className="flex items-center gap-2">
+                      <Cake size={16} className="oc-muted shrink-0" />
+                      {new Date(profile.details.birthday).toLocaleDateString(undefined, {
+                        month: 'long', day: 'numeric', year: profile.details.birth_year_visible ? 'numeric' : undefined,
+                      })}
+                    </li>
+                  )}
+                  {profile.details?.languages && (
+                    <li className="flex items-center gap-2"><Languages size={16} className="oc-muted shrink-0" /> {profile.details.languages}</li>
+                  )}
+                  <li className="flex items-center gap-2"><Calendar size={16} className="oc-muted shrink-0" /> Joined <strong>{joined}</strong></li>
+                </ul>
+                {viewer.isOwnProfile && (
+                  <button onClick={() => setEditOpen(true)} className="oc-btn-ghost w-full mt-4 py-2 text-sm">
+                    Edit details
+                  </button>
+                )}
+              </section>
+
+              {profile.familyMembers?.length > 0 && (
+                <section className="oc-card p-5">
+                  <h2 className="font-display font-semibold mb-3">Family</h2>
+                  <ul className="space-y-2 text-sm">
+                    {profile.familyMembers.map((m: any) => (
+                      <li key={m.id} className="flex items-center gap-2">
+                        <UsersIcon size={16} className="oc-muted shrink-0" />
+                        <span className="capitalize oc-muted">{m.relationship_type}:</span>{' '}
+                        {m.related_username ? (
+                          <Link href={`/profile/${m.related_username}`} prefetch className="hover:underline font-medium">
+                            {m.related_display_name}
+                          </Link>
+                        ) : (
+                          <strong>{m.display_name}</strong>
+                        )}
+                        {m.status === 'pending' && <span className="oc-muted text-xs">(pending)</span>}
                       </li>
-                    )}
-                    {profile.details?.college && (
-                      <li className="flex items-center gap-2"><GraduationCap size={16} className="oc-muted" /> Studied at <strong>{profile.details.college}</strong></li>
-                    )}
-                    {profile.details?.high_school && (
-                      <li className="flex items-center gap-2"><School size={16} className="oc-muted" /> Went to <strong>{profile.details.high_school}</strong></li>
-                    )}
-                    {profile.details?.current_city && (
-                      <li className="flex items-center gap-2"><MapPin size={16} className="oc-muted" /> Lives in <strong>{profile.details.current_city}</strong></li>
-                    )}
-                    {profile.details?.hometown && (
-                      <li className="flex items-center gap-2"><HomeIcon size={16} className="oc-muted" /> From <strong>{profile.details.hometown}</strong></li>
-                    )}
-                    {profile.details?.relationship_status && (
-                      <li className="flex items-center gap-2">
-                        <Heart size={16} className="oc-muted" />
-                        <strong>{RELATIONSHIP_LABELS[profile.details.relationship_status] || profile.details.relationship_status}</strong>
-                      </li>
-                    )}
-                    {profile.details?.website && (
-                      <li className="flex items-center gap-2">
-                        <LinkIcon size={16} className="oc-muted" />
-                        <a href={profile.details.website} target="_blank" rel="noopener noreferrer nofollow" className="hover:underline" style={{ color: 'var(--oc-violet)' }}>
-                          {profile.details.website}
+                    ))}
+                  </ul>
+                </section>
+              )}
+
+              {profile.socialLinks?.length > 0 && (
+                <section className="oc-card p-5">
+                  <h2 className="font-display font-semibold mb-3">Social links</h2>
+                  <ul className="space-y-2 text-sm">
+                    {profile.socialLinks.map((l: any) => (
+                      <li key={l.id} className="flex items-center gap-2">
+                        <LinkIcon size={16} className="oc-muted shrink-0" />
+                        <a href={l.url} target="_blank" rel="noopener noreferrer nofollow" className="hover:underline truncate" style={{ color: 'var(--oc-violet)' }}>
+                          {PLATFORM_LABELS[l.platform] || l.platform}
                         </a>
                       </li>
-                    )}
-                    {profile.details?.birthday && (
-                      <li className="flex items-center gap-2">
-                        <Cake size={16} className="oc-muted" />
-                        {new Date(profile.details.birthday).toLocaleDateString(undefined, {
-                          month: 'long', day: 'numeric', year: profile.details.birth_year_visible ? 'numeric' : undefined,
-                        })}
-                      </li>
-                    )}
-                    {profile.details?.languages && (
-                      <li className="flex items-center gap-2"><Languages size={16} className="oc-muted" /> {profile.details.languages}</li>
-                    )}
-                    <li className="flex items-center gap-2"><Calendar size={16} className="oc-muted" /> Joined <strong>{joined}</strong></li>
+                    ))}
                   </ul>
+                </section>
+              )}
+
+              {/* Photos preview */}
+              <section className="oc-card p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <h2 className="font-display font-semibold">Photos</h2>
+                  <button onClick={() => setTab('photos')} className="text-sm font-medium" style={{ color: 'var(--oc-violet)' }}>
+                    See all photos
+                  </button>
                 </div>
-
-                {profile.familyMembers?.length > 0 && (
-                  <div>
-                    <h2 className="font-display font-semibold mb-3">Family</h2>
-                    <ul className="space-y-2 text-sm">
-                      {profile.familyMembers.map((m: any) => (
-                        <li key={m.id} className="flex items-center gap-2">
-                          <UsersIcon size={16} className="oc-muted" />
-                          <span className="capitalize oc-muted">{m.relationship_type}:</span>{' '}
-                          {m.related_username ? (
-                            <Link href={`/profile/${m.related_username}`} prefetch className="hover:underline font-medium">
-                              {m.related_display_name}
-                            </Link>
-                          ) : (
-                            <strong>{m.display_name}</strong>
-                          )}
-                          {m.status === 'pending' && <span className="oc-muted text-xs">(pending)</span>}
-                        </li>
-                      ))}
-                    </ul>
+                {photosLoading && !photosData ? (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[0, 1, 2, 3, 4, 5].map((i) => (
+                      <Skeleton key={i} className="aspect-square rounded-lg" />
+                    ))}
                   </div>
-                )}
-
-                {profile.socialLinks?.length > 0 && (
-                  <div>
-                    <h2 className="font-display font-semibold mb-3">Social links</h2>
-                    <ul className="space-y-2 text-sm">
-                      {profile.socialLinks.map((l: any) => (
-                        <li key={l.id} className="flex items-center gap-2">
-                          <LinkIcon size={16} className="oc-muted" />
-                          <a href={l.url} target="_blank" rel="noopener noreferrer nofollow" className="hover:underline" style={{ color: 'var(--oc-violet)' }}>
-                            {PLATFORM_LABELS[l.platform] || l.platform}
-                          </a>
-                        </li>
-                      ))}
-                    </ul>
+                ) : !photosData?.photos?.length ? (
+                  <p className="text-sm oc-muted">No photos yet.</p>
+                ) : (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {photosData.photos.slice(0, 9).map((p: any, i: number) => (
+                      <div key={`${p.source}-${p.post_id || p.photo_id}-${i}`} className="aspect-square rounded-lg overflow-hidden" style={{ background: 'var(--oc-line)' }}>
+                        <img src={p.media_url} alt={p.caption || ''} className="w-full h-full object-cover" loading="lazy" />
+                      </div>
+                    ))}
                   </div>
                 )}
               </section>
-            )}
 
-            {tab === 'photos' && (
-              photosLoading && !photosData ? (
-                <div className="grid grid-cols-3 gap-1.5">
-                  {[0, 1, 2, 3, 4, 5].map((i) => (
-                    <Skeleton key={i} className="aspect-square rounded-lg" />
-                  ))}
+              {/* Friends preview */}
+              <section className="oc-card p-5">
+                <div className="flex items-center justify-between mb-1">
+                  <h2 className="font-display font-semibold">Friends</h2>
+                  <button onClick={() => setTab('friends')} className="text-sm font-medium" style={{ color: 'var(--oc-violet)' }}>
+                    See all friends
+                  </button>
                 </div>
-              ) : !photosData?.photos?.length ? (
-                <div className="oc-card p-8 text-center oc-muted flex flex-col items-center gap-2">
-                  <ImageIcon size={28} className="oc-muted" />
-                  No photos yet.
-                </div>
-              ) : (
-                <div className="grid grid-cols-3 gap-1.5">
-                  {photosData.photos.map((p: any, i: number) => (
-                    <div key={`${p.source}-${p.post_id || p.photo_id}-${i}`} className="aspect-square rounded-lg overflow-hidden" style={{ background: 'var(--oc-line)' }}>
-                      <img src={p.media_url} alt={p.caption || ''} className="w-full h-full object-cover" loading="lazy" />
-                    </div>
-                  ))}
-                </div>
-              )
-            )}
+                <p className="text-xs oc-muted mb-3">{profile.friend_count} friends</p>
+                {friendsLoading && !friendsData ? (
+                  <div className="grid grid-cols-3 gap-2">
+                    {[0, 1, 2, 3, 4, 5].map((i) => (
+                      <Skeleton key={i} className="aspect-square rounded-lg" />
+                    ))}
+                  </div>
+                ) : friendsData?.restricted ? (
+                  <p className="text-sm oc-muted">This friends list is private.</p>
+                ) : !friendsData?.friends?.length ? (
+                  <p className="text-sm oc-muted">No friends to show yet.</p>
+                ) : (
+                  <div className="grid grid-cols-3 gap-2">
+                    {sortByRecentActivity(friendsData.friends).slice(0, 9).map((f: any) => (
+                      <Link key={f.id} href={`/profile/${f.username}`} prefetch className="block">
+                        <span className="block w-full aspect-square rounded-lg overflow-hidden mb-1" style={{ background: 'var(--oc-line)' }}>
+                          <img src={f.avatar_url || '/placeholder-user.svg'} alt="" className="w-full h-full object-cover" />
+                        </span>
+                        <span className="block text-xs truncate">{f.display_name}</span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </aside>
 
-            {tab === 'friends' && (
-              friendsLoading && !friendsData ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {[0, 1, 2, 3, 4, 5].map((i) => (
-                    <div key={i} className="oc-card p-3 flex items-center gap-2.5">
-                      <Skeleton className="w-10 h-10 rounded-full shrink-0" />
-                      <Skeleton className="h-3 flex-1 rounded" />
-                    </div>
-                  ))}
-                </div>
-              ) : friendsData?.restricted ? (
-                <div className="oc-card p-8 text-center oc-muted">
-                  {profile.display_name}'s friends list is private.
-                </div>
-              ) : !friendsData?.friends?.length ? (
-                <div className="oc-card p-8 text-center oc-muted">No friends to show yet.</div>
-              ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {sortByRecentActivity(friendsData.friends).map((f: any) => (
-                    <FriendGridItem key={f.id} f={f} />
-                  ))}
-                </div>
-              )
-            )}
+            {/* Right column: composer (own timeline) + tab content */}
+            <div className="flex-1 min-w-0 w-full order-1 lg:order-2">
+              {viewer.isOwnProfile && tab === 'timeline' && !restricted && currentUser && (
+                <PostComposer user={currentUser} onCreated={refreshPosts} />
+              )}
 
-            {tab === 'timeline' &&
-              (restricted ? (
-                <div className="oc-card p-8 text-center">
-                  <Lock size={32} className="oc-muted mx-auto mb-2" />
-                  <p className="font-medium mb-1">This account is private</p>
-                  <p className="oc-muted text-sm">Be friends with {profile.display_name} to see their photos and posts.</p>
-                </div>
-              ) : !postsData ? (
-                <div className="space-y-4">
-                  {[0, 1].map((i) => (
-                    <div key={i} className="oc-card p-4">
-                      <div className="flex items-center gap-3 mb-3">
-                        <Skeleton className="w-10 h-10 rounded-full shrink-0" />
-                        <div className="flex-1 space-y-2">
-                          <Skeleton className="h-3.5 w-32 rounded" />
-                          <Skeleton className="h-3 w-20 rounded" />
-                        </div>
+              {tab === 'photos' && (
+                photosLoading && !photosData ? (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[0, 1, 2, 3, 4, 5].map((i) => (
+                      <Skeleton key={i} className="aspect-square rounded-lg" />
+                    ))}
+                  </div>
+                ) : !photosData?.photos?.length ? (
+                  <div className="oc-card p-8 text-center oc-muted flex flex-col items-center gap-2">
+                    <ImageIcon size={28} className="oc-muted" />
+                    No photos yet.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {photosData.photos.map((p: any, i: number) => (
+                      <div key={`${p.source}-${p.post_id || p.photo_id}-${i}`} className="aspect-square rounded-lg overflow-hidden" style={{ background: 'var(--oc-line)' }}>
+                        <img src={p.media_url} alt={p.caption || ''} className="w-full h-full object-cover" loading="lazy" />
                       </div>
-                      <Skeleton className="h-3.5 w-full rounded mb-2" />
-                      <Skeleton className="h-3.5 w-2/3 rounded" />
-                    </div>
-                  ))}
-                </div>
-              ) : posts.length === 0 ? (
-                <div className="oc-card p-8 text-center oc-muted">
-                  {viewer.isOwnProfile ? "You haven't posted anything yet." : `${profile.display_name} hasn't posted anything yet.`}
-                </div>
-              ) : (
-                posts.map((post: any) => (
-                  <Post
-                    key={post.id}
-                    id={post.id}
-                    content={post.content}
-                    mediaUrl={post.media_url}
-                    extraMedia={post.extra_media}
-                    username={post.username}
-                    displayName={post.display_name}
-                    userAvatar={post.avatar_url}
-                    likesCount={post.likes_count || 0}
-                    commentsCount={post.comments_count || 0}
-                    createdAt={post.created_at}
-                    myReaction={post.my_reaction}
-                    onReact={(type) => handleReact(post.id, type)}
-                  />
-                ))
-              ))}
-          </>
+                    ))}
+                  </div>
+                )
+              )}
+
+              {tab === 'friends' && (
+                friendsLoading && !friendsData ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    {[0, 1, 2, 3, 4, 5].map((i) => (
+                      <div key={i} className="oc-card p-3 flex items-center gap-2.5">
+                        <Skeleton className="w-10 h-10 rounded-full shrink-0" />
+                        <Skeleton className="h-3 flex-1 rounded" />
+                      </div>
+                    ))}
+                  </div>
+                ) : friendsData?.restricted ? (
+                  <div className="oc-card p-8 text-center oc-muted">
+                    {profile.display_name}'s friends list is private.
+                  </div>
+                ) : !friendsData?.friends?.length ? (
+                  <div className="oc-card p-8 text-center oc-muted">No friends to show yet.</div>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    {sortByRecentActivity(friendsData.friends).map((f: any) => (
+                      <FriendGridItem key={f.id} f={f} />
+                    ))}
+                  </div>
+                )
+              )}
+
+              {tab === 'timeline' &&
+                (restricted ? (
+                  <div className="oc-card p-8 text-center">
+                    <Lock size={32} className="oc-muted mx-auto mb-2" />
+                    <p className="font-medium mb-1">This account is private</p>
+                    <p className="oc-muted text-sm">Be friends with {profile.display_name} to see their photos and posts.</p>
+                  </div>
+                ) : !postsData ? (
+                  <div className="space-y-4">
+                    {[0, 1].map((i) => (
+                      <div key={i} className="oc-card p-4">
+                        <div className="flex items-center gap-3 mb-3">
+                          <Skeleton className="w-10 h-10 rounded-full shrink-0" />
+                          <div className="flex-1 space-y-2">
+                            <Skeleton className="h-3.5 w-32 rounded" />
+                            <Skeleton className="h-3 w-20 rounded" />
+                          </div>
+                        </div>
+                        <Skeleton className="h-3.5 w-full rounded mb-2" />
+                        <Skeleton className="h-3.5 w-2/3 rounded" />
+                      </div>
+                    ))}
+                  </div>
+                ) : posts.length === 0 ? (
+                  <div className="oc-card p-8 text-center oc-muted">
+                    {viewer.isOwnProfile ? "You haven't posted anything yet." : `${profile.display_name} hasn't posted anything yet.`}
+                  </div>
+                ) : (
+                  posts.map((post: any) => (
+                    <Post
+                      key={post.id}
+                      id={post.id}
+                      content={post.content}
+                      mediaUrl={post.media_url}
+                      extraMedia={post.extra_media}
+                      userId={post.user_id}
+                      username={post.username}
+                      displayName={post.display_name}
+                      userAvatar={post.avatar_url}
+                      likesCount={post.likes_count || 0}
+                      commentsCount={post.comments_count || 0}
+                      shareCount={post.share_count || 0}
+                      createdAt={post.created_at}
+                      myReaction={post.my_reaction}
+                      privacy={post.privacy}
+                      isEdited={!!post.is_edited}
+                      isOwner={currentUser?.id === post.user_id}
+                      currentUserId={currentUser?.id || 0}
+                      sharedPost={post.shared_post}
+                      onReact={(type) => handleReact(post.id, type)}
+                      onDeleted={() =>
+                        mutatePosts((prev: any) => ({
+                          ...prev,
+                          posts: prev.posts.filter((p: any) => p.id !== post.id),
+                        }))
+                      }
+                    />
+                  ))
+                ))}
+            </div>
+          </div>
         )}
       </main>
 
