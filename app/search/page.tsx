@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
@@ -14,7 +14,7 @@ function authHeaders(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-export default function SearchPage() {
+function SearchPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const q = searchParams.get('q')?.trim() || '';
@@ -204,5 +204,24 @@ export default function SearchPage() {
         )}
       </main>
     </div>
+  );
+}
+
+function SearchPageFallback() {
+  return (
+    <div className="min-h-screen" style={{ background: 'var(--oc-paper)' }}>
+      <main className="max-w-2xl mx-auto px-4 py-6" />
+    </div>
+  );
+}
+
+// useSearchParams() opts the component that calls it out of static
+// rendering unless it's wrapped in Suspense - without this boundary,
+// `next build` fails to prerender /search entirely.
+export default function SearchPage() {
+  return (
+    <Suspense fallback={<SearchPageFallback />}>
+      <SearchPageInner />
+    </Suspense>
   );
 }
