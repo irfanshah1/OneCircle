@@ -254,6 +254,22 @@
   .oc-skeleton { animation: none; background: var(--oc-line); }
 }
 
+/* Facebook-style dotted halftone loading texture, used for large media
+   placeholders (cover photos) where a shimmer bar alone looks too plain. */
+.oc-skeleton-dots {
+  background-color: var(--oc-line);
+  background-image: radial-gradient(rgba(255,255,255,0.55) 1px, transparent 1.5px);
+  background-size: 10px 10px;
+  animation: oc-dots-drift 6s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .oc-skeleton-dots { animation: none; }
+}
+@keyframes oc-dots-drift {
+  0% { background-position: 0 0; }
+  100% { background-position: 40px 40px; }
+}
+
 .oc-btn-primary {
   background: var(--oc-violet);
   color: white;
@@ -290,6 +306,20 @@
 }
 .oc-input::placeholder { color: var(--oc-ink-muted); }
 .oc-input:focus { outline: none; border-color: var(--oc-violet); }
+
+.oc-search-pill {
+  background: var(--oc-line);
+  border: 1px solid transparent;
+  color: var(--oc-ink);
+  border-radius: 9999px;
+  transition: background-color 150ms ease, box-shadow 150ms ease;
+}
+.oc-search-pill::placeholder { color: var(--oc-ink-muted); }
+.oc-search-pill:focus {
+  outline: none;
+  background: var(--oc-paper-raised);
+  box-shadow: 0 0 0 2px var(--oc-violet);
+}
 
 .oc-muted { color: var(--oc-ink-muted); }
 .oc-border { border-color: var(--oc-line); }
