@@ -37,13 +37,7 @@ function PersonCard({
     <div className="oc-card p-4 flex items-center gap-3">
       <Link href={`/profile/${person.username}`} className="relative w-14 h-14 shrink-0 block">
         <span className="w-14 h-14 rounded-full overflow-hidden flex items-center justify-center" style={{ background: 'var(--oc-line)' }}>
-          {person.avatar_url ? (
-            <img src={person.avatar_url} alt="" className="w-full h-full object-cover" />
-          ) : (
-            <span className="font-bold" style={{ color: 'var(--oc-ink-muted)' }}>
-              {person.display_name?.[0]}
-            </span>
-          )}
+          <img src={person.avatar_url || '/placeholder-user.svg'} alt="" className="w-full h-full object-cover" />
         </span>
         {showStatus && online && (
           <span
