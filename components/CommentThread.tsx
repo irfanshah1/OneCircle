@@ -120,7 +120,7 @@ function CommentItem({
   return (
     <div className="flex gap-2">
       <div className="w-8 h-8 rounded-full bg-gray-200 flex-shrink-0 overflow-hidden">
-        {node.avatar_url && <img src={node.avatar_url} alt="" className="w-full h-full object-cover" />}
+        <img src={node.avatar_url || '/placeholder-user.svg'} alt="" className="w-full h-full object-cover" />
       </div>
       <div className="flex-1 min-w-0">
         {editing ? (

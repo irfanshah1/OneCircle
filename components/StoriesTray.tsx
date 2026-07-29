@@ -131,18 +131,12 @@ export function StoriesTray({ user }: { user: User | null }) {
           className="relative flex-shrink-0 w-28 h-48 rounded-xl overflow-hidden group"
           style={{ background: 'var(--oc-line)' }}
         >
-          {user?.avatarUrl ? (
-            <img
-              src={user.avatarUrl}
-              alt=""
-              className="absolute inset-x-0 top-0 h-28 w-full object-cover"
-              style={{ objectPosition: `${user.avatarPositionX ?? 50}% ${user.avatarPositionY ?? 50}%` }}
-            />
-          ) : (
-            <div className="absolute inset-x-0 top-0 h-28 w-full flex items-center justify-center" style={{ background: 'var(--oc-violet)' }}>
-              <span className="text-white text-2xl font-bold">{user?.displayName?.[0]}</span>
-            </div>
-          )}
+          <img
+            src={user?.avatarUrl || '/placeholder-user.svg'}
+            alt=""
+            className="absolute inset-x-0 top-0 h-28 w-full object-cover"
+            style={{ objectPosition: `${user?.avatarPositionX ?? 50}% ${user?.avatarPositionY ?? 50}%` }}
+          />
           <div className="absolute inset-x-0 bottom-0 h-20" style={{ background: 'var(--oc-paper-raised)' }} />
           <div
             className="absolute left-1/2 -translate-x-1/2 bottom-9 w-9 h-9 rounded-full flex items-center justify-center border-4"
@@ -179,13 +173,7 @@ export function StoriesTray({ user }: { user: User | null }) {
                 style={{ background: g.has_unseen ? 'var(--oc-violet)' : 'var(--oc-line)' }}
               >
                 <div className="w-full h-full rounded-full overflow-hidden border-2" style={{ borderColor: '#000' }}>
-                  {g.avatar_url ? (
-                    <img src={g.avatar_url} alt="" className="w-full h-full object-cover" />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-xs font-bold" style={{ background: 'var(--oc-violet)', color: '#fff' }}>
-                      {g.display_name?.[0]}
-                    </div>
-                  )}
+                  <img src={g.avatar_url || '/placeholder-user.svg'} alt="" className="w-full h-full object-cover" />
                 </div>
               </div>
               <span className="absolute inset-x-0 bottom-2 text-center text-xs font-semibold text-white px-1.5 truncate">

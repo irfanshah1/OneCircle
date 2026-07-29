@@ -104,9 +104,7 @@ export function ProfileHoverCard({
               <div className="flex items-start justify-between">
                 <Link href={`/profile/${summary.username}`} className="flex items-center gap-3">
                   <div className="w-14 h-14 rounded-full bg-gray-200 overflow-hidden flex-shrink-0">
-                    {summary.avatarUrl && (
-                      <img src={summary.avatarUrl} alt="" className="w-full h-full object-cover" />
-                    )}
+                    <img src={summary.avatarUrl || '/placeholder-user.svg'} alt="" className="w-full h-full object-cover" />
                   </div>
                   <span className="font-semibold text-gray-900 hover:underline">{summary.displayName}</span>
                 </Link>
@@ -143,7 +141,7 @@ export function ProfileHoverCard({
                   <div className="flex -space-x-2">
                     {summary.mutualPreview.map((m) => (
                       <div key={m.id} className="w-5 h-5 rounded-full bg-gray-200 border border-white overflow-hidden">
-                        {m.avatar_url && <img src={m.avatar_url} alt="" className="w-full h-full object-cover" />}
+                        <img src={m.avatar_url || '/placeholder-user.svg'} alt="" className="w-full h-full object-cover" />
                       </div>
                     ))}
                   </div>

@@ -71,7 +71,7 @@ export function ReactionsModal({ postId, onClose }: { postId: number; onClose: (
             <div key={`${r.type}-${r.user_id}`} className="flex items-center justify-between px-2 py-2 hover:bg-gray-50 rounded-lg">
               <div className="flex items-center gap-3">
                 <div className="relative w-10 h-10 rounded-full bg-gray-200 overflow-hidden">
-                  {r.avatar_url && <img src={r.avatar_url} alt="" className="w-full h-full object-cover" />}
+                  <img src={r.avatar_url || '/placeholder-user.svg'} alt="" className="w-full h-full object-cover" />
                   <span className="absolute -bottom-1 -right-1 text-sm">{REACTIONS[r.type]?.emoji}</span>
                 </div>
                 <span className="text-sm font-medium text-gray-900">{r.display_name}</span>

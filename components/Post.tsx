@@ -176,11 +176,7 @@ export function Post({
         <div className="flex items-center gap-3">
           <ProfileHoverCard userId={userId} username={username}>
             <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center overflow-hidden cursor-pointer">
-              {userAvatar ? (
-                <img src={userAvatar} alt={displayName} className="w-10 h-10 object-cover" />
-              ) : (
-                <span className="text-white font-bold text-sm">{displayName?.[0]}</span>
-              )}
+              <img src={userAvatar || '/placeholder-user.svg'} alt={displayName} className="w-10 h-10 object-cover" />
             </div>
           </ProfileHoverCard>
           <div>

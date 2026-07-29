@@ -24,13 +24,7 @@ function Avatar({ person, showStatus }: { person: PersonRow; showStatus?: boolea
   return (
     <div className="relative w-11 h-11 shrink-0">
       <div className="w-11 h-11 rounded-full overflow-hidden" style={{ background: 'var(--oc-line)' }}>
-        {person.avatar_url ? (
-          <img src={person.avatar_url} alt="" className="w-full h-full object-cover" />
-        ) : (
-          <span className="w-full h-full flex items-center justify-center font-bold text-sm" style={{ color: 'var(--oc-ink-muted)' }}>
-            {person.display_name?.[0]}
-          </span>
-        )}
+        <img src={person.avatar_url || '/placeholder-user.svg'} alt="" className="w-full h-full object-cover" />
       </div>
       {showStatus && online && (
         <span

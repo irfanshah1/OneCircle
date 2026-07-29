@@ -279,8 +279,8 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
                     height={120}
                   />
                 ) : (
-                  <div className="h-[120px] rounded-lg flex items-center justify-center oc-muted" style={{ background: 'var(--oc-line)' }}>
-                    No cover photo
+                  <div className="h-[120px] rounded-lg overflow-hidden">
+                    <img src="/default-cover.svg" alt="" className="w-full h-full object-cover" />
                   </div>
                 )}
                 <label className="oc-btn-ghost inline-block mt-2 px-3 py-1.5 text-xs cursor-pointer">
@@ -302,8 +302,8 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
                       rounded
                     />
                   ) : (
-                    <div className="w-28 h-28 rounded-full flex items-center justify-center oc-muted" style={{ background: 'var(--oc-line)' }}>
-                      None
+                    <div className="w-28 h-28 rounded-full overflow-hidden" style={{ background: 'var(--oc-line)' }}>
+                      <img src="/placeholder-user.svg" alt="" className="w-full h-full object-cover" />
                     </div>
                   )}
                 </div>

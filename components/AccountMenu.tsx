@@ -45,21 +45,12 @@ export function AccountMenu({ user, open, onClose, onLogout }: AccountMenuProps)
       >
         <span className="oc-orbit-ring w-10 h-10 shrink-0">
           <span className="oc-orbit-inner w-full h-full flex">
-            {user.avatarUrl ? (
-              <img
-                src={user.avatarUrl}
-                alt=""
-                className="w-full h-full rounded-full object-cover"
-                style={{ objectPosition: `${user.avatarPositionX ?? 50}% ${user.avatarPositionY ?? 50}%` }}
-              />
-            ) : (
-              <span
-                className="w-full h-full rounded-full flex items-center justify-center text-sm font-bold text-white"
-                style={{ background: 'var(--oc-violet)' }}
-              >
-                {user.displayName?.[0]}
-              </span>
-            )}
+            <img
+              src={user.avatarUrl || '/placeholder-user.svg'}
+              alt=""
+              className="w-full h-full rounded-full object-cover"
+              style={{ objectPosition: `${user.avatarPositionX ?? 50}% ${user.avatarPositionY ?? 50}%` }}
+            />
           </span>
         </span>
         <span className="font-display font-semibold text-base" style={{ color: 'var(--oc-ink)' }}>
