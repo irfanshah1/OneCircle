@@ -1,73 +1,80 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
+import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 
+// GET /api/search?q=&type=users|posts|all|quick&limit=
+//
+// type=quick  -> a handful of user matches only, tuned for the live
+//                search-as-you-type dropdown (small payload, fast).
+// type=users  -> fuller user match list, for the search results page.
+// type=posts  -> public post matches, for the search results page.
+// type=all    -> both users and posts (used by the results page by default).
 export async function GET(request: NextRequest) {
   try {
-    const q = request.nextUrl.searchParams.get('q');
-    const type = request.nextUrl.searchParams.get('type') || 'users';
-    const limit = parseInt(request.nextUrl.searchParams.get('limit') || '10');
+    const token = extractTokenFromHeader(request.headers.get('authorization') || '');
+    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const decoded = verifyToken(token);
+    if (!decoded) return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
+    const viewerId = decoded.id;
 
-    if (!q || q.length < 2) {
-      return NextResponse.json(
-        { error: 'Search query must be at least 2 characters' },
-        { status: 400 }
-      );
+    const q = (request.nextUrl.searchParams.get('q') || '').trim();
+    const type = request.nextUrl.searchParams.get('type') || 'all';
+    const limitParam = parseInt(request.nextUrl.searchParams.get('limit') || '10', 10);
+    const limit = Math.max(1, Math.min(50, Number.isFinite(limitParam) ? limitParam : 10));
+
+    if (q.length < 1) {
+      return NextResponse.json({ query: q, users: [], posts: [] });
     }
 
-    const searchTerm = `%${q}%`;
+    const like = `%${q}%`;
+    const startsWith = `${q}%`;
 
-    let results: any[] = [];
+    const users =
+      type === 'users' || type === 'all' || type === 'quick'
+        ? await query(
+            `SELECT u.id, u.username, u.display_name, u.avatar_url, u.avatar_position_x, u.avatar_position_y,
+                    u.bio, u.is_verified, u.last_active_at
+             FROM users u
+             WHERE u.status = 'active'
+               AND u.id != ?
+               AND (u.username LIKE ? OR u.display_name LIKE ?)
+               AND NOT EXISTS (
+                 SELECT 1 FROM blocks b
+                 WHERE (b.blocker_id = ? AND b.blocked_id = u.id)
+                    OR (b.blocker_id = u.id AND b.blocked_id = ?)
+               )
+             ORDER BY
+               (u.username LIKE ? OR u.display_name LIKE ?) DESC,
+               CHAR_LENGTH(u.display_name) ASC
+             LIMIT ${type === 'quick' ? Math.min(limit, 6) : limit}`,
+            [viewerId, like, like, viewerId, viewerId, startsWith, startsWith]
+          )
+        : [];
 
-    const safeLimit = Math.min(100, limit);
+    const posts =
+      type === 'posts' || type === 'all'
+        ? await query(
+            `SELECT p.id, p.body AS content, p.image_url AS media_url, p.created_at,
+                    u.id AS user_id, u.username, u.display_name, u.avatar_url
+             FROM posts p
+             JOIN users u ON u.id = p.user_id
+             WHERE p.is_deleted = 0
+               AND p.visibility = 'public'
+               AND p.body LIKE ?
+               AND NOT EXISTS (
+                 SELECT 1 FROM blocks b
+                 WHERE (b.blocker_id = ? AND b.blocked_id = u.id)
+                    OR (b.blocker_id = u.id AND b.blocked_id = ?)
+               )
+             ORDER BY p.created_at DESC
+             LIMIT ${limit}`,
+            [like, viewerId, viewerId]
+          )
+        : [];
 
-    if (type === 'users' || type === 'all') {
-      const users = await query(
-        `SELECT id, first_name, last_name, avatar_url, bio 
-         FROM users 
-         WHERE first_name LIKE ? OR last_name LIKE ? OR email LIKE ?
-         LIMIT ${safeLimit}`,
-        [searchTerm, searchTerm, searchTerm]
-      );
-      results = users;
-    }
-
-    if (type === 'posts' || type === 'all') {
-      const posts = await query(
-        `SELECT p.id, p.content, p.media_url, p.created_at, 
-                u.id as user_id, u.first_name, u.last_name, u.avatar_url
-         FROM posts p
-         JOIN users u ON p.user_id = u.id
-         WHERE p.content LIKE ? AND p.privacy = 'public'
-         ORDER BY p.created_at DESC
-         LIMIT ${safeLimit}`,
-        [searchTerm]
-      );
-      results = type === 'all' ? [...results, ...posts] : posts;
-    }
-
-    if (type === 'hashtags' || type === 'all') {
-      const hashtags = await query(
-        `SELECT id, tag, usage_count 
-         FROM hashtags 
-         WHERE tag LIKE ?
-         ORDER BY usage_count DESC
-         LIMIT ${safeLimit}`,
-        [searchTerm]
-      );
-      results = type === 'all' ? [...results, ...hashtags] : hashtags;
-    }
-
-    return NextResponse.json({
-      query: q,
-      type,
-      count: results.length,
-      results,
-    });
+    return NextResponse.json({ query: q, users, posts });
   } catch (error) {
     console.error('Search error:', error);
-    return NextResponse.json(
-      { error: 'Search failed' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Search failed' }, { status: 500 });
   }
 }
