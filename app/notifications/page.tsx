@@ -185,13 +185,7 @@ export default function NotificationsPage() {
                   style={{ background: n.is_read ? undefined : 'var(--oc-line)' }}
                 >
                   <div className="w-11 h-11 rounded-full overflow-hidden shrink-0 relative" style={{ background: 'var(--oc-line)' }}>
-                    {n.avatar_url ? (
-                      <img src={n.avatar_url} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      <span className="w-full h-full flex items-center justify-center font-bold text-sm" style={{ color: 'var(--oc-ink-muted)' }}>
-                        {n.display_name?.[0]}
-                      </span>
-                    )}
+                    <img src={n.avatar_url || '/placeholder-user.svg'} alt="" className="w-full h-full object-cover" />
                     <span
                       className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center border-2"
                       style={{ background: 'var(--oc-paper-raised)', borderColor: 'var(--oc-paper-raised)', color: meta.color }}
