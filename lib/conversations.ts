@@ -1,5 +1,5 @@
 import { query, queryOne } from './db';
-import { canMessageUser } from './privacy';
+import { areFriends, canMessageUser } from './privacy';
 
 export class ChatError extends Error {
   status: number;
@@ -10,7 +10,10 @@ export class ChatError extends Error {
 }
 
 /** Returns the direct conversation id between viewerId and targetId,
- *  creating it (and checking message_privacy) if it doesn't exist yet. */
+ *  creating it (and checking message_privacy) if it doesn't exist yet.
+ *  When the pair aren't friends yet (message_privacy allowed it via
+ *  'everyone' or 'friends_of_friends'), the *recipient's* row is flagged
+ *  as a pending message request until they accept it or reply. */
 export async function getOrCreateDirectConversation(viewerId: number, targetId: number): Promise<number> {
   if (!targetId || targetId === viewerId) {
     throw new ChatError('A valid target user is required');
@@ -19,7 +22,8 @@ export async function getOrCreateDirectConversation(viewerId: number, targetId: 
   const target = await queryOne('SELECT id, message_privacy, status FROM users WHERE id = ?', [targetId]);
   if (!target || target.status !== 'active') throw new ChatError('User not found', 404);
 
-  const allowed = await canMessageUser(viewerId, targetId, target.message_privacy || 'everyone');
+  const isFriend = await areFriends(viewerId, targetId);
+  const allowed = isFriend || (await canMessageUser(viewerId, targetId, target.message_privacy || 'everyone'));
   if (!allowed) throw new ChatError('This person is not accepting messages from you', 403);
 
   const directKey = [viewerId, targetId].sort((a, b) => a - b).join('_');
@@ -36,17 +40,20 @@ export async function getOrCreateDirectConversation(viewerId: number, targetId: 
     );
     const convoId = (result as any).insertId;
     await query(
-      `INSERT INTO conversation_participants (conversation_id, user_id, role, joined_at) VALUES
-       (?, ?, 'member', NOW()), (?, ?, 'member', NOW())`,
-      [convoId, viewerId, convoId, targetId]
+      `INSERT INTO conversation_participants (conversation_id, user_id, role, is_request, joined_at) VALUES
+       (?, ?, 'member', 0, NOW()), (?, ?, 'member', ?, NOW())`,
+      [convoId, viewerId, convoId, targetId, isFriend ? 0 : 1]
     );
     return convoId;
   }
 
-  await query(`UPDATE conversation_participants SET left_at = NULL WHERE conversation_id = ? AND user_id IN (?, ?)`, [
-    convo.id,
-    viewerId,
-    targetId,
-  ]);
+  // Reopening an existing thread (e.g. after a soft-delete) never re-flags
+  // it as a request; becoming friends since it was created also clears any
+  // stale pending flag left on either side.
+  await query(
+    `UPDATE conversation_participants SET left_at = NULL${isFriend ? ', is_request = 0' : ''}
+     WHERE conversation_id = ? AND user_id IN (?, ?)`,
+    [convo.id, viewerId, targetId]
+  );
   return convo.id;
 }
