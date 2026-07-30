@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Search, Pin, BellOff, Archive } from 'lucide-react';
+import { Search, Pin, BellOff } from 'lucide-react';
 import { chatFetch } from '@/lib/chatDevice';
 
 export interface ConversationSummary {
@@ -51,13 +51,13 @@ export function ConversationList({ activeId, onlyArchived = false }: { activeId?
 
   useEffect(() => {
     load(search);
-    const interval = setInterval(() => load(search), 5000);
+    const interval = setInterval(() => load(search), 3000);
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, onlyArchived]);
 
   return (
-    <div className="flex flex-col h-full" style={{ borderRight: '1px solid var(--oc-line)' }}>
+    <div className="flex flex-col h-full min-h-0" style={{ borderRight: '1px solid var(--oc-line)' }}>
       <div className="p-4 pb-2">
         <h1 className="font-display font-bold text-xl mb-3" style={{ color: 'var(--oc-ink)' }}>OneChat</h1>
         <div className="relative">
@@ -89,7 +89,13 @@ export function ConversationList({ activeId, onlyArchived = false }: { activeId?
               style={{ background: activeId === c.id ? 'var(--oc-line)' : 'transparent' }}
             >
               <div className="relative w-12 h-12 rounded-full overflow-hidden shrink-0" style={{ background: 'var(--oc-line)' }}>
-                {c.avatarUrl && <Image src={c.avatarUrl} alt="" fill className="object-cover" unoptimized />}
+                <Image src={c.otherUser?.avatarUrl || c.avatarUrl || '/placeholder-user.svg'} alt="" fill className="object-cover" unoptimized />
+                {c.otherUser?.lastActiveAt && Date.now() - new Date(c.otherUser.lastActiveAt).getTime() < 2 * 60 * 1000 && (
+                  <span
+                    className="absolute bottom-0 right-0 w-3 h-3 rounded-full"
+                    style={{ background: '#2ECC71', border: '2px solid var(--oc-paper-raised)' }}
+                  />
+                )}
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1">

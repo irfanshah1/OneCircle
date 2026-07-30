@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { Smile, Mic, Image as ImageIcon, Send, X, Square, Eye } from 'lucide-react';
+import { Smile, Mic, Image as ImageIcon, Send, X, Square, Eye, Plus, Sticker as StickerIcon, Clapperboard } from 'lucide-react';
 import { chatFetch, chatHeaders } from '@/lib/chatDevice';
 import type { ChatMessage } from './MessageBubble';
 
@@ -21,7 +21,7 @@ export function MessageComposer({
   onTyping: () => void;
 }) {
   const [text, setText] = useState('');
-  const [panel, setPanel] = useState<'none' | 'emoji' | 'sticker' | 'gif'>('none');
+  const [panel, setPanel] = useState<'none' | 'emoji' | 'sticker' | 'gif' | 'attach'>('none');
   const [stickers, setStickers] = useState<Record<string, { id: number; emoji: string; label: string }[]>>({});
   const [gifQuery, setGifQuery] = useState('');
   const [gifResults, setGifResults] = useState<{ id: string; previewUrl: string; url: string }[]>([]);
@@ -32,6 +32,7 @@ export function MessageComposer({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const composerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (panel === 'sticker' && Object.keys(stickers).length === 0) {
@@ -50,6 +51,15 @@ export function MessageComposer({
     if (panel === 'gif') searchGifs(gifQuery);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panel]);
+
+  // Close any open popover when clicking outside the composer.
+  useEffect(() => {
+    const onClickOutside = (e: MouseEvent) => {
+      if (composerRef.current && !composerRef.current.contains(e.target as Node)) setPanel('none');
+    };
+    document.addEventListener('mousedown', onClickOutside);
+    return () => document.removeEventListener('mousedown', onClickOutside);
+  }, []);
 
   const send = async (payload: Record<string, any>) => {
     setSending(true);
@@ -109,7 +119,6 @@ export function MessageComposer({
       const f = files[0];
       await uploadAndSend(f, f.type.startsWith('video') ? 'video' : 'image');
     } else {
-      // Multiple photos/videos: upload each, attach the rest as message_media.
       const uploaded: { url: string; type: 'image' | 'video' }[] = [];
       for (const f of files.slice(0, 9)) {
         const form = new FormData();
@@ -129,6 +138,7 @@ export function MessageComposer({
       });
     }
     e.target.value = '';
+    setPanel('none');
   };
 
   const startRecording = async () => {
@@ -161,7 +171,7 @@ export function MessageComposer({
   };
 
   return (
-    <div className="border-t p-3" style={{ borderColor: 'var(--oc-line)' }}>
+    <div ref={composerRef} className="border-t p-2.5 sm:p-3 shrink-0" style={{ borderColor: 'var(--oc-line)' }}>
       {replyTo && (
         <div className="flex items-center justify-between text-xs px-2 py-1.5 rounded-lg mb-2" style={{ background: 'var(--oc-paper)' }}>
           <span className="truncate oc-muted">Replying to: {replyTo.body || `a ${replyTo.type}`}</span>
@@ -169,10 +179,39 @@ export function MessageComposer({
         </div>
       )}
 
+      {viewOnce && (
+        <div className="flex items-center justify-between text-xs px-2 py-1 rounded-lg mb-2" style={{ background: 'var(--oc-paper)', color: 'var(--oc-violet)' }}>
+          <span className="flex items-center gap-1"><Eye size={12} /> Next photo/video sent will be view-once</span>
+          <button onClick={() => setViewOnce(false)}><X size={14} /></button>
+        </div>
+      )}
+
+      {panel === 'attach' && (
+        <div className="grid grid-cols-4 gap-2 p-2 mb-2 rounded-xl" style={{ background: 'var(--oc-paper)' }}>
+          <button type="button" className="flex flex-col items-center gap-1 text-xs oc-btn-ghost py-2 rounded-lg" onClick={() => fileInputRef.current?.click()}>
+            <ImageIcon size={20} /> Photo/Video
+          </button>
+          <button
+            type="button"
+            className="flex flex-col items-center gap-1 text-xs oc-btn-ghost py-2 rounded-lg"
+            style={{ color: viewOnce ? 'var(--oc-violet)' : undefined }}
+            onClick={() => { setViewOnce((v) => !v); setPanel('none'); }}
+          >
+            <Eye size={20} /> View once
+          </button>
+          <button type="button" className="flex flex-col items-center gap-1 text-xs oc-btn-ghost py-2 rounded-lg" onClick={() => setPanel('gif')}>
+            <Clapperboard size={20} /> GIF
+          </button>
+          <button type="button" className="flex flex-col items-center gap-1 text-xs oc-btn-ghost py-2 rounded-lg" onClick={() => setPanel('sticker')}>
+            <StickerIcon size={20} /> Sticker
+          </button>
+        </div>
+      )}
+
       {panel === 'emoji' && (
-        <div className="grid grid-cols-8 gap-1 p-2 mb-2 rounded-xl max-h-40 overflow-y-auto" style={{ background: 'var(--oc-paper)' }}>
+        <div className="grid grid-cols-8 sm:grid-cols-10 gap-1 p-2 mb-2 rounded-xl max-h-40 overflow-y-auto" style={{ background: 'var(--oc-paper)' }}>
           {EMOJI.map((e) => (
-            <button key={e} className="text-xl hover:scale-110 transition-transform" onClick={() => setText((t) => t + e)}>
+            <button key={e} type="button" className="text-xl oc-emoji-btn" onClick={() => setText((t) => t + e)}>
               {e}
             </button>
           ))}
@@ -186,7 +225,7 @@ export function MessageComposer({
               <p className="text-[10px] uppercase oc-muted mb-1">{pack}</p>
               <div className="grid grid-cols-8 gap-1">
                 {items.map((s) => (
-                  <button key={s.id} className="text-2xl hover:scale-110 transition-transform" title={s.label} onClick={() => sendSticker(s.emoji)}>
+                  <button key={s.id} type="button" className="text-2xl oc-emoji-btn" title={s.label} onClick={() => sendSticker(s.emoji)}>
                     {s.emoji}
                   </button>
                 ))}
@@ -224,31 +263,21 @@ export function MessageComposer({
         </div>
       )}
 
-      <form onSubmit={submitText} className="flex items-center gap-2">
+      <form onSubmit={submitText} className="flex items-center gap-1 sm:gap-2">
         <input ref={fileInputRef} type="file" accept="image/*,video/*" multiple hidden onChange={onFilesChosen} />
-
-        <button type="button" className="oc-btn-ghost p-2 rounded-full" onClick={() => fileInputRef.current?.click()} title="Send photo/video">
-          <ImageIcon size={19} />
-        </button>
 
         <button
           type="button"
-          className="oc-btn-ghost p-2 rounded-full"
-          title="View once"
-          onClick={() => setViewOnce((v) => !v)}
-          style={{ color: viewOnce ? 'var(--oc-violet)' : undefined }}
+          className="oc-btn-ghost p-2 rounded-full shrink-0"
+          onClick={() => setPanel(panel === 'attach' ? 'none' : 'attach')}
+          title="Attach"
+          style={{ color: panel === 'attach' ? 'var(--oc-violet)' : undefined }}
         >
-          <Eye size={19} />
+          <Plus size={20} />
         </button>
 
-        <button type="button" className="oc-btn-ghost p-2 rounded-full" onClick={() => setPanel(panel === 'emoji' ? 'none' : 'emoji')}>
+        <button type="button" className="oc-btn-ghost p-2 rounded-full shrink-0" onClick={() => setPanel(panel === 'emoji' ? 'none' : 'emoji')}>
           <Smile size={19} />
-        </button>
-        <button type="button" className="oc-btn-ghost px-2 py-1 rounded-full text-lg" onClick={() => setPanel(panel === 'sticker' ? 'none' : 'sticker')}>
-          🙂
-        </button>
-        <button type="button" className="oc-btn-ghost px-2 py-1 rounded-full text-xs font-bold" onClick={() => setPanel(panel === 'gif' ? 'none' : 'gif')}>
-          GIF
         </button>
 
         <input
@@ -258,11 +287,11 @@ export function MessageComposer({
             onTyping();
           }}
           placeholder={viewOnce ? 'View-once message…' : 'Message…'}
-          className="oc-input flex-1 py-2"
+          className="oc-input flex-1 py-2 min-w-0"
         />
 
         {text.trim() ? (
-          <button type="submit" disabled={sending} className="oc-btn-primary p-2 rounded-full disabled:opacity-50">
+          <button type="submit" disabled={sending} className="oc-btn-primary p-2 rounded-full disabled:opacity-50 shrink-0">
             <Send size={17} />
           </button>
         ) : (
@@ -273,7 +302,7 @@ export function MessageComposer({
             onMouseLeave={() => recording && stopRecording()}
             onTouchStart={startRecording}
             onTouchEnd={stopRecording}
-            className="p-2 rounded-full"
+            className="p-2 rounded-full shrink-0"
             style={{ background: recording ? 'var(--oc-danger)' : 'var(--oc-violet)', color: '#fff' }}
             title="Hold to record a voice message"
           >
