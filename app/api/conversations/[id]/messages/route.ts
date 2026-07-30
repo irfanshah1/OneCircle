@@ -114,6 +114,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const me = await assertParticipant(conversationId, decoded.id);
   if (!me) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
 
+  // Replying to a pending message request is an implicit accept - it moves
+  // the thread out of "Message requests" and into the normal inbox for us.
+  if (me.is_request) {
+    await query(`UPDATE conversation_participants SET is_request = 0 WHERE conversation_id = ? AND user_id = ?`, [
+      conversationId,
+      decoded.id,
+    ]);
+  }
+
   const body = await request.json().catch(() => ({}));
   let {
     type = 'text',
