@@ -3,7 +3,8 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { ArrowLeft, MoreVertical, Pin, BellOff, Bell, Archive, ArchiveRestore, Trash2, Search, X } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { ArrowLeft, MoreVertical, Pin, BellOff, Bell, Archive, ArchiveRestore, Trash2, Search, X, Check, UserX } from 'lucide-react';
 import { chatFetch } from '@/lib/chatDevice';
 import { formatLastActive, dateSeparatorLabel } from '@/lib/chatTime';
 import { MessageBubble, type ChatMessage } from './MessageBubble';
@@ -18,6 +19,7 @@ interface ConversationDetail {
   otherUser: { id: number; username: string; displayName: string; avatarUrl: string | null; lastActiveAt: string | null } | null;
   settings: { isMuted: boolean; isArchived: boolean; isPinned: boolean };
   pinnedMessages: { id: number; body: string | null; message_type: string }[];
+  isRequest: boolean;
 }
 
 const PAGE_SIZE = 15;
@@ -26,6 +28,7 @@ const TYPING_POLL_MS = 1200;
 const TYPING_PING_THROTTLE_MS = 1200;
 
 export function ChatWindow({ conversationId }: { conversationId: number }) {
+  const router = useRouter();
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(true);
@@ -41,6 +44,7 @@ export function ChatWindow({ conversationId }: { conversationId: number }) {
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [typingUsers, setTypingUsers] = useState<{ userId: number; displayName: string }[]>([]);
   const [viewOnceMedia, setViewOnceMedia] = useState<{ url: string; type: string } | null>(null);
+  const [requestBusy, setRequestBusy] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const lastTypingPing = useRef(0);
@@ -216,6 +220,24 @@ export function ChatWindow({ conversationId }: { conversationId: number }) {
     setMenuOpen(false);
   };
 
+  const respondToRequest = async (action: 'accept' | 'decline') => {
+    setRequestBusy(true);
+    try {
+      await chatFetch(`/api/conversations/${conversationId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requestAction: action }),
+      });
+      if (action === 'decline') {
+        router.push('/messages');
+      } else {
+        loadDetail();
+      }
+    } finally {
+      setRequestBusy(false);
+    }
+  };
+
   const runSearch = async (q: string) => {
     setSearchQuery(q);
     const { res } = await chatFetch(`/api/conversations/${conversationId}/search?q=${encodeURIComponent(q)}`);
@@ -290,6 +312,33 @@ export function ChatWindow({ conversationId }: { conversationId: number }) {
           )}
         </div>
       </div>
+
+      {detail.isRequest && (
+        <div
+          className="px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 shrink-0"
+          style={{ borderBottom: '1px solid var(--oc-line)', background: 'var(--oc-paper)' }}
+        >
+          <p className="text-sm oc-muted flex-1">
+            <strong style={{ color: 'var(--oc-ink)' }}>{title}</strong> isn't one of your friends. Accept to move this into your inbox, or delete it.
+          </p>
+          <div className="flex gap-2 shrink-0">
+            <button
+              disabled={requestBusy}
+              onClick={() => respondToRequest('accept')}
+              className="oc-btn-primary px-3 py-1.5 text-sm flex items-center gap-1.5"
+            >
+              <Check size={14} /> Accept
+            </button>
+            <button
+              disabled={requestBusy}
+              onClick={() => respondToRequest('decline')}
+              className="oc-btn-ghost px-3 py-1.5 text-sm flex items-center gap-1.5"
+            >
+              <UserX size={14} /> Delete
+            </button>
+          </div>
+        </div>
+      )}
 
       {detail.pinnedMessages.length > 0 && (
         <div className="px-4 py-2 flex items-center gap-2 text-xs overflow-x-auto shrink-0" style={{ borderBottom: '1px solid var(--oc-line)', background: 'var(--oc-paper)' }}>
