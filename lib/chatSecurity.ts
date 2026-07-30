@@ -40,10 +40,13 @@ export async function isDeviceTrusted(
   ip: string
 ): Promise<boolean> {
   if (!deviceId) return false;
+  // Trust is keyed on (user, device) only - the request IP is recorded for
+  // reference but not required to match, since it legitimately changes
+  // request-to-request behind Vercel's edge network and on mobile data.
   const row = await queryOne(
     `SELECT id FROM trusted_chat_devices
-     WHERE user_id = ? AND device_id = ? AND ip_address = ? AND trusted_until > NOW()`,
-    [userId, deviceId, ip]
+     WHERE user_id = ? AND device_id = ? AND trusted_until > NOW()`,
+    [userId, deviceId]
   );
   return !!row;
 }
@@ -58,7 +61,8 @@ export async function trustDevice(
   await query(
     `INSERT INTO trusted_chat_devices (user_id, device_id, ip_address, user_agent, trusted_until, last_verified_at)
      VALUES (?, ?, ?, ?, ?, NOW())
-     ON DUPLICATE KEY UPDATE trusted_until = VALUES(trusted_until), last_verified_at = NOW(), user_agent = VALUES(user_agent)`,
+     ON DUPLICATE KEY UPDATE trusted_until = VALUES(trusted_until), last_verified_at = NOW(),
+       ip_address = VALUES(ip_address), user_agent = VALUES(user_agent)`,
     [userId, deviceId, ip, userAgent?.slice(0, 255) || null, trustedUntil]
   );
 }
