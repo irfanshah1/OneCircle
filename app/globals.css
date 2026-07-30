@@ -163,7 +163,7 @@
 }
 
 /* =========================================================================
-   OneCircle brand tokens â€” ported from the old PHP site's style.css so the
+   OneCircle brand tokens Ã¢â‚¬â€ ported from the old PHP site's style.css so the
    new Next.js app keeps the same "orbit ring" identity, palette, and card
    language. See /assets/css/style.css in the old codebase for the source.
    ========================================================================= */
@@ -335,4 +335,56 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+/* --- OneChat: animated emoji reactions & message action UI --- */
+@keyframes oc-reaction-pop {
+  0%   { transform: scale(0.3); opacity: 0; }
+  55%  { transform: scale(1.35); opacity: 1; }
+  75%  { transform: scale(0.9); }
+  100% { transform: scale(1); }
+}
+.oc-reaction-pop { animation: oc-reaction-pop 320ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+
+@keyframes oc-reaction-float {
+  0%   { transform: translateY(0) scale(1); opacity: 1; }
+  100% { transform: translateY(-28px) scale(1.6); opacity: 0; }
+}
+.oc-reaction-float {
+  position: absolute;
+  pointer-events: none;
+  animation: oc-reaction-float 700ms ease-out forwards;
+}
+
+@keyframes oc-picker-in {
+  0%   { transform: scale(0.85) translateY(4px); opacity: 0; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+.oc-picker-in { animation: oc-picker-in 140ms ease-out; transform-origin: bottom left; }
+
+.oc-emoji-btn { transition: transform 120ms ease; display: inline-block; }
+.oc-emoji-btn:hover { transform: scale(1.35) translateY(-2px); }
+.oc-emoji-btn:active { transform: scale(1.1); }
+
+@keyframes oc-typing-dot {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+  30% { transform: translateY(-3px); opacity: 1; }
+}
+.oc-typing-dot { animation: oc-typing-dot 1s ease-in-out infinite; display: inline-block; }
+.oc-typing-dot:nth-child(2) { animation-delay: 0.15s; }
+.oc-typing-dot:nth-child(3) { animation-delay: 0.3s; }
+
+.oc-msg-actions {
+  opacity: 0;
+  transform: translateY(2px);
+  transition: opacity 120ms ease, transform 120ms ease;
+  pointer-events: none;
+}
+.group:hover .oc-msg-actions,
+.oc-msg-actions.oc-msg-actions-open {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+@media (hover: none) {
+  .oc-msg-actions { opacity: 1; transform: none; pointer-events: auto; }
 }
