@@ -6,7 +6,20 @@ import crypto from 'crypto';
 
 const ALLOWED_TYPES = ['posts', 'stories', 'avatars', 'covers', 'messages'];
 const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+// Voice messages and video attachments are only accepted for the
+// 'messages' upload type - keeps avatars/covers/posts image-only.
+const ALLOWED_MIME_MESSAGES = [
+  ...ALLOWED_MIME,
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+  'audio/webm',
+  'audio/ogg',
+  'audio/mpeg',
+  'audio/mp4',
+];
 const MAX_BYTES = 15 * 1024 * 1024; // 15MB
+const MAX_BYTES_VIDEO = 60 * 1024 * 1024; // 60MB for message video/voice
 
 // Vercel's serverless filesystem is read-only/ephemeral in production, so any
 // file written to /public/uploads there disappears on the next deploy/cold
@@ -32,14 +45,21 @@ export async function POST(request: NextRequest) {
     if (!ALLOWED_TYPES.includes(type)) {
       return NextResponse.json({ error: 'Invalid upload type' }, { status: 400 });
     }
-    if (!ALLOWED_MIME.includes(file.type)) {
-      return NextResponse.json({ error: 'Only JPEG, PNG, WEBP, or GIF images are allowed' }, { status: 400 });
+    const allowedMime = type === 'messages' ? ALLOWED_MIME_MESSAGES : ALLOWED_MIME;
+    if (!allowedMime.includes(file.type)) {
+      return NextResponse.json(
+        { error: type === 'messages' ? 'Unsupported file type for chat' : 'Only JPEG, PNG, WEBP, or GIF images are allowed' },
+        { status: 400 }
+      );
     }
-    if (file.size > MAX_BYTES) {
-      return NextResponse.json({ error: 'File is too large (max 15MB)' }, { status: 400 });
+    const maxBytes = type === 'messages' && file.type !== 'image/gif' && !file.type.startsWith('image/')
+      ? MAX_BYTES_VIDEO
+      : MAX_BYTES;
+    if (file.size > maxBytes) {
+      return NextResponse.json({ error: `File is too large (max ${Math.round(maxBytes / (1024 * 1024))}MB)` }, { status: 400 });
     }
 
-    const ext = (file.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+    const ext = (file.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg').replace('quicktime', 'mov');
     const filename = `${crypto.randomBytes(16).toString('hex')}.${ext}`;
     const buffer = Buffer.from(await file.arrayBuffer());
 
