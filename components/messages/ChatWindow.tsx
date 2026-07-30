@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import Link from 'next/link';
 import Image from 'next/image';
-import { MoreVertical, Pin, BellOff, Bell, Archive, ArchiveRestore, Trash2, Search, X } from 'lucide-react';
+import { ArrowLeft, MoreVertical, Pin, BellOff, Bell, Archive, ArchiveRestore, Trash2, Search, X } from 'lucide-react';
 import { chatFetch } from '@/lib/chatDevice';
+import { formatLastActive, dateSeparatorLabel } from '@/lib/chatTime';
 import { MessageBubble, type ChatMessage } from './MessageBubble';
 import { MessageComposer } from './MessageComposer';
 import { ForwardModal } from './ForwardModal';
@@ -18,10 +20,17 @@ interface ConversationDetail {
   pinnedMessages: { id: number; body: string | null; message_type: string }[];
 }
 
+const PAGE_SIZE = 15;
+const MESSAGE_POLL_MS = 1500;
+const TYPING_POLL_MS = 1200;
+const TYPING_PING_THROTTLE_MS = 1200;
+
 export function ChatWindow({ conversationId }: { conversationId: number }) {
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [forwardMessage, setForwardMessage] = useState<ChatMessage | null>(null);
   const [editMessage, setEditMessage] = useState<ChatMessage | null>(null);
@@ -32,18 +41,34 @@ export function ChatWindow({ conversationId }: { conversationId: number }) {
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [typingUsers, setTypingUsers] = useState<{ userId: number; displayName: string }[]>([]);
   const [viewOnceMedia, setViewOnceMedia] = useState<{ url: string; type: string } | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const lastTypingPing = useRef(0);
+  const isNearBottomRef = useRef(true);
+  const oldestIdRef = useRef<number | null>(null);
 
   const loadDetail = useCallback(async () => {
     const { res } = await chatFetch(`/api/conversations/${conversationId}`);
     if (res.ok) setDetail(await res.json());
   }, [conversationId]);
 
-  const loadMessages = useCallback(async () => {
-    const { res } = await chatFetch(`/api/conversations/${conversationId}/messages`);
+  // Initial + polling load: always fetches just the latest page. New
+  // messages get appended; anything already scrolled-up-to (older) is left
+  // alone so we don't fight the user's scroll position.
+  const loadLatest = useCallback(async () => {
+    const { res } = await chatFetch(`/api/conversations/${conversationId}/messages?limit=${PAGE_SIZE}`);
     if (res.ok) {
-      setMessages(await res.json());
+      const latest: ChatMessage[] = await res.json();
+      setMessages((prev) => {
+        if (prev.length === 0) {
+          oldestIdRef.current = latest[0]?.id ?? null;
+          setHasMore(latest.length === PAGE_SIZE);
+          return latest;
+        }
+        const byId = new Map(prev.map((m) => [m.id, m]));
+        for (const m of latest) byId.set(m.id, m);
+        return Array.from(byId.values()).sort((a, b) => a.id - b.id);
+      });
       chatFetch(`/api/conversations/${conversationId}/read`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -53,63 +78,116 @@ export function ChatWindow({ conversationId }: { conversationId: number }) {
     setLoading(false);
   }, [conversationId]);
 
+  const loadOlder = useCallback(async () => {
+    if (loadingOlder || !hasMore || !oldestIdRef.current) return;
+    setLoadingOlder(true);
+    const container = scrollRef.current;
+    const prevHeight = container?.scrollHeight || 0;
+    try {
+      const { res } = await chatFetch(
+        `/api/conversations/${conversationId}/messages?before=${oldestIdRef.current}&limit=${PAGE_SIZE}`
+      );
+      if (res.ok) {
+        const older: ChatMessage[] = await res.json();
+        if (older.length < PAGE_SIZE) setHasMore(false);
+        if (older.length > 0) {
+          oldestIdRef.current = older[0].id;
+          setMessages((prev) => {
+            const byId = new Map(older.map((m) => [m.id, m]));
+            for (const m of prev) byId.set(m.id, m);
+            return Array.from(byId.values()).sort((a, b) => a.id - b.id);
+          });
+          // Preserve scroll position so loading older messages doesn't
+          // yank the view down to what's now the middle of the list.
+          requestAnimationFrame(() => {
+            if (container) container.scrollTop = container.scrollHeight - prevHeight;
+          });
+        }
+      }
+    } finally {
+      setLoadingOlder(false);
+    }
+  }, [conversationId, loadingOlder, hasMore]);
+
   useEffect(() => {
     setLoading(true);
+    setMessages([]);
+    oldestIdRef.current = null;
+    setHasMore(true);
     loadDetail();
-    loadMessages();
-    const poll = setInterval(loadMessages, 3000);
+    loadLatest();
+    const poll = setInterval(loadLatest, MESSAGE_POLL_MS);
     const typingPoll = setInterval(async () => {
       const { res } = await chatFetch(`/api/conversations/${conversationId}/typing`);
       if (res.ok) setTypingUsers(await res.json());
-    }, 2500);
+    }, TYPING_POLL_MS);
     return () => {
       clearInterval(poll);
       clearInterval(typingPoll);
     };
-  }, [conversationId, loadDetail, loadMessages]);
+  }, [conversationId, loadDetail, loadLatest]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: 'end' });
+    if (isNearBottomRef.current) bottomRef.current?.scrollIntoView({ block: 'end' });
   }, [messages.length]);
+
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    isNearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+    if (el.scrollTop < 80) loadOlder();
+  };
 
   const onTyping = () => {
     const now = Date.now();
-    if (now - lastTypingPing.current < 2500) return;
+    if (now - lastTypingPing.current < TYPING_PING_THROTTLE_MS) return;
     lastTypingPing.current = now;
     chatFetch(`/api/conversations/${conversationId}/typing`, { method: 'POST' });
   };
 
   const handleReact = async (m: ChatMessage, emoji: string) => {
-    setMessages((prev) => prev.map((msg) => (msg.id === m.id ? { ...msg, reactions: [...msg.reactions.filter((r) => r.userId !== -1), { userId: -1, emoji }] } : msg)));
+    setMessages((prev) =>
+      prev.map((msg) =>
+        msg.id === m.id ? { ...msg, reactions: [...msg.reactions.filter((r) => r.userId !== -1), { userId: -1, emoji }] } : msg
+      )
+    );
     await chatFetch(`/api/messages/${m.id}/react`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ emoji }),
     });
-    loadMessages();
+    loadLatest();
   };
 
   const handleDelete = async (m: ChatMessage, scope: 'me' | 'everyone') => {
-    await chatFetch(`/api/messages/${m.id}?scope=${scope}`, { method: 'DELETE' });
-    loadMessages();
+    const { res } = await chatFetch(`/api/messages/${m.id}?scope=${scope}`, { method: 'DELETE' });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (data.error) alert(data.error);
+    }
+    loadLatest();
   };
 
   const handlePin = async (m: ChatMessage) => {
     await chatFetch(`/api/messages/${m.id}/pin`, { method: m.isPinned ? 'DELETE' : 'POST' });
-    loadMessages();
+    loadLatest();
     loadDetail();
   };
 
   const handleEditSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editMessage) return;
-    await chatFetch(`/api/messages/${editMessage.id}`, {
+    const { res } = await chatFetch(`/api/messages/${editMessage.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ body: editText }),
     });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (data.error) alert(data.error);
+    }
     setEditMessage(null);
-    loadMessages();
+    loadLatest();
   };
 
   const handleOpenViewOnce = async (m: ChatMessage) => {
@@ -117,7 +195,7 @@ export function ChatWindow({ conversationId }: { conversationId: number }) {
     if (res.ok) {
       const data = await res.json();
       setViewOnceMedia({ url: data.imageUrl || data.mediaUrl, type: data.type });
-      loadMessages();
+      loadLatest();
     }
   };
 
@@ -153,23 +231,38 @@ export function ChatWindow({ conversationId }: { conversationId: number }) {
   }
 
   const title = detail.type === 'direct' ? detail.otherUser?.displayName || detail.otherUser?.username : detail.title;
-  const avatar = detail.type === 'direct' ? detail.otherUser?.avatarUrl : detail.avatarUrl;
+  const avatar = (detail.type === 'direct' ? detail.otherUser?.avatarUrl : detail.avatarUrl) || '/placeholder-user.svg';
+
+  const statusText =
+    typingUsers.length > 0 ? (
+      <span className="inline-flex items-center gap-1">
+        typing
+        <span className="oc-typing-dot">.</span>
+        <span className="oc-typing-dot">.</span>
+        <span className="oc-typing-dot">.</span>
+      </span>
+    ) : (
+      formatLastActive(detail.otherUser?.lastActiveAt)
+    );
+
+  let lastDateLabel = '';
 
   return (
-    <div className="flex-1 flex flex-col h-full min-w-0">
-      <div className="flex items-center justify-between px-4 py-3" style={{ borderBottom: '1px solid var(--oc-line)' }}>
-        <div className="flex items-center gap-3 min-w-0">
+    <div className="flex-1 flex flex-col h-full min-h-0 min-w-0">
+      <div className="flex items-center justify-between px-3 sm:px-4 py-3 shrink-0" style={{ borderBottom: '1px solid var(--oc-line)' }}>
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <Link href="/messages" className="md:hidden oc-btn-ghost p-1.5 rounded-full shrink-0">
+            <ArrowLeft size={18} />
+          </Link>
           <div className="relative w-10 h-10 rounded-full overflow-hidden shrink-0" style={{ background: 'var(--oc-line)' }}>
-            {avatar && <Image src={avatar} alt="" fill className="object-cover" unoptimized />}
+            <Image src={avatar} alt="" fill className="object-cover" unoptimized />
           </div>
           <div className="min-w-0">
             <p className="font-semibold text-sm truncate" style={{ color: 'var(--oc-ink)' }}>{title}</p>
-            <p className="text-xs oc-muted truncate">
-              {typingUsers.length > 0 ? 'typing…' : detail.otherUser?.lastActiveAt ? 'Active recently' : ''}
-            </p>
+            <p className="text-xs oc-muted truncate">{statusText}</p>
           </div>
         </div>
-        <div className="flex items-center gap-1 relative">
+        <div className="flex items-center gap-1 relative shrink-0">
           <button className="oc-btn-ghost p-2 rounded-full" onClick={() => setSearchOpen((v) => !v)}>
             <Search size={18} />
           </button>
@@ -199,7 +292,7 @@ export function ChatWindow({ conversationId }: { conversationId: number }) {
       </div>
 
       {detail.pinnedMessages.length > 0 && (
-        <div className="px-4 py-2 flex items-center gap-2 text-xs overflow-x-auto" style={{ borderBottom: '1px solid var(--oc-line)', background: 'var(--oc-paper)' }}>
+        <div className="px-4 py-2 flex items-center gap-2 text-xs overflow-x-auto shrink-0" style={{ borderBottom: '1px solid var(--oc-line)', background: 'var(--oc-paper)' }}>
           <Pin size={12} className="shrink-0" />
           {detail.pinnedMessages.map((p) => (
             <span key={p.id} className="truncate max-w-[200px] oc-muted">{p.body || `a ${p.message_type}`}</span>
@@ -208,7 +301,7 @@ export function ChatWindow({ conversationId }: { conversationId: number }) {
       )}
 
       {searchOpen && (
-        <div className="px-4 py-2" style={{ borderBottom: '1px solid var(--oc-line)' }}>
+        <div className="px-4 py-2 shrink-0" style={{ borderBottom: '1px solid var(--oc-line)' }}>
           <div className="flex items-center gap-2">
             <input
               autoFocus
@@ -230,20 +323,39 @@ export function ChatWindow({ conversationId }: { conversationId: number }) {
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto px-4 py-4">
-        {messages.map((m) => (
-          <MessageBubble
-            key={m.id}
-            message={m}
-            onReply={setReplyTo}
-            onForward={setForwardMessage}
-            onEdit={(msg) => { setEditMessage(msg); setEditText(msg.body || ''); }}
-            onDelete={handleDelete}
-            onPin={handlePin}
-            onReact={handleReact}
-            onOpenViewOnce={handleOpenViewOnce}
-          />
-        ))}
+      <div ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-y-auto px-3 sm:px-4 py-4 min-h-0">
+        {loadingOlder && (
+          <div className="flex justify-center py-2"><div className="oc-skeleton w-5 h-5 rounded-full" /></div>
+        )}
+        {!hasMore && messages.length > 0 && (
+          <p className="text-center text-[11px] oc-muted mb-3">You're all caught up - this is the start of your conversation.</p>
+        )}
+        {messages.map((m) => {
+          const label = dateSeparatorLabel(m.createdAt);
+          const showSeparator = label !== lastDateLabel;
+          lastDateLabel = label;
+          return (
+            <React.Fragment key={m.id}>
+              {showSeparator && (
+                <div className="flex justify-center my-3">
+                  <span className="text-[11px] oc-muted px-3 py-1 rounded-full" style={{ background: 'var(--oc-paper)', border: '1px solid var(--oc-line)' }}>
+                    {label}
+                  </span>
+                </div>
+              )}
+              <MessageBubble
+                message={m}
+                onReply={setReplyTo}
+                onForward={setForwardMessage}
+                onEdit={(msg) => { setEditMessage(msg); setEditText(msg.body || ''); }}
+                onDelete={handleDelete}
+                onPin={handlePin}
+                onReact={handleReact}
+                onOpenViewOnce={handleOpenViewOnce}
+              />
+            </React.Fragment>
+          );
+        })}
         <div ref={bottomRef} />
       </div>
 
@@ -251,7 +363,10 @@ export function ChatWindow({ conversationId }: { conversationId: number }) {
         conversationId={conversationId}
         replyTo={replyTo}
         onClearReply={() => setReplyTo(null)}
-        onSent={(m) => setMessages((prev) => [...prev, m])}
+        onSent={(m) => {
+          isNearBottomRef.current = true;
+          setMessages((prev) => [...prev, m]);
+        }}
         onTyping={onTyping}
       />
 
@@ -264,7 +379,7 @@ export function ChatWindow({ conversationId }: { conversationId: number }) {
       )}
 
       {editMessage && (
-        <div className="fixed inset-0 flex items-center justify-center z-50" style={{ background: 'rgba(0,0,0,0.4)' }}>
+        <div className="fixed inset-0 flex items-center justify-center z-50 px-4" style={{ background: 'rgba(0,0,0,0.4)' }}>
           <form onSubmit={handleEditSubmit} className="oc-card w-full max-w-sm p-4">
             <p className="font-semibold text-sm mb-2" style={{ color: 'var(--oc-ink)' }}>Edit message</p>
             <textarea value={editText} onChange={(e) => setEditText(e.target.value)} className="oc-input w-full p-2 text-sm mb-3" rows={3} />
@@ -285,6 +400,7 @@ export function ChatWindow({ conversationId }: { conversationId: number }) {
           {viewOnceMedia.type === 'video' ? (
             <video src={viewOnceMedia.url} controls autoPlay className="max-w-[90vw] max-h-[85vh]" />
           ) : (
+            // eslint-disable-next-line @next/next/no-img-element
             <img src={viewOnceMedia.url} alt="" className="max-w-[90vw] max-h-[85vh] object-contain" />
           )}
         </div>
