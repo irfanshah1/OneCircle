@@ -13,7 +13,7 @@ import { useActiveStatus, sortByRecentActivity, useActiveStatusPolling } from '@
 import {
   BadgeCheck, Lock, Briefcase, GraduationCap, School, MapPin,
   Home as HomeIcon, Heart, Link as LinkIcon, Cake, Languages, Calendar,
-  Users as UsersIcon, Image as ImageIcon, UserPlus,
+  Users as UsersIcon, Image as ImageIcon, UserPlus, MessageCircle,
 } from 'lucide-react';
 import { ProfileSkeleton } from '@/components/skeletons/ProfileSkeleton';
 import { Skeleton } from '@/components/Skeleton';
@@ -74,6 +74,7 @@ export default function ProfilePage() {
 
   const [tab, setTab] = useState<TabKey>('timeline');
   const [actionBusy, setActionBusy] = useState(false);
+  const [messageBusy, setMessageBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editOpen, setEditOpen] = useState(false);
 
@@ -234,6 +235,28 @@ export default function ProfilePage() {
       if (!res.ok) throw new Error('Failed to update follow status');
     });
 
+  // Friends land straight in the recipient's normal inbox; a message from a
+  // non-friend (allowed via "everyone" / "friends of friends") files into
+  // their Message requests tab instead - either way, we just open the
+  // resulting thread here.
+  const handleMessage = async () => {
+    setMessageBusy(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/conversations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ userId: profile!.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to start conversation');
+      router.push(`/messages/${data.conversationId}`);
+    } catch (e: any) {
+      setError(e.message || 'Something went wrong');
+      setMessageBusy(false);
+    }
+  };
+
   // First-ever load (no cache yet) -> skeleton. Every later visit renders
   // cached data instantly while this silently revalidates in the background.
   if (authLoading || (profileLoading && !profile)) {
@@ -336,6 +359,11 @@ export default function ProfilePage() {
                     {viewer.canShowFollowButton && (
                       <button disabled={actionBusy} onClick={toggleFollow} className={`${viewer.isFollowing ? 'oc-btn-ghost' : 'oc-btn-primary'} px-4 py-2 text-sm`}>
                         {viewer.isFollowing ? 'Following' : 'Follow'}
+                      </button>
+                    )}
+                    {viewer.canMessage && (
+                      <button disabled={messageBusy} onClick={handleMessage} className="oc-btn-ghost px-4 py-2 text-sm flex items-center gap-1.5">
+                        <MessageCircle size={14} /> Message
                       </button>
                     )}
                   </>
