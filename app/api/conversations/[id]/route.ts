@@ -56,6 +56,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       isArchived: !!me.is_archived,
       isPinned: !!me.is_pinned,
     },
+    isRequest: !!me.is_request,
     pinnedMessages,
   });
 }
@@ -89,6 +90,14 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (typeof body.markUnread === 'boolean') {
     updates.push('manually_unread = ?');
     values.push(body.markUnread ? 1 : 0);
+  }
+  // Message-request response: accepting just clears the pending flag so the
+  // thread moves into the normal inbox; declining soft-leaves the thread for
+  // this user only (the sender's own copy is untouched).
+  if (body.requestAction === 'accept') {
+    updates.push('is_request = 0');
+  } else if (body.requestAction === 'decline') {
+    updates.push('left_at = NOW()');
   }
 
   if (updates.length === 0) {
