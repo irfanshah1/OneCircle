@@ -93,3 +93,18 @@ export async function canSendFriendRequest(viewerId: number, profile: PrivacyPro
   if (setting === 'friends_of_friends') return hasMutualFriend(viewerId, profile.id);
   return true;
 }
+
+/** Whether viewerId is allowed to start a new DM thread with a user whose
+ *  message_privacy is `setting`. Already-friends can always message each
+ *  other regardless of setting. */
+export async function canMessageUser(
+  viewerId: number,
+  targetId: number,
+  setting: 'everyone' | 'friends_of_friends' | 'no_one'
+): Promise<boolean> {
+  if (viewerId === targetId) return false;
+  if (await areFriends(viewerId, targetId)) return true;
+  if (setting === 'everyone') return true;
+  if (setting === 'friends_of_friends') return hasMutualFriend(viewerId, targetId);
+  return false;
+}
