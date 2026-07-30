@@ -25,8 +25,8 @@ export default function MessagesPage() {
       <Header user={user} onLogout={() => { logout(); router.push('/login'); }} />
       <div className="flex-1 flex min-h-0 max-w-5xl mx-auto w-full oc-card my-0 md:my-4 overflow-hidden">
         <PinGate>
-          <div className="flex w-full">
-            <div className="w-full md:w-80 shrink-0">
+          <div className="flex w-full h-full min-h-0">
+            <div className="w-full md:w-80 shrink-0 h-full min-h-0">
               <ConversationList />
             </div>
             <div className="hidden md:flex flex-1 items-center justify-center flex-col gap-3">
