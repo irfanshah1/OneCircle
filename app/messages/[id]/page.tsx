@@ -27,8 +27,8 @@ export default function ConversationPage({ params }: { params: Promise<{ id: str
       <Header user={user} onLogout={() => { logout(); router.push('/login'); }} />
       <div className="flex-1 flex min-h-0 max-w-5xl mx-auto w-full oc-card my-0 md:my-4 overflow-hidden">
         <PinGate>
-          <div className="flex w-full">
-            <div className="hidden md:block w-80 shrink-0">
+          <div className="flex w-full h-full min-h-0">
+            <div className="hidden md:block w-80 shrink-0 h-full min-h-0">
               <ConversationList activeId={conversationId} />
             </div>
             <ChatWindow conversationId={conversationId} />
