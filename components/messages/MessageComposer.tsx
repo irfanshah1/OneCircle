@@ -1,0 +1,286 @@
+'use client';
+
+import React, { useRef, useState, useEffect, useCallback } from 'react';
+import { Smile, Mic, Image as ImageIcon, Send, X, Square, Eye } from 'lucide-react';
+import { chatFetch, chatHeaders } from '@/lib/chatDevice';
+import type { ChatMessage } from './MessageBubble';
+
+const EMOJI = ['😀','😂','😍','😊','😉','😢','😭','😡','👍','👎','❤️','🔥','🎉','🙏','👏','😮','🤔','😴','🥳','💯'];
+
+export function MessageComposer({
+  conversationId,
+  replyTo,
+  onClearReply,
+  onSent,
+  onTyping,
+}: {
+  conversationId: number;
+  replyTo: ChatMessage | null;
+  onClearReply: () => void;
+  onSent: (m: ChatMessage) => void;
+  onTyping: () => void;
+}) {
+  const [text, setText] = useState('');
+  const [panel, setPanel] = useState<'none' | 'emoji' | 'sticker' | 'gif'>('none');
+  const [stickers, setStickers] = useState<Record<string, { id: number; emoji: string; label: string }[]>>({});
+  const [gifQuery, setGifQuery] = useState('');
+  const [gifResults, setGifResults] = useState<{ id: string; previewUrl: string; url: string }[]>([]);
+  const [gifNeedsKey, setGifNeedsKey] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [viewOnce, setViewOnce] = useState(false);
+  const [sending, setSending] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+
+  useEffect(() => {
+    if (panel === 'sticker' && Object.keys(stickers).length === 0) {
+      chatFetch('/api/stickers').then(async ({ res }) => res.ok && setStickers(await res.json()));
+    }
+  }, [panel, stickers]);
+
+  const searchGifs = useCallback(async (q: string) => {
+    const { res } = await chatFetch(`/api/gifs/search?q=${encodeURIComponent(q)}`);
+    const data = await res.json();
+    setGifNeedsKey(!!data.needsApiKey);
+    setGifResults(data.results || []);
+  }, []);
+
+  useEffect(() => {
+    if (panel === 'gif') searchGifs(gifQuery);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panel]);
+
+  const send = async (payload: Record<string, any>) => {
+    setSending(true);
+    try {
+      const { res } = await chatFetch(`/api/conversations/${conversationId}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ replyToId: replyTo?.id, ...payload }),
+      });
+      if (res.ok) {
+        onSent(await res.json());
+        onClearReply();
+        setViewOnce(false);
+      }
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const submitText = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!text.trim() || sending) return;
+    send({ type: 'text', text });
+    setText('');
+    setPanel('none');
+  };
+
+  const sendSticker = (emoji: string) => {
+    send({ type: 'sticker', text: emoji });
+    setPanel('none');
+  };
+
+  const sendGif = (gif: { url: string }) => {
+    send({ type: 'gif', mediaUrl: gif.url });
+    setPanel('none');
+  };
+
+  const uploadAndSend = async (file: File, type: 'image' | 'video') => {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('type', 'messages');
+    const uploadRes = await fetch('/api/upload', { method: 'POST', headers: chatHeaders(), body: form });
+    const uploadData = await uploadRes.json();
+    if (!uploadRes.ok) return;
+    send({
+      type,
+      imageUrl: type === 'image' ? uploadData.url : undefined,
+      mediaUrl: type === 'video' ? uploadData.url : undefined,
+      isViewOnce: viewOnce,
+    });
+  };
+
+  const onFilesChosen = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    if (files.length === 1) {
+      const f = files[0];
+      await uploadAndSend(f, f.type.startsWith('video') ? 'video' : 'image');
+    } else {
+      // Multiple photos/videos: upload each, attach the rest as message_media.
+      const uploaded: { url: string; type: 'image' | 'video' }[] = [];
+      for (const f of files.slice(0, 9)) {
+        const form = new FormData();
+        form.append('file', f);
+        form.append('type', 'messages');
+        const uploadRes = await fetch('/api/upload', { method: 'POST', headers: chatHeaders(), body: form });
+        const data = await uploadRes.json();
+        if (uploadRes.ok) uploaded.push({ url: data.url, type: f.type.startsWith('video') ? 'video' : 'image' });
+      }
+      if (uploaded.length === 0) return;
+      const [first, ...rest] = uploaded;
+      send({
+        type: first.type,
+        imageUrl: first.type === 'image' ? first.url : undefined,
+        mediaUrl: first.type === 'video' ? first.url : undefined,
+        mediaItems: rest,
+      });
+    }
+    e.target.value = '';
+  };
+
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      chunksRef.current = [];
+      recorder.ondataavailable = (e) => chunksRef.current.push(e.data);
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+        const form = new FormData();
+        form.append('file', new File([blob], 'voice-message.webm', { type: 'audio/webm' }));
+        form.append('type', 'messages');
+        const uploadRes = await fetch('/api/upload', { method: 'POST', headers: chatHeaders(), body: form });
+        const data = await uploadRes.json();
+        if (uploadRes.ok) send({ type: 'voice', mediaUrl: data.url });
+      };
+      recorder.start();
+      mediaRecorderRef.current = recorder;
+      setRecording(true);
+    } catch {
+      // mic permission denied or unsupported - fail quietly, button just won't record
+    }
+  };
+
+  const stopRecording = () => {
+    mediaRecorderRef.current?.stop();
+    setRecording(false);
+  };
+
+  return (
+    <div className="border-t p-3" style={{ borderColor: 'var(--oc-line)' }}>
+      {replyTo && (
+        <div className="flex items-center justify-between text-xs px-2 py-1.5 rounded-lg mb-2" style={{ background: 'var(--oc-paper)' }}>
+          <span className="truncate oc-muted">Replying to: {replyTo.body || `a ${replyTo.type}`}</span>
+          <button onClick={onClearReply}><X size={14} /></button>
+        </div>
+      )}
+
+      {panel === 'emoji' && (
+        <div className="grid grid-cols-8 gap-1 p-2 mb-2 rounded-xl max-h-40 overflow-y-auto" style={{ background: 'var(--oc-paper)' }}>
+          {EMOJI.map((e) => (
+            <button key={e} className="text-xl hover:scale-110 transition-transform" onClick={() => setText((t) => t + e)}>
+              {e}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {panel === 'sticker' && (
+        <div className="p-2 mb-2 rounded-xl max-h-40 overflow-y-auto" style={{ background: 'var(--oc-paper)' }}>
+          {Object.entries(stickers).map(([pack, items]) => (
+            <div key={pack} className="mb-1">
+              <p className="text-[10px] uppercase oc-muted mb-1">{pack}</p>
+              <div className="grid grid-cols-8 gap-1">
+                {items.map((s) => (
+                  <button key={s.id} className="text-2xl hover:scale-110 transition-transform" title={s.label} onClick={() => sendSticker(s.emoji)}>
+                    {s.emoji}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {panel === 'gif' && (
+        <div className="p-2 mb-2 rounded-xl max-h-56 overflow-y-auto" style={{ background: 'var(--oc-paper)' }}>
+          <input
+            className="oc-input w-full mb-2 text-sm"
+            placeholder="Search GIPHY…"
+            value={gifQuery}
+            onChange={(e) => setGifQuery(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && searchGifs(gifQuery)}
+          />
+          {gifNeedsKey ? (
+            <p className="text-xs oc-muted">GIF search needs a GIPHY_API_KEY set on the server.</p>
+          ) : (
+            <div className="grid grid-cols-3 gap-1.5">
+              {gifResults.map((g) => (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  key={g.id}
+                  src={g.previewUrl}
+                  alt=""
+                  className="rounded-lg cursor-pointer h-20 w-full object-cover"
+                  onClick={() => sendGif(g)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      <form onSubmit={submitText} className="flex items-center gap-2">
+        <input ref={fileInputRef} type="file" accept="image/*,video/*" multiple hidden onChange={onFilesChosen} />
+
+        <button type="button" className="oc-btn-ghost p-2 rounded-full" onClick={() => fileInputRef.current?.click()} title="Send photo/video">
+          <ImageIcon size={19} />
+        </button>
+
+        <button
+          type="button"
+          className="oc-btn-ghost p-2 rounded-full"
+          title="View once"
+          onClick={() => setViewOnce((v) => !v)}
+          style={{ color: viewOnce ? 'var(--oc-violet)' : undefined }}
+        >
+          <Eye size={19} />
+        </button>
+
+        <button type="button" className="oc-btn-ghost p-2 rounded-full" onClick={() => setPanel(panel === 'emoji' ? 'none' : 'emoji')}>
+          <Smile size={19} />
+        </button>
+        <button type="button" className="oc-btn-ghost px-2 py-1 rounded-full text-lg" onClick={() => setPanel(panel === 'sticker' ? 'none' : 'sticker')}>
+          🙂
+        </button>
+        <button type="button" className="oc-btn-ghost px-2 py-1 rounded-full text-xs font-bold" onClick={() => setPanel(panel === 'gif' ? 'none' : 'gif')}>
+          GIF
+        </button>
+
+        <input
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            onTyping();
+          }}
+          placeholder={viewOnce ? 'View-once message…' : 'Message…'}
+          className="oc-input flex-1 py-2"
+        />
+
+        {text.trim() ? (
+          <button type="submit" disabled={sending} className="oc-btn-primary p-2 rounded-full disabled:opacity-50">
+            <Send size={17} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onMouseDown={startRecording}
+            onMouseUp={stopRecording}
+            onMouseLeave={() => recording && stopRecording()}
+            onTouchStart={startRecording}
+            onTouchEnd={stopRecording}
+            className="p-2 rounded-full"
+            style={{ background: recording ? 'var(--oc-danger)' : 'var(--oc-violet)', color: '#fff' }}
+            title="Hold to record a voice message"
+          >
+            {recording ? <Square size={17} /> : <Mic size={17} />}
+          </button>
+        )}
+      </form>
+    </div>
+  );
+}
