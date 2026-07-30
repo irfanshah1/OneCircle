@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+
+  <defs>
+    <linearGradient id="oneGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FF6B57"></stop>
+      <stop offset="35%" stop-color="#C04BCE"></stop>
+      <stop offset="70%" stop-color="#6D4AFF"></stop>
+      <stop offset="100%" stop-color="#14B8A6"></stop>
+    </linearGradient>
+  </defs>
+
+  <!-- Chat Bubble -->
+  <path fill="url(#oneGradient)" d="
+        M256 56
+        C145 56 56 145 56 256
+        C56 367 145 456 256 456
+        C286 456 314 449 340 437
+        L412 456
+        L393 389
+        C432 355 456 308 456 256
+        C456 145 367 56 256 56Z"></path>
+
+  <!-- Number 1 -->
+  <path fill="#FFFFFF" d="
+        M245 132
+        h22
+        v165
+        h-22
+        v-135
+        l-28 18
+        v-24
+        z"></path>
+
+  <!-- Smile -->
+  <path d="
+      M170 330
+      Q256 395 342 330" fill="none" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round"></path>
+
+</svg>
