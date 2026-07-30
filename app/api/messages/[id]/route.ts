@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { requireChatAccess } from '@/lib/chatSecurity';
 
-const EDIT_WINDOW_MINUTES = 15;
+const EDIT_WINDOW_MINUTES = 3;
+const UNSEND_WINDOW_MINUTES = 3;
 
 async function loadOwnedMessage(messageId: number, userId: number) {
   return queryOne(
@@ -63,6 +64,27 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     if (msg.sender_id !== decoded.id) {
       return NextResponse.json({ error: 'Only the sender can delete for everyone' }, { status: 403 });
     }
+
+    const ageMinutes = (Date.now() - new Date(msg.created_at).getTime()) / 60000;
+    if (ageMinutes > UNSEND_WINDOW_MINUTES) {
+      return NextResponse.json(
+        { error: `Messages can only be unsent within ${UNSEND_WINDOW_MINUTES} minutes of sending` },
+        { status: 403 }
+      );
+    }
+
+    const seenByOther = await queryOne(
+      `SELECT 1 FROM conversation_participants
+       WHERE conversation_id = ? AND user_id != ? AND left_at IS NULL AND last_read_message_id >= ?`,
+      [msg.conversation_id, decoded.id, messageId]
+    );
+    if (seenByOther) {
+      return NextResponse.json(
+        { error: 'This message has already been seen and can no longer be unsent - you can still edit it' },
+        { status: 403 }
+      );
+    }
+
     await query(
       `UPDATE messages SET is_deleted = 1, body = NULL, image_url = NULL, media_url = NULL WHERE id = ?`,
       [messageId]
