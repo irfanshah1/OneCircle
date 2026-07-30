@@ -1,0 +1,108 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { query } from '@/lib/db';
+import { requireChatAccess } from '@/lib/chatSecurity';
+import { getOrCreateDirectConversation, ChatError } from '@/lib/conversations';
+
+// GET /api/conversations?search=&filter=archived|pinned
+export async function GET(request: NextRequest) {
+  const auth = await requireChatAccess(request);
+  if (auth instanceof NextResponse) return auth;
+  const decoded = auth;
+
+  const search = (request.nextUrl.searchParams.get('search') || '').trim();
+  const filter = request.nextUrl.searchParams.get('filter'); // 'archived' | undefined (inbox)
+
+  const list = (await query(
+    `SELECT
+        c.id, c.uuid, c.type, c.title, c.avatar_url, c.last_message_at,
+        cp.is_muted, cp.is_archived, cp.is_pinned, cp.manually_unread,
+        cp.last_read_message_id, cp.cleared_at,
+        lm.id AS last_message_id, lm.body AS last_message_body, lm.message_type AS last_message_type,
+        lm.sender_id AS last_message_sender_id, lm.is_deleted AS last_message_deleted,
+        lm.created_at AS last_message_created_at,
+        other.id AS other_user_id, other.username AS other_username,
+        other.display_name AS other_display_name, other.avatar_url AS other_avatar_url,
+        other.last_active_at AS other_last_active_at,
+        (
+          SELECT COUNT(*) FROM messages m2
+          WHERE m2.conversation_id = c.id AND m2.is_deleted = 0
+            AND m2.id > COALESCE(cp.last_read_message_id, 0)
+            AND m2.sender_id != ?
+            AND (cp.cleared_at IS NULL OR m2.created_at > cp.cleared_at)
+            AND NOT EXISTS (SELECT 1 FROM message_deletes md WHERE md.message_id = m2.id AND md.user_id = ?)
+        ) AS unread_count
+      FROM conversation_participants cp
+      JOIN conversations c ON c.id = cp.conversation_id
+      LEFT JOIN messages lm ON lm.id = (SELECT MAX(id) FROM messages WHERE conversation_id = c.id)
+      LEFT JOIN conversation_participants other_cp
+        ON other_cp.conversation_id = c.id AND other_cp.user_id != ? AND c.type = 'direct'
+      LEFT JOIN users other ON other.id = other_cp.user_id
+      WHERE cp.user_id = ? AND cp.left_at IS NULL
+        ${filter === 'archived' ? 'AND cp.is_archived = 1' : 'AND cp.is_archived = 0'}
+        ${search ? 'AND (other.display_name LIKE ? OR other.username LIKE ? OR c.title LIKE ?)' : ''}
+      ORDER BY cp.is_pinned DESC, c.last_message_at DESC
+      LIMIT 100`,
+    search
+      ? [decoded.id, decoded.id, decoded.id, decoded.id, `%${search}%`, `%${search}%`, `%${search}%`]
+      : [decoded.id, decoded.id, decoded.id, decoded.id]
+  )) as any[];
+
+  return NextResponse.json(
+    list.map((r) => ({
+      id: r.id,
+      uuid: r.uuid,
+      type: r.type,
+      title: r.title,
+      avatarUrl: r.type === 'direct' ? r.other_avatar_url : r.avatar_url,
+      isMuted: !!r.is_muted,
+      isArchived: !!r.is_archived,
+      isPinned: !!r.is_pinned,
+      manuallyUnread: !!r.manually_unread,
+      unreadCount: Number(r.unread_count || 0),
+      lastMessageAt: r.last_message_at,
+      lastMessage: r.last_message_id
+        ? {
+            id: r.last_message_id,
+            body: r.last_message_body,
+            type: r.last_message_type,
+            senderId: r.last_message_sender_id,
+            isDeleted: !!r.last_message_deleted,
+            createdAt: r.last_message_created_at,
+            isMine: r.last_message_sender_id === decoded.id,
+          }
+        : null,
+      otherUser:
+        r.type === 'direct' && r.other_user_id
+          ? {
+              id: r.other_user_id,
+              username: r.other_username,
+              displayName: r.other_display_name,
+              avatarUrl: r.other_avatar_url,
+              lastActiveAt: r.other_last_active_at,
+            }
+          : null,
+    }))
+  );
+}
+
+// POST /api/conversations  { userId }  -> get-or-create a direct thread
+export async function POST(request: NextRequest) {
+  const auth = await requireChatAccess(request);
+  if (auth instanceof NextResponse) return auth;
+  const decoded = auth;
+
+  const { userId } = await request.json().catch(() => ({}));
+  const targetId = parseInt(userId);
+  if (!targetId || targetId === decoded.id) {
+    return NextResponse.json({ error: 'A valid userId is required' }, { status: 400 });
+  }
+
+  try {
+    const conversationId = await getOrCreateDirectConversation(decoded.id, targetId);
+    return NextResponse.json({ conversationId }, { status: 201 });
+  } catch (e) {
+    if (e instanceof ChatError) return NextResponse.json({ error: e.message }, { status: e.status });
+    console.error('create conversation error:', e);
+    return NextResponse.json({ error: 'Failed to start conversation' }, { status: 500 });
+  }
+}

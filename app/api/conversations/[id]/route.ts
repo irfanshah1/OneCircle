@@ -1,0 +1,118 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { query, queryOne } from '@/lib/db';
+import { requireChatAccess } from '@/lib/chatSecurity';
+
+async function assertParticipant(conversationId: number, userId: number) {
+  return queryOne(
+    `SELECT * FROM conversation_participants WHERE conversation_id = ? AND user_id = ? AND left_at IS NULL`,
+    [conversationId, userId]
+  );
+}
+
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireChatAccess(request);
+  if (auth instanceof NextResponse) return auth;
+  const decoded = auth;
+
+  const conversationId = parseInt((await params).id);
+  const me = await assertParticipant(conversationId, decoded.id);
+  if (!me) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
+
+  const convo = await queryOne('SELECT * FROM conversations WHERE id = ?', [conversationId]);
+  const participants = (await query(
+    `SELECT u.id, u.username, u.display_name, u.avatar_url, u.last_active_at, cp.role
+     FROM conversation_participants cp JOIN users u ON u.id = cp.user_id
+     WHERE cp.conversation_id = ? AND cp.left_at IS NULL`,
+    [conversationId]
+  )) as any[];
+
+  const other = convo.type === 'direct' ? participants.find((p) => p.id !== decoded.id) : null;
+
+  const pinnedMessages = (await query(
+    `SELECT m.id, m.body, m.message_type, m.sender_id, m.pinned_at, m.pinned_by
+     FROM messages m WHERE m.conversation_id = ? AND m.pinned_at IS NOT NULL AND m.is_deleted = 0
+     ORDER BY m.pinned_at DESC`,
+    [conversationId]
+  )) as any[];
+
+  return NextResponse.json({
+    id: convo.id,
+    type: convo.type,
+    title: convo.type === 'direct' ? other?.display_name : convo.title,
+    avatarUrl: convo.type === 'direct' ? other?.avatar_url : convo.avatar_url,
+    otherUser: other || null,
+    participants,
+    settings: {
+      isMuted: !!me.is_muted,
+      isArchived: !!me.is_archived,
+      isPinned: !!me.is_pinned,
+    },
+    pinnedMessages,
+  });
+}
+
+// PATCH { mute?, archive?, pinChat?, markUnread? } - each optional boolean
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireChatAccess(request);
+  if (auth instanceof NextResponse) return auth;
+  const decoded = auth;
+
+  const conversationId = parseInt((await params).id);
+  const me = await assertParticipant(conversationId, decoded.id);
+  if (!me) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
+
+  const body = await request.json().catch(() => ({}));
+  const updates: string[] = [];
+  const values: any[] = [];
+
+  if (typeof body.mute === 'boolean') {
+    updates.push('is_muted = ?');
+    values.push(body.mute ? 1 : 0);
+  }
+  if (typeof body.archive === 'boolean') {
+    updates.push('is_archived = ?');
+    values.push(body.archive ? 1 : 0);
+  }
+  if (typeof body.pinChat === 'boolean') {
+    updates.push('is_pinned = ?');
+    values.push(body.pinChat ? 1 : 0);
+  }
+  if (typeof body.markUnread === 'boolean') {
+    updates.push('manually_unread = ?');
+    values.push(body.markUnread ? 1 : 0);
+  }
+
+  if (updates.length === 0) {
+    return NextResponse.json({ error: 'No valid fields to update' }, { status: 400 });
+  }
+
+  values.push(conversationId, decoded.id);
+  await query(
+    `UPDATE conversation_participants SET ${updates.join(', ')} WHERE conversation_id = ? AND user_id = ?`,
+    values
+  );
+
+  return NextResponse.json({ ok: true });
+}
+
+// DELETE - "delete conversation" (account level, for me only): hides
+// everything up to now from this user's inbox/thread. The other
+// participant's copy is untouched.
+export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireChatAccess(request);
+  if (auth instanceof NextResponse) return auth;
+  const decoded = auth;
+
+  const conversationId = parseInt((await params).id);
+  const me = await assertParticipant(conversationId, decoded.id);
+  if (!me) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
+
+  await query(
+    `UPDATE conversation_participants
+     SET cleared_at = NOW(), is_archived = 0, is_pinned = 0, manually_unread = 0
+     WHERE conversation_id = ? AND user_id = ?`,
+    [conversationId, decoded.id]
+  );
+
+  return NextResponse.json({ ok: true });
+}
