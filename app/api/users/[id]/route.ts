@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
-import { canViewField, canViewFullProfile, canShowFollowButton, canSendFriendRequest, areFriends } from '@/lib/privacy';
+import { canViewField, canViewFullProfile, canShowFollowButton, canSendFriendRequest, canMessageUser, areFriends } from '@/lib/privacy';
 
 async function resolveUserId(idOrUsername: string): Promise<number | null> {
   if (/^\d+$/.test(idOrUsername)) return parseInt(idOrUsername, 10);
@@ -27,7 +27,7 @@ export async function GET(
     const user = await queryOne(
       `SELECT id, username, display_name, bio, avatar_url, avatar_position_x, avatar_position_y,
               cover_url, cover_position_x, cover_position_y, is_verified, is_private, role,
-              friend_request_privacy, avatar_privacy, cover_privacy, bio_privacy,
+              friend_request_privacy, message_privacy, avatar_privacy, cover_privacy, bio_privacy,
               friends_list_privacy, accept_follow_requests, created_at, last_active_at
        FROM users WHERE id = ?`,
       [userId]
@@ -80,6 +80,7 @@ export async function GET(
       friendStatus: null as 'accepted' | 'incoming_pending' | 'outgoing_pending' | null,
       canShowFollowButton: canShowFollowButton(user),
       canSendFriendRequest: false,
+      canMessage: false,
     };
 
     if (viewerId && !isOwnProfile) {
@@ -105,6 +106,13 @@ export async function GET(
       }
       viewerContext.canSendFriendRequest =
         !viewerContext.friendStatus && (await canSendFriendRequest(viewerId, user));
+
+      // Friends can always message each other; otherwise this mirrors the
+      // target's message_privacy setting ('everyone' / 'friends_of_friends' /
+      // 'no_one') so the button shows up exactly when starting a thread
+      // would actually be allowed.
+      viewerContext.canMessage =
+        viewerContext.isFriend || (await canMessageUser(viewerId, userId, user.message_privacy || 'everyone'));
     }
 
     // Whole-profile lock: private account + not a friend -> only the basics are shown.
