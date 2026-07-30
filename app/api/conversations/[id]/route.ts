@@ -27,6 +27,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   )) as any[];
 
   const other = convo.type === 'direct' ? participants.find((p) => p.id !== decoded.id) : null;
+  const shapeUser = (u: any) => u && {
+    id: u.id,
+    username: u.username,
+    displayName: u.display_name,
+    avatarUrl: u.avatar_url,
+    lastActiveAt: u.last_active_at,
+    role: u.role,
+  };
+  const otherShaped = shapeUser(other);
 
   const pinnedMessages = (await query(
     `SELECT m.id, m.body, m.message_type, m.sender_id, m.pinned_at, m.pinned_by
@@ -38,10 +47,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   return NextResponse.json({
     id: convo.id,
     type: convo.type,
-    title: convo.type === 'direct' ? other?.display_name : convo.title,
-    avatarUrl: convo.type === 'direct' ? other?.avatar_url : convo.avatar_url,
-    otherUser: other || null,
-    participants,
+    title: convo.type === 'direct' ? otherShaped?.displayName : convo.title,
+    avatarUrl: convo.type === 'direct' ? otherShaped?.avatarUrl : convo.avatar_url,
+    otherUser: otherShaped,
+    participants: participants.map(shapeUser),
     settings: {
       isMuted: !!me.is_muted,
       isArchived: !!me.is_archived,
