@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import bcryptjs from 'bcryptjs';
+import crypto from 'crypto';
 import type { NextResponse } from 'next/server';
 import { query, queryOne } from './db';
 
@@ -13,6 +14,31 @@ const JWT_SECRET = process.env.JWT_SECRET || 'default-secret-change-me';
 // nothing below this file needs to change.
 export const SESSION_COOKIE = 'oc_session';
 const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60; // 7 days, matches the JWT's own expiry
+
+// Device binding: `oc_session` alone must NOT be enough to log in from a
+// different browser (that's exactly what copying the cookie into a fresh
+// browser tests). A JWT's payload is only base64-encoded, not encrypted -
+// anyone holding the token can read every claim in it - so we can't just
+// stash a device secret as a plain claim; whoever steals the cookie would
+// read it out and forge the matching cookie too.
+//
+// So instead: at login we mint a random `deviceSecret`, put it in ITS OWN
+// separate httpOnly cookie (oc_device), and embed only its SHA-256 HASH
+// (`dsh`) in the JWT. middleware.ts re-hashes whatever `oc_device` cookie
+// came in and checks it against `dsh` before it'll treat the request as
+// authenticated. Stealing `oc_session` alone gives an attacker the hash,
+// not the secret that hashes to it - so a copy-paste into a fresh browser
+// (which has no matching oc_device cookie) now fails, forcing a real
+// login instead - the same outcome as Facebook's "new device" challenge.
+export const DEVICE_COOKIE = 'oc_device';
+
+export function generateDeviceSecret(): string {
+  return crypto.randomBytes(32).toString('hex');
+}
+
+export function hashDeviceSecret(secret: string): string {
+  return crypto.createHash('sha256').update(secret).digest('hex');
+}
 
 export function setSessionCookie(response: NextResponse, token: string) {
   response.cookies.set(SESSION_COOKIE, token, {
@@ -34,10 +60,31 @@ export function clearSessionCookie(response: NextResponse) {
   });
 }
 
+export function setDeviceCookie(response: NextResponse, deviceSecret: string) {
+  response.cookies.set(DEVICE_COOKIE, deviceSecret, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: SESSION_MAX_AGE_SECONDS,
+  });
+}
+
+export function clearDeviceCookie(response: NextResponse) {
+  response.cookies.set(DEVICE_COOKIE, '', {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 0,
+  });
+}
+
 export interface DecodedToken {
   id: number;
   email: string;
   username: string;
+  dsh: string;
   iat: number;
   exp: number;
 }
@@ -53,9 +100,14 @@ export async function comparePassword(
   return bcryptjs.compare(password, hash);
 }
 
-export function generateToken(userId: number, email: string, username: string): string {
+export function generateToken(
+  userId: number,
+  email: string,
+  username: string,
+  deviceSecretHash: string
+): string {
   return jwt.sign(
-    { id: userId, email, username },
+    { id: userId, email, username, dsh: deviceSecretHash },
     JWT_SECRET,
     { expiresIn: '7d' }
   );
