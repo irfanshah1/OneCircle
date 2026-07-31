@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
-import { comparePassword, generateToken, getUserByIdentifier } from '@/lib/auth';
+import { comparePassword, generateToken, getUserByIdentifier, setSessionCookie } from '@/lib/auth';
 
 export async function POST(request: NextRequest) {
   try {
@@ -48,9 +48,8 @@ export async function POST(request: NextRequest) {
 
     const token = generateToken(user.id, user.email, user.username);
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       message: 'Login successful',
-      token,
       user: {
         id: user.id,
         username: user.username,
@@ -63,6 +62,10 @@ export async function POST(request: NextRequest) {
         isVerified: !!user.is_verified,
       },
     });
+    // httpOnly - unreadable by client JS, unlike the old response.token /
+    // localStorage approach, so an XSS bug can't just read this out.
+    setSessionCookie(response, token);
+    return response;
   } catch (error: any) {
     console.error('Login error:', error);
     return NextResponse.json({ error: 'Login failed' }, { status: 500 });
