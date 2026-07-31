@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { HEARTBEAT_INTERVAL_MS } from '@/lib/activeStatus';
+import { chatHeaders } from '@/lib/chatDevice';
 
 export interface User {
   id: number;
@@ -166,6 +167,10 @@ export function useAuth() {
   };
 
   const logout = () => {
+    // Fire-and-forget, headers built now (while the token is still in
+    // localStorage) so this device needs the chat PIN again next login -
+    // trust no longer just expires on its own after a few days.
+    fetch('/api/chat-security/logout', { method: 'POST', headers: chatHeaders() }).catch(() => {});
     setUser(null);
     setToken(null);
     localStorage.removeItem('token');
