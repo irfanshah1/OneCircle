@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { SESSION_COOKIE } from '@/lib/auth';
+
+// Deliberately NOT imported from lib/auth.ts: that module also pulls in
+// jsonwebtoken and bcryptjs, which use Node APIs unavailable in the Edge
+// runtime middleware runs in - importing them here crashes every request
+// with MIDDLEWARE_INVOCATION_FAILED. Keep this string in sync with
+// SESSION_COOKIE in lib/auth.ts by hand.
+const SESSION_COOKIE = 'oc_session';
 
 export function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
