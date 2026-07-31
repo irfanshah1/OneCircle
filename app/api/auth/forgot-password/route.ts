@@ -4,7 +4,7 @@ import { createPasswordReset, recentRequestCount, MAX_REQUESTS_PER_HOUR } from '
 import { sendMail } from '@/lib/mailer';
 import { passwordResetEmail } from '@/lib/emailTemplates';
 
-const APP_URL = process.env.APP_URL || 'http://localhost:3000';
+const APP_URL = process.env.APP_URL || 'https://onecircle-mu.vercel.app';
 
 // Always returns the same generic message whether or not the account
 // exists - the one thing a "forgot password" endpoint must never leak is
