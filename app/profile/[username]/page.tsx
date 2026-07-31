@@ -10,6 +10,7 @@ import { Post } from '@/components/Post';
 import { ProfileEditModal } from '@/components/ProfileEditModal';
 import { PostComposer } from '@/components/PostComposer';
 import { useActiveStatus, sortByRecentActivity, useActiveStatusPolling } from '@/lib/activeStatus';
+import { chatFetch } from '@/lib/chatDevice';
 import {
   BadgeCheck, Lock, Briefcase, GraduationCap, School, MapPin,
   Home as HomeIcon, Heart, Link as LinkIcon, Cake, Languages, Calendar,
@@ -238,16 +239,26 @@ export default function ProfilePage() {
   // Friends land straight in the recipient's normal inbox; a message from a
   // non-friend (allowed via "everyone" / "friends of friends") files into
   // their Message requests tab instead - either way, we just open the
-  // resulting thread here.
+  // resulting thread here. Uses chatFetch (not the plain authHeaders() fetch
+  // used elsewhere on this page) so the request carries the same
+  // X-Device-Id the messages page trusts - otherwise /api/conversations
+  // sees no device id, treats it as untrusted, and wrongly asks for the
+  // chat PIN again even though this device already passed it.
   const handleMessage = async () => {
     setMessageBusy(true);
     setError(null);
     try {
-      const res = await fetch('/api/conversations', {
+      const { res, pinRequired } = await chatFetch('/api/conversations', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId: profile!.id }),
       });
+      if (pinRequired) {
+        // Genuinely untrusted device (e.g. first time) - let the messages
+        // page's own PinGate prompt for the PIN, then land on the thread.
+        router.push(`/messages?startConversationWith=${profile!.id}`);
+        return;
+      }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Failed to start conversation');
       router.push(`/messages/${data.conversationId}`);
