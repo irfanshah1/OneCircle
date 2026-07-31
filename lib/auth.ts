@@ -1,8 +1,38 @@
 import jwt from 'jsonwebtoken';
 import bcryptjs from 'bcryptjs';
+import type { NextResponse } from 'next/server';
 import { query, queryOne } from './db';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'default-secret-change-me';
+
+// The session token itself now lives only in an httpOnly cookie - never in
+// localStorage, never in a JSON response body - so client-side JS (and by
+// extension, an XSS payload) can't read it at all, the same way Facebook's
+// real `xs` cookie works. middleware.ts reads this cookie on every request
+// and re-exposes it to route handlers as a normal Authorization header, so
+// nothing below this file needs to change.
+export const SESSION_COOKIE = 'oc_session';
+const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60; // 7 days, matches the JWT's own expiry
+
+export function setSessionCookie(response: NextResponse, token: string) {
+  response.cookies.set(SESSION_COOKIE, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: SESSION_MAX_AGE_SECONDS,
+  });
+}
+
+export function clearSessionCookie(response: NextResponse) {
+  response.cookies.set(SESSION_COOKIE, '', {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 0,
+  });
+}
 
 export interface DecodedToken {
   id: number;
