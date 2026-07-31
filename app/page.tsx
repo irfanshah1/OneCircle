@@ -15,8 +15,13 @@ export default function Page() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    if (token) router.push('/feed');
+    // No token in localStorage anymore - the session lives in an httpOnly
+    // cookie the browser sends automatically, so ask the server instead.
+    fetch('/api/auth/me')
+      .then((res) => {
+        if (res.ok) router.push('/feed');
+      })
+      .catch(() => {});
   }, [router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
