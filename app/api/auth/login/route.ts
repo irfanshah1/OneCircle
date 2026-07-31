@@ -1,6 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
-import { comparePassword, generateToken, getUserByIdentifier, setSessionCookie } from '@/lib/auth';
+import {
+  comparePassword,
+  generateToken,
+  getUserByIdentifier,
+  setSessionCookie,
+  setDeviceCookie,
+  generateDeviceSecret,
+  hashDeviceSecret,
+} from '@/lib/auth';
 
 export async function POST(request: NextRequest) {
   try {
@@ -46,7 +54,8 @@ export async function POST(request: NextRequest) {
       [user.id]
     );
 
-    const token = generateToken(user.id, user.email, user.username);
+    const deviceSecret = generateDeviceSecret();
+    const token = generateToken(user.id, user.email, user.username, hashDeviceSecret(deviceSecret));
 
     const response = NextResponse.json({
       message: 'Login successful',
@@ -65,6 +74,9 @@ export async function POST(request: NextRequest) {
     // httpOnly - unreadable by client JS, unlike the old response.token /
     // localStorage approach, so an XSS bug can't just read this out.
     setSessionCookie(response, token);
+    // Separate cookie, only its hash is inside the JWT above - stealing
+    // just oc_session isn't enough to log in elsewhere (see lib/auth.ts).
+    setDeviceCookie(response, deviceSecret);
     return response;
   } catch (error: any) {
     console.error('Login error:', error);
