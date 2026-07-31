@@ -1,7 +1,9 @@
 // Every browser gets one random, persistent device id (stored in
 // localStorage, never expires client-side). Combined server-side with the
-// request's IP, this is the (device, IP) pair the chat-lock PIN system
-// trusts for 7 days at a time - see lib/chatSecurity.ts.
+// account, this is the (user, device) pair the chat-lock PIN system trusts
+// indefinitely - until the person logs out (which revokes it) or clears
+// their browser's storage (which throws away the device id itself) - see
+// lib/chatSecurity.ts.
 
 const DEVICE_ID_KEY = 'onechat_device_id';
 
