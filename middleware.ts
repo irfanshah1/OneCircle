@@ -3,16 +3,49 @@ import { NextRequest, NextResponse } from 'next/server';
 // Deliberately NOT imported from lib/auth.ts: that module also pulls in
 // jsonwebtoken and bcryptjs, which use Node APIs unavailable in the Edge
 // runtime middleware runs in - importing them here crashes every request
-// with MIDDLEWARE_INVOCATION_FAILED. Keep this string in sync with
-// SESSION_COOKIE in lib/auth.ts by hand.
+// with MIDDLEWARE_INVOCATION_FAILED. Keep these two constants in sync with
+// SESSION_COOKIE / DEVICE_COOKIE in lib/auth.ts by hand.
 const SESSION_COOKIE = 'oc_session';
+const DEVICE_COOKIE = 'oc_device';
 
-export function middleware(request: NextRequest) {
+// A JWT's payload is only base64-encoded, not encrypted - anyone holding
+// the token can read every claim in it without a secret. So this decode is
+// NOT a trust boundary by itself: it only reads the `dsh` (device secret
+// hash) claim to compare against the oc_device cookie below. The actual
+// cryptographic signature check still happens downstream in the Node
+// route handlers via verifyToken() (which needs Node's crypto and can't
+// run here on the Edge runtime).
+function decodeJwtPayloadUnsafe(token: string): { dsh?: string } | null {
+  try {
+    const [, payloadB64] = token.split('.');
+    if (!payloadB64) return null;
+    const base64 = payloadB64.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    return JSON.parse(atob(padded));
+  } catch {
+    return null;
+  }
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const data = new TextEncoder().encode(value);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function clearAuthCookies(response: NextResponse) {
+  response.cookies.set(SESSION_COOKIE, '', { path: '/', maxAge: 0 });
+  response.cookies.set(DEVICE_COOKIE, '', { path: '/', maxAge: 0 });
+}
+
+export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
   // API routes: every handler reads the caller's identity via
   // extractTokenFromHeader(request.headers.get('authorization')). The
-  // actual session token now lives only in an httpOnly cookie (set by
+  // actual session token lives only in an httpOnly cookie (set by
   // /api/auth/login and /api/auth/register, cleared by /api/auth/logout) -
   // client JS never sees it, so it can't attach it as a header itself.
   // This is the one place that bridges the two: lift the cookie into a
@@ -22,10 +55,29 @@ export function middleware(request: NextRequest) {
   // any "public route" short-circuit below.
   if (pathname.startsWith('/api/')) {
     const sessionToken = request.cookies.get(SESSION_COOKIE)?.value;
+    const deviceSecret = request.cookies.get(DEVICE_COOKIE)?.value;
+
     if (sessionToken && !request.headers.get('authorization')) {
-      const headers = new Headers(request.headers);
-      headers.set('authorization', `Bearer ${sessionToken}`);
-      return NextResponse.next({ request: { headers } });
+      const payload = decodeJwtPayloadUnsafe(sessionToken);
+      const deviceMatches =
+        !!payload?.dsh && !!deviceSecret && (await sha256Hex(deviceSecret)) === payload.dsh;
+
+      if (deviceMatches) {
+        const headers = new Headers(request.headers);
+        headers.set('authorization', `Bearer ${sessionToken}`);
+        return NextResponse.next({ request: { headers } });
+      }
+
+      // oc_session was presented without its matching oc_device cookie -
+      // exactly what happens when someone copies just the session cookie
+      // into a different browser. Don't forward an Authorization header at
+      // all, so every downstream route treats this as unauthenticated, and
+      // proactively clear both cookies so the client is bounced back to a
+      // real login (password required) instead of silently retrying -
+      // mirroring Facebook's "new device" checkpoint.
+      const res = NextResponse.next();
+      clearAuthCookies(res);
+      return res;
     }
     return NextResponse.next();
   }
@@ -41,8 +93,8 @@ export function middleware(request: NextRequest) {
 
   // Other page routes (e.g. /feed) are guarded client-side in Feed.tsx via
   // useAuth(), which calls /api/auth/me - the browser sends the httpOnly
-  // cookie automatically, so that check works without middleware needing
-  // to read it here too.
+  // cookies automatically, so that check works without middleware needing
+  // to read them here too.
   return NextResponse.next();
 }
 
