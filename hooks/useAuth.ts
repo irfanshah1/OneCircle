@@ -14,47 +14,56 @@ export interface User {
   isVerified?: boolean;
 }
 
+// The session itself lives in an httpOnly cookie set by /api/auth/login,
+// /api/auth/register (and cleared by /api/auth/logout) - this hook never
+// sees or stores the raw token. The browser attaches the cookie to every
+// same-origin fetch() automatically, so plain `fetch('/api/...')` calls
+// are already authenticated; middleware.ts is what turns that cookie into
+// the Authorization header the API routes actually read.
 export function useAuth() {
   const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     // Each component that calls useAuth() gets independent state (this isn't
-    // a Context), so every instance needs to rehydrate from localStorage on
-    // its own mount - both the token AND the user object.
-    const storedToken = localStorage.getItem('token');
-    const storedUser = localStorage.getItem('user');
+    // a Context), so every instance rehydrates on its own mount by asking
+    // the server who the current session cookie belongs to - there's no
+    // local token to read anymore.
+    let cancelled = false;
 
-    if (storedToken) {
-      setToken(storedToken);
-    }
-    if (storedUser) {
+    // Non-sensitive cached copy (avatar, display name, bio) so the header
+    // can paint instantly instead of waiting on the network every time.
+    const cachedUser = localStorage.getItem('user');
+    if (cachedUser) {
       try {
-        setUser(JSON.parse(storedUser));
+        setUser(JSON.parse(cachedUser));
       } catch {
         localStorage.removeItem('user');
       }
     }
-    setLoading(false);
 
-    // The cached user object (avatar, display name, bio) can go stale —
-    // e.g. it was saved at login and the person edits their avatar later in
-    // the same session, or on a different device. Silently refresh it from
-    // the DB so the header always shows what's actually in the database.
-    if (storedToken) {
-      fetch('/api/auth/me', { headers: { Authorization: `Bearer ${storedToken}` } })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (data?.user) {
-            setUser(data.user);
-            localStorage.setItem('user', JSON.stringify(data.user));
-          }
-        })
-        .catch(() => {
-          // Stale cached data is better than nothing here; ignore network errors.
-        });
-    }
+    fetch('/api/auth/me')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled) return;
+        if (data?.user) {
+          setUser(data.user);
+          localStorage.setItem('user', JSON.stringify(data.user));
+        } else {
+          setUser(null);
+          localStorage.removeItem('user');
+        }
+      })
+      .catch(() => {
+        // Network hiccup - keep whatever cached user we already rendered.
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Active-status heartbeat: pings the server every HEARTBEAT_INTERVAL_MS
@@ -63,14 +72,11 @@ export function useAuth() {
   // A backgrounded/hidden tab stops pinging, so "Active now" reflects real
   // presence rather than just an open browser tab.
   useEffect(() => {
-    if (!token) return;
+    if (!user) return;
 
     const sendHeartbeat = () => {
       if (document.visibilityState !== 'visible') return;
-      fetch('/api/users/heartbeat', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      }).catch(() => {
+      fetch('/api/users/heartbeat', { method: 'POST' }).catch(() => {
         // best-effort; a missed heartbeat just means the status ages out
       });
     };
@@ -83,13 +89,11 @@ export function useAuth() {
       clearInterval(interval);
       document.removeEventListener('visibilitychange', sendHeartbeat);
     };
-  }, [token]);
+  }, [user]);
 
   const refreshUser = async () => {
-    const storedToken = localStorage.getItem('token');
-    if (!storedToken) return;
     try {
-      const res = await fetch('/api/auth/me', { headers: { Authorization: `Bearer ${storedToken}` } });
+      const res = await fetch('/api/auth/me');
       if (!res.ok) return;
       const data = await res.json();
       if (data?.user) {
@@ -102,28 +106,24 @@ export function useAuth() {
   };
 
   const login = async (identifier: string, password: string) => {
-    try {
-      const response = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier, password }),
-      });
+    const response = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier, password }),
+    });
 
-      const data = await response.json();
+    const data = await response.json();
 
-      if (!response.ok) {
-        throw new Error(data.error || 'Login failed');
-      }
-
-      setUser(data.user);
-      setToken(data.token);
-      localStorage.setItem('token', data.token);
-      localStorage.setItem('user', JSON.stringify(data.user));
-
-      return data;
-    } catch (error) {
-      throw error;
+    if (!response.ok) {
+      throw new Error(data.error || 'Login failed');
     }
+
+    // No token in the response body to store - the server already set it
+    // as an httpOnly cookie we can't (and don't need to) read.
+    setUser(data.user);
+    localStorage.setItem('user', JSON.stringify(data.user));
+
+    return data;
   };
 
   const register = async (
@@ -134,57 +134,49 @@ export function useAuth() {
     confirmPassword: string,
     extra?: { birthday?: string; gender?: string }
   ) => {
-    try {
-      const response = await fetch('/api/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          username,
-          displayName,
-          email,
-          password,
-          confirmPassword,
-          birthday: extra?.birthday,
-          gender: extra?.gender,
-        }),
-      });
+    const response = await fetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username,
+        displayName,
+        email,
+        password,
+        confirmPassword,
+        birthday: extra?.birthday,
+        gender: extra?.gender,
+      }),
+    });
 
-      const data = await response.json();
+    const data = await response.json();
 
-      if (!response.ok) {
-        throw new Error(data.error || 'Registration failed');
-      }
-
-      setUser(data.user);
-      setToken(data.token);
-      localStorage.setItem('token', data.token);
-      localStorage.setItem('user', JSON.stringify(data.user));
-
-      return data;
-    } catch (error) {
-      throw error;
+    if (!response.ok) {
+      throw new Error(data.error || 'Registration failed');
     }
+
+    setUser(data.user);
+    localStorage.setItem('user', JSON.stringify(data.user));
+
+    return data;
   };
 
   const logout = () => {
-    // Fire-and-forget, headers built now (while the token is still in
-    // localStorage) so this device needs the chat PIN again next login -
-    // trust no longer just expires on its own after a few days.
+    // Fire-and-forget, while the session cookie is still valid: clears the
+    // httpOnly session cookie itself, and separately revokes this device's
+    // chat-PIN trust so the next login on this browser needs the PIN again.
+    fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     fetch('/api/chat-security/logout', { method: 'POST', headers: chatHeaders() }).catch(() => {});
     setUser(null);
-    setToken(null);
-    localStorage.removeItem('token');
     localStorage.removeItem('user');
   };
 
   return {
     user,
-    token,
     loading,
     login,
     register,
     logout,
     refreshUser,
-    isAuthenticated: !!token,
+    isAuthenticated: !!user,
   };
 }
