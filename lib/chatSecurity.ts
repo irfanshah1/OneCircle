@@ -5,13 +5,16 @@ import { verifyToken, extractTokenFromHeader, DecodedToken } from './auth';
 
 // -----------------------------------------------------------------------
 // OneChat lock: a single 6-digit PIN per user (like Messenger's App Lock),
-// gating access to messages. A device/IP pair, once verified, is
-// "trusted" for 7 days; a new device, a new IP, or an expired trust
-// window all require the PIN again. This is independent of the normal
-// JWT login - it only protects the messages surface.
+// gating access to messages. A device, once verified, stays trusted
+// indefinitely - like Facebook's own session cookies - until the person
+// logs out (which revokes trust for that device) or clears their
+// browser's storage/cookies (which throws away the device id itself, so
+// it simply won't match anything server-side anymore). This is
+// independent of the normal JWT login - it only protects the messages
+// surface.
 // -----------------------------------------------------------------------
 
-const TRUST_WINDOW_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const TRUST_WINDOW_MS = 100 * 365 * 24 * 60 * 60 * 1000; // effectively forever
 const MAX_ATTEMPTS = 5;
 const LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
 
@@ -65,6 +68,13 @@ export async function trustDevice(
        ip_address = VALUES(ip_address), user_agent = VALUES(user_agent)`,
     [userId, deviceId, ip, userAgent?.slice(0, 255) || null, trustedUntil]
   );
+}
+
+/** Called on logout: this device must not stay trusted for the account
+ *  once the person has signed out of it, so the next login (here or by
+ *  anyone else on this browser) requires the PIN again. */
+export async function revokeDeviceTrust(userId: number, deviceId: string): Promise<void> {
+  await query('DELETE FROM trusted_chat_devices WHERE user_id = ? AND device_id = ?', [userId, deviceId]);
 }
 
 export async function setChatPin(userId: number, pin: string): Promise<void> {
