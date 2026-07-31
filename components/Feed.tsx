@@ -22,10 +22,7 @@ export function Feed() {
     setLoading(true);
     setError(null);
     try {
-      const token = localStorage.getItem('token');
-      const response = await fetch('/api/posts?page=1&limit=10', {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
+      const response = await fetch('/api/posts?page=1&limit=10');
       const data = await response.json();
 
       if (!response.ok) {
@@ -77,13 +74,9 @@ export function Feed() {
     );
 
     try {
-      const token = localStorage.getItem('token');
       const response = await fetch(`/api/posts/${postId}/like`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reactionType }),
       });
 
