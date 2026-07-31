@@ -55,9 +55,10 @@ export async function POST(request: NextRequest) {
 
     try {
       await sendMail({ to: (user as any).email, subject, html, text });
-    } catch (mailErr) {
-      console.error('Failed to send password reset email:', mailErr);
-      // Don't leak delivery failures to the client either - just log it.
+    } catch (mailErr: any) {
+      // Don't leak delivery failures to the client (still anti-enumeration) -
+      // but log the real reason so it's visible in server/deployment logs.
+      console.error('Failed to send password reset email:', mailErr?.message || mailErr);
     }
 
     return NextResponse.json({ message: GENERIC_MESSAGE, resetId: id });
