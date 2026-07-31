@@ -1,30 +1,42 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { SESSION_COOKIE } from '@/lib/auth';
 
 export function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
-  // Public routes that don't require authentication
-  const publicRoutes = ['/', '/login', '/register', '/api/auth'];
+  // API routes: every handler reads the caller's identity via
+  // extractTokenFromHeader(request.headers.get('authorization')). The
+  // actual session token now lives only in an httpOnly cookie (set by
+  // /api/auth/login and /api/auth/register, cleared by /api/auth/logout) -
+  // client JS never sees it, so it can't attach it as a header itself.
+  // This is the one place that bridges the two: lift the cookie into a
+  // real Authorization header before the request reaches any route
+  // handler, so none of those ~40 routes need to change. This has to run
+  // for every /api/ path - including /api/auth/me, which needs it - before
+  // any "public route" short-circuit below.
+  if (pathname.startsWith('/api/')) {
+    const sessionToken = request.cookies.get(SESSION_COOKIE)?.value;
+    if (sessionToken && !request.headers.get('authorization')) {
+      const headers = new Headers(request.headers);
+      headers.set('authorization', `Bearer ${sessionToken}`);
+      return NextResponse.next({ request: { headers } });
+    }
+    return NextResponse.next();
+  }
 
-  // Check if the route is public
+  // Public page routes that don't require authentication
+  const publicRoutes = ['/', '/login', '/register'];
   const isPublicRoute = publicRoutes.some(
     (route) => pathname === route || pathname.startsWith(route)
   );
-
   if (isPublicRoute) {
     return NextResponse.next();
   }
 
-  // For API routes, check Authorization header
-  if (pathname.startsWith('/api/')) {
-    // API routes handle auth via Authorization header
-    return NextResponse.next();
-  }
-
-  // Page routes (e.g. /feed) are guarded client-side in Feed.tsx via useAuth(),
-  // since auth state lives in localStorage, not a cookie. Middleware runs on
-  // the server/edge and has no access to localStorage, so it can't check auth
-  // here without a real auth cookie being set at login.
+  // Other page routes (e.g. /feed) are guarded client-side in Feed.tsx via
+  // useAuth(), which calls /api/auth/me - the browser sends the httpOnly
+  // cookie automatically, so that check works without middleware needing
+  // to read it here too.
   return NextResponse.next();
 }
 
