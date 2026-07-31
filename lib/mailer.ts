@@ -31,11 +31,32 @@ export async function sendMail(opts: {
   html: string;
   text: string;
 }): Promise<void> {
-  await getTransporter().sendMail({
-    from: `"OneCircle" <${SMTP_USER}>`,
-    to: opts.to,
-    subject: opts.subject,
-    html: opts.html,
-    text: opts.text,
-  });
+  try {
+    await getTransporter().sendMail({
+      from: `"OneCircle" <${SMTP_USER}>`,
+      to: opts.to,
+      subject: opts.subject,
+      html: opts.html,
+      text: opts.text,
+    });
+  } catch (err: any) {
+    // Gmail auth failures (wrong password, or a real password instead of an
+    // App Password) come back as EAUTH with this response code - surface
+    // that distinction instead of letting a generic Error hide it in logs.
+    if (err?.code === 'EAUTH' || err?.responseCode === 535) {
+      throw new Error(
+        `Gmail rejected the SMTP login (EAUTH). This almost always means SMTP_PASS is your ` +
+        `regular Gmail password instead of a 16-character App Password, or 2-Step Verification ` +
+        `isn't enabled on ${SMTP_USER}. Original: ${err.message}`
+      );
+    }
+    throw err;
+  }
+}
+
+// Call this once (e.g. from a one-off script or a temporary debug route) to
+// check SMTP_USER/SMTP_PASS actually work, without going through the full
+// forgot-password flow. Throws with a specific reason on failure.
+export async function verifySmtpConnection(): Promise<void> {
+  await getTransporter().verify();
 }
