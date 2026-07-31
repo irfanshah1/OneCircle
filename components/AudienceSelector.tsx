@@ -50,12 +50,11 @@ export function AudienceSelector({
 
   useEffect(() => {
     if (!picking) return;
-    const token = localStorage.getItem('token');
-    fetch('/api/friends', { headers: { Authorization: `Bearer ${token}` } })
+    fetch('/api/friends')
       .then((r) => (r.ok ? r.json() : []))
       .then(setFriends)
       .catch(() => setFriends([]));
-    fetch('/api/friend-lists', { headers: { Authorization: `Bearer ${token}` } })
+    fetch('/api/friend-lists')
       .then((r) => (r.ok ? r.json() : []))
       .then(setLists)
       .catch(() => setLists([]));

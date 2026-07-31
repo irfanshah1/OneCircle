@@ -19,10 +19,9 @@ export function ShareModal({
   const submit = async () => {
     setSharing(true);
     try {
-      const token = localStorage.getItem('token');
       const res = await fetch('/api/posts', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           sharePostId: postId,
           shareCaption: caption.trim() || undefined,

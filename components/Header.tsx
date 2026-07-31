@@ -24,12 +24,8 @@ export function Header({ user, onLogout }: HeaderProps) {
   const [searchValue, setSearchValue] = useState('');
 
   const fetchBadgeCounts = useCallback(async () => {
-    const token = localStorage.getItem('token');
-    if (!token) return;
-    const headers = { Authorization: `Bearer ${token}` };
-
     try {
-      const res = await fetch('/api/friends?status=pending', { headers });
+      const res = await fetch('/api/friends?status=pending');
       if (res.ok) {
         const data = await res.json();
         setPendingFriendRequests(Array.isArray(data) ? data.length : 0);

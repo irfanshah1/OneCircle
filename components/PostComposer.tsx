@@ -75,10 +75,7 @@ export function PostComposer({ user, onCreated, placeholderName }: PostComposerP
 
       const response = await fetch('/api/posts', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           content: postContent,
           mediaUrl,

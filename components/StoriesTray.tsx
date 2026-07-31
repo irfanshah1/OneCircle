@@ -75,11 +75,6 @@ export function StoriesTray({ user }: { user: User | null }) {
       setCreateError('Choose a photo first.');
       return;
     }
-    const token = localStorage.getItem('token');
-    if (!token) {
-      setCreateError('You need to be logged in.');
-      return;
-    }
 
     setPosting(true);
     setCreateError(null);
@@ -89,7 +84,6 @@ export function StoriesTray({ user }: { user: User | null }) {
       formData.append('type', 'stories');
       const uploadRes = await fetch('/api/upload', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
         body: formData,
       });
       if (!uploadRes.ok) {
@@ -101,7 +95,7 @@ export function StoriesTray({ user }: { user: User | null }) {
 
       const storyRes = await fetch('/api/stories', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mediaUrl: url, caption: caption.trim() || null }),
       });
       if (!storyRes.ok) {
