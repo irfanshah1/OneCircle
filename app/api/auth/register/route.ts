@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createUser, generateToken, getUserByEmailOrUsername } from '@/lib/auth';
+import { createUser, generateToken, getUserByEmailOrUsername, setSessionCookie } from '@/lib/auth';
 import { query } from '@/lib/db';
 
 const USERNAME_RE = /^[a-zA-Z0-9._]{3,30}$/;
@@ -66,10 +66,9 @@ export async function POST(request: NextRequest) {
 
     const token = generateToken(userId, email, username);
 
-    return NextResponse.json(
+    const response = NextResponse.json(
       {
         message: 'Registration successful',
-        token,
         user: {
           id: userId,
           username,
@@ -84,6 +83,8 @@ export async function POST(request: NextRequest) {
       },
       { status: 201 }
     );
+    setSessionCookie(response, token);
+    return response;
   } catch (error) {
     console.error('Registration error:', error);
     return NextResponse.json(
