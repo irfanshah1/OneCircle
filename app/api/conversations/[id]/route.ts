@@ -93,6 +93,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     updates.push('manually_unread = ?');
     values.push(body.markUnread ? 1 : 0);
   }
+  // Accepting a message request (Instagram-style): the thread simply moves
+  // from the Requests tab to the primary inbox for this participant.
+  if (body.acceptRequest === true) {
+    updates.push('is_request = 0');
+  }
 
   if (updates.length === 0) {
     return NextResponse.json({ error: 'No valid fields to update' }, { status: 400 });
