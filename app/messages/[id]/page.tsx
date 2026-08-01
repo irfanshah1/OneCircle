@@ -7,12 +7,14 @@ import { Header } from '@/components/Header';
 import { PinGate } from '@/components/messages/PinGate';
 import { ConversationList } from '@/components/messages/ConversationList';
 import { ChatWindow } from '@/components/messages/ChatWindow';
+import { useAppViewportHeight } from '@/lib/useAppViewportHeight';
 
 export default function ConversationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const conversationId = parseInt(id);
   const router = useRouter();
   const { user, logout, isAuthenticated, loading } = useAuth();
+  useAppViewportHeight();
 
   useEffect(() => {
     if (!loading && !isAuthenticated) router.push('/login');
@@ -23,7 +25,7 @@ export default function ConversationPage({ params }: { params: Promise<{ id: str
   }
 
   return (
-    <div className="h-screen flex flex-col" style={{ background: 'var(--oc-paper)' }}>
+    <div className="oc-app-height flex flex-col" style={{ background: 'var(--oc-paper)' }}>
       <Header user={user} onLogout={() => { logout(); router.push('/login'); }} />
       <div className="flex-1 flex min-h-0 max-w-5xl mx-auto w-full oc-card my-0 md:my-4 overflow-hidden">
         <PinGate>
