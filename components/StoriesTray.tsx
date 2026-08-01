@@ -29,10 +29,9 @@ export function StoriesTray({ user }: { user: User | null }) {
 
   const fetchStories = async () => {
     try {
-      const token = localStorage.getItem('token');
-      const res = await fetch('/api/stories', {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
+      // Session lives in an httpOnly cookie, bridged to an Authorization
+      // header by middleware.ts - don't read a stale localStorage token.
+      const res = await fetch('/api/stories');
       if (res.ok) {
         setGroups(await res.json());
       }

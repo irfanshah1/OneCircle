@@ -20,9 +20,11 @@ interface LightboxPost {
   myReaction?: string | null;
 }
 
+// Session lives in an httpOnly cookie (sent automatically by the browser and
+// bridged to an Authorization header by middleware.ts) - never read a stale
+// 'token' from localStorage, nothing writes it anymore.
 function authHeaders() {
-  const token = localStorage.getItem('token');
-  return { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  return { 'Content-Type': 'application/json' };
 }
 
 export function MediaLightbox({
@@ -48,10 +50,7 @@ export function MediaLightbox({
 
   const loadComments = async () => {
     if (loaded) return;
-    const token = localStorage.getItem('token');
-    const res = await fetch(`/api/posts/${post.id}/comments`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-    });
+    const res = await fetch(`/api/posts/${post.id}/comments`);
     if (res.ok) setComments(await res.json());
     setLoaded(true);
   };
@@ -62,10 +61,7 @@ export function MediaLightbox({
   }, []);
 
   const refreshComments = async () => {
-    const token = localStorage.getItem('token');
-    const res = await fetch(`/api/posts/${post.id}/comments`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-    });
+    const res = await fetch(`/api/posts/${post.id}/comments`);
     if (res.ok) setComments(await res.json());
   };
 

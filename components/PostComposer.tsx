@@ -49,7 +49,8 @@ export function PostComposer({ user, onCreated, placeholderName }: PostComposerP
     setCreatingPost(true);
     setError(null);
     try {
-      const token = localStorage.getItem('token');
+      // Session lives in an httpOnly cookie, bridged to an Authorization
+      // header by middleware.ts - don't read a stale localStorage token.
       let mediaUrl: string | null = null;
 
       if (imageFile) {
@@ -59,7 +60,6 @@ export function PostComposer({ user, onCreated, placeholderName }: PostComposerP
         formData.append('type', 'posts');
         const uploadRes = await fetch('/api/upload', {
           method: 'POST',
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
           body: formData,
         });
         setUploadingImage(false);

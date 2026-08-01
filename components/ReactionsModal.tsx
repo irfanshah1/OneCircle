@@ -11,9 +11,11 @@ interface Reactor {
   avatar_url: string | null;
 }
 
+// Session lives in an httpOnly cookie (sent automatically by the browser and
+// bridged to an Authorization header by middleware.ts) - never read a stale
+// 'token' from localStorage, nothing writes it anymore.
 function authHeaders() {
-  const token = localStorage.getItem('token');
-  return { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  return { 'Content-Type': 'application/json' };
 }
 
 export function ReactionsModal({ postId, onClose }: { postId: number; onClose: () => void }) {
@@ -23,10 +25,7 @@ export function ReactionsModal({ postId, onClose }: { postId: number; onClose: (
   const [requested, setRequested] = useState<Set<number>>(new Set());
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    fetch(`/api/posts/${postId}/reactions`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-    })
+    fetch(`/api/posts/${postId}/reactions`)
       .then((r) => (r.ok ? r.json() : []))
       .then(setReactors)
       .finally(() => setLoading(false));

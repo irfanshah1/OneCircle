@@ -18,9 +18,10 @@ interface QuickUser {
 const DEBOUNCE_MS = 200;
 const MIN_CHARS = 1;
 
+// Session lives in an httpOnly cookie, bridged to an Authorization header by
+// middleware.ts - don't read a stale localStorage token, nothing writes it.
 function authHeaders(): Record<string, string> {
-  const token = localStorage.getItem('token');
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  return {};
 }
 
 export function SearchBar({ variant = 'desktop' }: { variant?: 'desktop' | 'mobile' }) {

@@ -46,9 +46,11 @@ function timeAgo(dateString: string) {
   return `${d}d`;
 }
 
+// Session lives in an httpOnly cookie (sent automatically by the browser and
+// bridged to an Authorization header by middleware.ts) - never read a stale
+// 'token' from localStorage, nothing writes it anymore.
 function authHeaders() {
-  const token = localStorage.getItem('token');
-  return { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  return { 'Content-Type': 'application/json' };
 }
 
 function CommentItem({

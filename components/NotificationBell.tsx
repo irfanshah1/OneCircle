@@ -57,9 +57,10 @@ export function timeAgo(iso: string): string {
   return new Date(iso).toLocaleDateString();
 }
 
+// Session lives in an httpOnly cookie, bridged to an Authorization header by
+// middleware.ts - don't read a stale localStorage token, nothing writes it.
 function authHeaders(): Record<string, string> {
-  const token = localStorage.getItem('token');
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  return {};
 }
 
 interface NotificationBellProps {
