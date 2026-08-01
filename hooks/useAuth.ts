@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { HEARTBEAT_INTERVAL_MS } from '@/lib/activeStatus';
 import { chatHeaders } from '@/lib/chatDevice';
+import { invalidateSWRCache } from '@/hooks/useSWRLite';
 
 export interface User {
   id: number;
@@ -30,6 +31,14 @@ export function useAuth() {
     // the server who the current session cookie belongs to - there's no
     // local token to read anymore.
     let cancelled = false;
+
+    // Defense in depth: 'token' is dead legacy state from before the
+    // httpOnly-cookie migration - nothing writes it anymore, but if a
+    // stale value is still sitting in someone's browser from testing an
+    // older build (or a different account), purge it now so it can't
+    // silently override the real cookie session anywhere it might still
+    // be read.
+    localStorage.removeItem('token');
 
     // Non-sensitive cached copy (avatar, display name, bio) so the header
     // can paint instantly instead of waiting on the network every time.
@@ -168,6 +177,8 @@ export function useAuth() {
     fetch('/api/chat-security/logout', { method: 'POST', headers: chatHeaders() }).catch(() => {});
     setUser(null);
     localStorage.removeItem('user');
+    localStorage.removeItem('token');
+    invalidateSWRCache('profile:');
   };
 
   return {

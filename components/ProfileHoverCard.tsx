@@ -15,9 +15,14 @@ interface Summary {
   mutualPreview: { id: number; display_name: string; avatar_url: string | null }[];
 }
 
+// The session cookie is attached automatically by the browser and bridged
+// server-side by middleware.ts - this must never send an Authorization
+// header built from localStorage's leftover 'token' key (nothing writes it
+// anymore), since a stale value from a different account sharing this
+// browser would silently hijack whose friend-status/block-state this card
+// shows and acts on.
 function authHeaders() {
-  const token = localStorage.getItem('token');
-  return { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  return { 'Content-Type': 'application/json' };
 }
 
 export function ProfileHoverCard({
@@ -40,10 +45,7 @@ export function ProfileHoverCard({
     if (summary || loading) return;
     setLoading(true);
     try {
-      const token = localStorage.getItem('token');
-      const res = await fetch(`/api/users/${username}/summary`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      });
+      const res = await fetch(`/api/users/${username}/summary`);
       if (res.ok) setSummary(await res.json());
     } finally {
       setLoading(false);

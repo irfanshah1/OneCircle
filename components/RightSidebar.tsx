@@ -14,9 +14,13 @@ interface PersonRow {
   last_active_at?: string | null;
 }
 
+// The session cookie is attached automatically and bridged server-side by
+// middleware.ts - sending an Authorization header from localStorage's
+// leftover 'token' key (nothing writes it anymore) is what caused this
+// widget to show a *different* account's friends/requests when multiple
+// accounts had been used in the same browser.
 function authHeaders(): Record<string, string> {
-  const token = localStorage.getItem('token');
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  return {};
 }
 
 function Avatar({ person, showStatus }: { person: PersonRow; showStatus?: boolean }) {
