@@ -135,7 +135,8 @@ export async function getUserById(userId: number) {
 export async function getUserByIdentifier(identifier: string) {
   return queryOne(
     `SELECT id, username, display_name, email, password_hash, status,
-            avatar_url, avatar_position_x, avatar_position_y, bio, is_verified
+            avatar_url, avatar_position_x, avatar_position_y, bio, is_verified,
+            two_factor_enabled
      FROM users WHERE email = ? OR username = ?`,
     [identifier, identifier]
   );
@@ -177,4 +178,30 @@ export function extractTokenFromHeader(authHeader: string): string | null {
     return null;
   }
   return authHeader.substring(7);
+}
+
+// Short-lived token issued after a correct password when the account has
+// 2FA enabled. It proves "password already checked" without being a full
+// session — it carries no device-secret hash and expires in 5 minutes, so
+// on its own it can't be used to call any authenticated route; only
+// /api/auth/login/verify-2fa accepts it, and only alongside a valid code.
+export interface PreAuthToken {
+  id: number;
+  purpose: '2fa';
+  iat: number;
+  exp: number;
+}
+
+export function generatePreAuthToken(userId: number): string {
+  return jwt.sign({ id: userId, purpose: '2fa' }, JWT_SECRET, { expiresIn: '5m' });
+}
+
+export function verifyPreAuthToken(token: string): PreAuthToken | null {
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET) as PreAuthToken;
+    if (decoded.purpose !== '2fa') return null;
+    return decoded;
+  } catch {
+    return null;
+  }
 }
