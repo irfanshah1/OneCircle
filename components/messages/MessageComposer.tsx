@@ -15,7 +15,7 @@ export function MessageComposer({
   onSent,
   onTyping,
 }: {
-  conversationId: number;
+  conversationId: string;
   replyTo: ChatMessage | null;
   onClearReply: () => void;
   onSent: (m: ChatMessage) => void;

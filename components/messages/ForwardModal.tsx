@@ -15,14 +15,14 @@ export function ForwardModal({
   onForwarded: () => void;
 }) {
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
-  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
     chatFetch('/api/conversations').then(async ({ res }) => res.ok && setConversations(await res.json()));
   }, []);
 
-  const toggle = (id: number) => {
+  const toggle = (id: string) => {
     setSelected((prev) => {
       const next = new Set(prev);
       next.has(id) ? next.delete(id) : next.add(id);

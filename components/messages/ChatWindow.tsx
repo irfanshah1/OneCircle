@@ -11,7 +11,7 @@ import { MessageComposer } from './MessageComposer';
 import { ForwardModal } from './ForwardModal';
 
 interface ConversationDetail {
-  id: number;
+  id: string;
   type: 'direct' | 'group';
   title: string | null;
   avatarUrl: string | null;
@@ -25,7 +25,7 @@ const MESSAGE_POLL_MS = 1500;
 const TYPING_POLL_MS = 1200;
 const TYPING_PING_THROTTLE_MS = 1200;
 
-export function ChatWindow({ conversationId }: { conversationId: number }) {
+export function ChatWindow({ conversationId }: { conversationId: string }) {
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(true);

@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { requireChatAccess } from '@/lib/chatSecurity';
-import { getOrCreateDirectConversation, ChatError } from '@/lib/conversations';
+import { getOrCreateDirectConversation, getConversationIdByPublicId, ChatError } from '@/lib/conversations';
 
 const SHARE_TYPES = ['post', 'reel', 'story', 'highlight', 'note', 'profile', 'event', 'circle', 'link'];
 
-// POST { conversationIds?: number[], userIds?: number[], shareType, shareRefId?, shareMeta, caption? }
+// POST { conversationIds?: string[], userIds?: number[], shareType, shareRefId?, shareMeta, caption? }
 // Sends a "share card" message into each target thread (creating a direct
-// thread for any userId that doesn't have one yet).
+// thread for any userId that doesn't have one yet). conversationIds are
+// the opaque public ids shown in the UI, not the internal numeric ones.
 export async function POST(request: NextRequest) {
   const auth = await requireChatAccess(request);
   if (auth instanceof NextResponse) return auth;
@@ -23,12 +24,16 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Pick at least one chat or person to share with' }, { status: 400 });
   }
 
-  const targetConversationIds = new Set<number>(conversationIds.map((id: any) => parseInt(id)));
+  const targetConversationIds = new Set<number>();
+  for (const publicId of conversationIds) {
+    const resolved = await getConversationIdByPublicId(String(publicId));
+    if (resolved) targetConversationIds.add(resolved);
+  }
 
   for (const uid of userIds) {
     try {
-      const convoId = await getOrCreateDirectConversation(decoded.id, parseInt(uid));
-      targetConversationIds.add(convoId);
+      const convo = await getOrCreateDirectConversation(decoded.id, parseInt(uid));
+      targetConversationIds.add(convo.id);
     } catch (e) {
       // Skip a person we're not allowed to message rather than failing the
       // whole share to everyone else selected.
@@ -75,5 +80,12 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Could not share to any of the selected chats' }, { status: 400 });
   }
 
-  return NextResponse.json({ ok: true, sentTo }, { status: 201 });
+  const sentToPublicIds = (
+    (await query(
+      `SELECT public_id FROM conversations WHERE id IN (${sentTo.map(() => '?').join(',')})`,
+      sentTo
+    )) as any[]
+  ).map((r) => r.public_id);
+
+  return NextResponse.json({ ok: true, sentTo: sentToPublicIds }, { status: 201 });
 }
