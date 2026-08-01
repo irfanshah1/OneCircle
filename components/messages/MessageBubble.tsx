@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import Image from 'next/image';
 import {
-  Check, CheckCheck, Pin, CornerUpLeft, Forward, Copy, Trash2, Pencil, Eye, Play, ChevronDown, SmilePlus,
+  Check, CheckCheck, Pin, Reply, Forward, Copy, Trash2, Pencil, Eye, Play, MoreHorizontal, SmilePlus,
 } from 'lucide-react';
 
 export interface ChatMessage {
@@ -41,6 +41,10 @@ function timeLabel(iso: string) {
   return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
+function fullTimeLabel(iso: string) {
+  return new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
 function ReactionPill({ emoji, count, justAdded }: { emoji: string; count: number; justAdded: boolean }) {
   return (
     <span
@@ -52,8 +56,30 @@ function ReactionPill({ emoji, count, justAdded }: { emoji: string; count: numbe
   );
 }
 
+function MoreRow({ icon, label, danger, disabled, disabledReason, onClick }: {
+  icon: React.ReactNode; label: string; danger?: boolean; disabled?: boolean; disabledReason?: string; onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      title={disabled ? disabledReason : undefined}
+      onClick={onClick}
+      className="flex items-center justify-between gap-6 w-full px-4 py-2.5 text-sm transition-colors disabled:opacity-40"
+      style={{ color: danger ? 'var(--oc-danger)' : 'var(--oc-ink)' }}
+      onMouseEnter={(e) => !disabled && (e.currentTarget.style.background = 'var(--oc-paper)')}
+      onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+    >
+      <span>{label}</span>
+      {icon}
+    </button>
+  );
+}
+
 export function MessageBubble({
   message,
+  avatarUrl,
+  showAvatar,
   onReply,
   onForward,
   onEdit,
@@ -63,6 +89,8 @@ export function MessageBubble({
   onOpenViewOnce,
 }: {
   message: ChatMessage;
+  avatarUrl?: string | null;
+  showAvatar?: boolean;
   onReply: (m: ChatMessage) => void;
   onForward: (m: ChatMessage) => void;
   onEdit: (m: ChatMessage) => void;
@@ -71,9 +99,22 @@ export function MessageBubble({
   onReact: (m: ChatMessage, emoji: string) => void;
   onOpenViewOnce: (m: ChatMessage) => void;
 }) {
-  const [actionsOpen, setActionsOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [justReacted, setJustReacted] = useState<string | null>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!moreOpen && !pickerOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (rowRef.current && !rowRef.current.contains(e.target as Node)) {
+        setMoreOpen(false);
+        setPickerOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [moreOpen, pickerOpen]);
 
   const reactionCounts = message.reactions.reduce<Record<string, number>>((acc, r) => {
     acc[r.emoji] = (acc[r.emoji] || 0) + 1;
@@ -87,22 +128,16 @@ export function MessageBubble({
   const canEdit = message.isMine && message.type === 'text' && ageMs < EDIT_WINDOW_MS;
   const canUnsend = message.isMine && !message.isRead && ageMs < UNSEND_WINDOW_MS;
 
-  const copyText = () => {
-    if (message.body) navigator.clipboard.writeText(message.body);
-    setActionsOpen(false);
-  };
-
   const react = (emoji: string) => {
     onReact(message, emoji);
     setJustReacted(emoji);
     setTimeout(() => setJustReacted(null), 350);
     setPickerOpen(false);
-    setActionsOpen(false);
   };
 
   if (message.isDeleted) {
     return (
-      <div className={`flex ${message.isMine ? 'justify-end' : 'justify-start'} mb-2`}>
+      <div className={`flex ${message.isMine ? 'justify-end' : 'justify-start'} mb-2 ${!message.isMine ? 'pl-8' : ''}`}>
         <div className="text-xs italic oc-muted px-3 py-2 rounded-2xl" style={{ border: '1px dashed var(--oc-line)' }}>
           This message was deleted
         </div>
@@ -110,51 +145,48 @@ export function MessageBubble({
     );
   }
 
-  const actionsBar = (
-    <div className={`flex items-center gap-0.5 self-end mb-1 relative ${actionsOpen ? 'oc-msg-actions-open' : ''} oc-msg-actions`}>
-      <div className="relative">
-        <button
-          className="oc-btn-ghost p-1.5 rounded-full oc-emoji-btn"
-          title="React"
-          onClick={(e) => {
-            e.stopPropagation();
-            setPickerOpen((v) => !v);
-            setActionsOpen(false);
-          }}
-        >
-          <SmilePlus size={15} />
-        </button>
-        {pickerOpen && (
-          <div
-            className="absolute bottom-full mb-1 flex gap-1 p-1.5 rounded-full shadow-lg z-30 oc-picker-in"
-            style={{ background: 'var(--oc-paper-raised)', border: '1px solid var(--oc-line)', [message.isMine ? 'right' : 'left']: 0 }}
-          >
-            {REACTION_EMOJI.map((emoji) => (
-              <button key={emoji} className="text-lg oc-emoji-btn" onClick={(e) => { e.stopPropagation(); react(emoji); }}>
-                {emoji}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+  const iconRow = (
+    <div className="flex items-center gap-0.5 self-center oc-msg-actions" style={{ opacity: moreOpen || pickerOpen ? 1 : undefined }}>
       <button
+        type="button"
+        className="oc-btn-ghost p-1.5 rounded-full oc-emoji-btn"
+        title="React"
+        onClick={() => { setPickerOpen((v) => !v); setMoreOpen(false); }}
+      >
+        <SmilePlus size={16} />
+      </button>
+      <button
+        type="button"
+        className="oc-btn-ghost p-1.5 rounded-full"
+        title="Reply"
+        onClick={() => onReply(message)}
+      >
+        <Reply size={16} />
+      </button>
+      <button
+        type="button"
         className="oc-btn-ghost p-1.5 rounded-full"
         title="More"
-        onClick={(e) => {
-          e.stopPropagation();
-          setActionsOpen((v) => !v);
-          setPickerOpen(false);
-        }}
+        onClick={() => { setMoreOpen((v) => !v); setPickerOpen(false); }}
       >
-        <ChevronDown size={15} />
+        <MoreHorizontal size={16} />
       </button>
     </div>
   );
 
   return (
-    <div className={`flex ${message.isMine ? 'justify-end' : 'justify-start'} mb-1 group`}>
-      <div className={`max-w-[85%] sm:max-w-[75%] flex items-end gap-1 ${message.isMine ? 'flex-row-reverse' : 'flex-row'}`}>
-        {actionsBar}
+    <div className={`flex ${message.isMine ? 'justify-end' : 'justify-start'} mb-1 group items-end gap-2`}>
+      {!message.isMine && (
+        <div className="w-6 h-6 rounded-full overflow-hidden shrink-0 relative" style={{ background: 'var(--oc-line)' }}>
+          {showAvatar && <Image src={avatarUrl || '/placeholder-user.svg'} alt="" fill className="object-cover" unoptimized />}
+        </div>
+      )}
+
+      <div
+        ref={rowRef}
+        className={`relative max-w-[85%] sm:max-w-[70%] flex items-center gap-1.5 ${message.isMine ? 'flex-row-reverse' : 'flex-row'}`}
+      >
+        {iconRow}
 
         <div className="flex flex-col" style={{ alignItems: message.isMine ? 'flex-end' : 'flex-start' }}>
           {message.isPinned && (
@@ -267,52 +299,67 @@ export function MessageBubble({
               </div>
             )}
           </div>
+        </div>
 
-          {actionsOpen && (
-            <div
-              className="mt-3 flex flex-wrap gap-1 p-1.5 rounded-xl shadow-md z-20 oc-picker-in"
-              style={{ background: 'var(--oc-paper-raised)', border: '1px solid var(--oc-line)' }}
-            >
-              <button className="oc-btn-ghost px-2 py-1 text-sm flex items-center gap-1" onClick={() => { onReply(message); setActionsOpen(false); }}>
-                <CornerUpLeft size={14} /> Reply
+        {pickerOpen && (
+          <div
+            className={`absolute bottom-full mb-1 flex gap-1 p-1.5 rounded-full shadow-lg z-30 oc-picker-in ${message.isMine ? 'right-0' : 'left-0'}`}
+            style={{ background: 'var(--oc-paper-raised)', border: '1px solid var(--oc-line)' }}
+          >
+            {REACTION_EMOJI.map((emoji) => (
+              <button key={emoji} type="button" className="text-lg oc-emoji-btn" onClick={() => react(emoji)}>
+                {emoji}
               </button>
-              <button className="oc-btn-ghost px-2 py-1 text-sm flex items-center gap-1" onClick={() => { onForward(message); setActionsOpen(false); }}>
-                <Forward size={14} /> Forward
-              </button>
+            ))}
+          </div>
+        )}
+
+        {moreOpen && (
+          <div
+            className={`absolute bottom-full mb-1 w-60 rounded-2xl shadow-xl z-30 oc-picker-in overflow-hidden ${message.isMine ? 'right-0' : 'left-0'}`}
+            style={{ background: 'var(--oc-paper-raised)', border: '1px solid var(--oc-line)' }}
+          >
+            <div className="px-4 py-2.5 text-xs oc-muted" style={{ borderBottom: '1px solid var(--oc-line)' }}>
+              {fullTimeLabel(message.createdAt)}
+            </div>
+            <div className="py-1">
+              <MoreRow icon={<Forward size={16} />} label="Forward" onClick={() => { onForward(message); setMoreOpen(false); }} />
               {message.body && (
-                <button className="oc-btn-ghost px-2 py-1 text-sm flex items-center gap-1" onClick={copyText}>
-                  <Copy size={14} /> Copy
-                </button>
+                <MoreRow
+                  icon={<Copy size={16} />}
+                  label="Copy"
+                  onClick={() => { navigator.clipboard.writeText(message.body || ''); setMoreOpen(false); }}
+                />
               )}
-              <button className="oc-btn-ghost px-2 py-1 text-sm flex items-center gap-1" onClick={() => { onPin(message); setActionsOpen(false); }}>
-                <Pin size={14} /> {message.isPinned ? 'Unpin' : 'Pin'}
-              </button>
-              {canEdit && (
-                <button className="oc-btn-ghost px-2 py-1 text-sm flex items-center gap-1" onClick={() => { onEdit(message); setActionsOpen(false); }}>
-                  <Pencil size={14} /> Edit
-                </button>
+              <MoreRow icon={<Pin size={16} />} label={message.isPinned ? 'Unpin' : 'Pin'} onClick={() => { onPin(message); setMoreOpen(false); }} />
+              {message.isMine && message.type === 'text' && (
+                <MoreRow
+                  icon={<Pencil size={16} />}
+                  label="Edit"
+                  disabled={!canEdit}
+                  disabledReason="The 3-minute edit window has passed"
+                  onClick={() => { if (canEdit) { onEdit(message); setMoreOpen(false); } }}
+                />
               )}
-              <button
-                className="oc-btn-ghost px-2 py-1 text-sm flex items-center gap-1"
-                style={{ color: 'var(--oc-danger)' }}
-                onClick={() => { onDelete(message, 'me'); setActionsOpen(false); }}
-              >
-                <Trash2 size={14} /> Delete for me
-              </button>
+              <MoreRow
+                icon={<Trash2 size={16} />}
+                label="Delete for me"
+                danger
+                onClick={() => { onDelete(message, 'me'); setMoreOpen(false); }}
+              />
               {message.isMine && (
-                <button
-                  className="oc-btn-ghost px-2 py-1 text-sm flex items-center gap-1 disabled:opacity-40"
-                  style={{ color: 'var(--oc-danger)' }}
+                <MoreRow
+                  icon={<Trash2 size={16} />}
+                  label="Unsend"
+                  danger
                   disabled={!canUnsend}
-                  title={!canUnsend ? (message.isRead ? 'Already seen - can no longer be unsent' : 'The 3-minute window to unsend has passed') : undefined}
-                  onClick={() => { if (canUnsend) { onDelete(message, 'everyone'); setActionsOpen(false); } }}
-                >
-                  <Trash2 size={14} /> Unsend
-                </button>
+                  disabledReason={message.isRead ? 'Already seen - can no longer be unsent' : 'The 3-minute window to unsend has passed'}
+                  onClick={() => { if (canUnsend) { onDelete(message, 'everyone'); setMoreOpen(false); } }}
+                />
               )}
             </div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );
