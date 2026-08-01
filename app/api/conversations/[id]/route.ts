@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { requireChatAccess } from '@/lib/chatSecurity';
+import { getConversationIdByPublicId } from '@/lib/conversations';
 
 async function assertParticipant(conversationId: number, userId: number) {
   return queryOne(
@@ -14,7 +15,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (auth instanceof NextResponse) return auth;
   const decoded = auth;
 
-  const conversationId = parseInt((await params).id);
+  const conversationId = await getConversationIdByPublicId((await params).id);
+  if (!conversationId) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
   const me = await assertParticipant(conversationId, decoded.id);
   if (!me) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
 
@@ -45,7 +47,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   )) as any[];
 
   return NextResponse.json({
-    id: convo.id,
+    id: convo.public_id,
     type: convo.type,
     title: convo.type === 'direct' ? otherShaped?.displayName : convo.title,
     avatarUrl: convo.type === 'direct' ? otherShaped?.avatarUrl : convo.avatar_url,
@@ -56,7 +58,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       isArchived: !!me.is_archived,
       isPinned: !!me.is_pinned,
     },
-    isRequest: !!me.is_request,
     pinnedMessages,
   });
 }
@@ -67,7 +68,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (auth instanceof NextResponse) return auth;
   const decoded = auth;
 
-  const conversationId = parseInt((await params).id);
+  const conversationId = await getConversationIdByPublicId((await params).id);
+  if (!conversationId) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
   const me = await assertParticipant(conversationId, decoded.id);
   if (!me) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
 
@@ -91,14 +93,6 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     updates.push('manually_unread = ?');
     values.push(body.markUnread ? 1 : 0);
   }
-  // Message-request response: accepting just clears the pending flag so the
-  // thread moves into the normal inbox; declining soft-leaves the thread for
-  // this user only (the sender's own copy is untouched).
-  if (body.requestAction === 'accept') {
-    updates.push('is_request = 0');
-  } else if (body.requestAction === 'decline') {
-    updates.push('left_at = NOW()');
-  }
 
   if (updates.length === 0) {
     return NextResponse.json({ error: 'No valid fields to update' }, { status: 400 });
@@ -121,7 +115,8 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   if (auth instanceof NextResponse) return auth;
   const decoded = auth;
 
-  const conversationId = parseInt((await params).id);
+  const conversationId = await getConversationIdByPublicId((await params).id);
+  if (!conversationId) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
   const me = await assertParticipant(conversationId, decoded.id);
   if (!me) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
 

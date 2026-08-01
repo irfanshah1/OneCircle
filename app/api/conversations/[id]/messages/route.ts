@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { requireChatAccess } from '@/lib/chatSecurity';
+import { getConversationIdByPublicId } from '@/lib/conversations';
 import { notifyMentions } from '@/lib/notifications';
 
 const MEDIA_TYPES = ['image', 'video', 'voice', 'gif', 'sticker'];
@@ -64,7 +65,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (auth instanceof NextResponse) return auth;
   const decoded = auth;
 
-  const conversationId = parseInt((await params).id);
+  const conversationId = await getConversationIdByPublicId((await params).id);
+  if (!conversationId) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
   const me = await assertParticipant(conversationId, decoded.id);
   if (!me) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
 
@@ -110,18 +112,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (auth instanceof NextResponse) return auth;
   const decoded = auth;
 
-  const conversationId = parseInt((await params).id);
+  const conversationId = await getConversationIdByPublicId((await params).id);
+  if (!conversationId) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
   const me = await assertParticipant(conversationId, decoded.id);
   if (!me) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
-
-  // Replying to a pending message request is an implicit accept - it moves
-  // the thread out of "Message requests" and into the normal inbox for us.
-  if (me.is_request) {
-    await query(`UPDATE conversation_participants SET is_request = 0 WHERE conversation_id = ? AND user_id = ?`, [
-      conversationId,
-      decoded.id,
-    ]);
-  }
 
   const body = await request.json().catch(() => ({}));
   let {

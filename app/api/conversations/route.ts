@@ -10,12 +10,12 @@ export async function GET(request: NextRequest) {
   const decoded = auth;
 
   const search = (request.nextUrl.searchParams.get('search') || '').trim();
-  const filter = request.nextUrl.searchParams.get('filter'); // 'archived' | 'requests' | undefined (inbox)
+  const filter = request.nextUrl.searchParams.get('filter'); // 'archived' | undefined (inbox)
 
   const list = (await query(
     `SELECT
-        c.id, c.uuid, c.type, c.title, c.avatar_url, c.last_message_at,
-        cp.is_muted, cp.is_archived, cp.is_pinned, cp.manually_unread, cp.is_request,
+        c.id, c.public_id, c.type, c.title, c.avatar_url, c.last_message_at,
+        cp.is_muted, cp.is_archived, cp.is_pinned, cp.manually_unread,
         cp.last_read_message_id, cp.cleared_at,
         lm.id AS last_message_id, lm.body AS last_message_body, lm.message_type AS last_message_type,
         lm.sender_id AS last_message_sender_id, lm.is_deleted AS last_message_deleted,
@@ -38,11 +38,7 @@ export async function GET(request: NextRequest) {
         ON other_cp.conversation_id = c.id AND other_cp.user_id != ? AND c.type = 'direct'
       LEFT JOIN users other ON other.id = other_cp.user_id
       WHERE cp.user_id = ? AND cp.left_at IS NULL
-        ${filter === 'requests'
-          ? 'AND cp.is_request = 1'
-          : filter === 'archived'
-          ? 'AND cp.is_archived = 1 AND cp.is_request = 0'
-          : 'AND cp.is_archived = 0 AND cp.is_request = 0'}
+        ${filter === 'archived' ? 'AND cp.is_archived = 1' : 'AND cp.is_archived = 0'}
         ${search ? 'AND (other.display_name LIKE ? OR other.username LIKE ? OR c.title LIKE ?)' : ''}
       ORDER BY cp.is_pinned DESC, c.last_message_at DESC
       LIMIT 100`,
@@ -53,15 +49,13 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json(
     list.map((r) => ({
-      id: r.id,
-      uuid: r.uuid,
+      id: r.public_id,
       type: r.type,
       title: r.title,
       avatarUrl: r.type === 'direct' ? r.other_avatar_url : r.avatar_url,
       isMuted: !!r.is_muted,
       isArchived: !!r.is_archived,
       isPinned: !!r.is_pinned,
-      isRequest: !!r.is_request,
       manuallyUnread: !!r.manually_unread,
       unreadCount: Number(r.unread_count || 0),
       lastMessageAt: r.last_message_at,
@@ -103,8 +97,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const conversationId = await getOrCreateDirectConversation(decoded.id, targetId);
-    return NextResponse.json({ conversationId }, { status: 201 });
+    const convo = await getOrCreateDirectConversation(decoded.id, targetId);
+    return NextResponse.json({ conversationId: convo.publicId }, { status: 201 });
   } catch (e) {
     if (e instanceof ChatError) return NextResponse.json({ error: e.message }, { status: e.status });
     console.error('create conversation error:', e);

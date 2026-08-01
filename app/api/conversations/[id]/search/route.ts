@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { requireChatAccess } from '@/lib/chatSecurity';
+import { getConversationIdByPublicId } from '@/lib/conversations';
 
 // GET ?q=text&kind=text|media|files
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -8,7 +9,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (auth instanceof NextResponse) return auth;
   const decoded = auth;
 
-  const conversationId = parseInt((await params).id);
+  const conversationId = await getConversationIdByPublicId((await params).id);
+  if (!conversationId) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
   const me = await queryOne(
     `SELECT cleared_at FROM conversation_participants WHERE conversation_id = ? AND user_id = ? AND left_at IS NULL`,
     [conversationId, decoded.id]

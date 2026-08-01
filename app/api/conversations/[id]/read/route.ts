@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { requireChatAccess } from '@/lib/chatSecurity';
+import { getConversationIdByPublicId } from '@/lib/conversations';
 
 // POST { messageId? } - marks read up through messageId (or the latest
 // message if omitted), clearing the unread badge and the "seen" state.
@@ -9,7 +10,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (auth instanceof NextResponse) return auth;
   const decoded = auth;
 
-  const conversationId = parseInt((await params).id);
+  const conversationId = await getConversationIdByPublicId((await params).id);
+  if (!conversationId) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
   const me = await queryOne(
     `SELECT 1 FROM conversation_participants WHERE conversation_id = ? AND user_id = ? AND left_at IS NULL`,
     [conversationId, decoded.id]

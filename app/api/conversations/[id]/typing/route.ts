@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { requireChatAccess } from '@/lib/chatSecurity';
+import { getConversationIdByPublicId } from '@/lib/conversations';
 
 // Someone is "typing" if their ping is fresher than this.
 const TYPING_WINDOW_SECONDS = 6;
@@ -18,7 +19,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (auth instanceof NextResponse) return auth;
   const decoded = auth;
 
-  const conversationId = parseInt((await params).id);
+  const conversationId = await getConversationIdByPublicId((await params).id);
+  if (!conversationId) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
   if (!(await assertParticipant(conversationId, decoded.id))) {
     return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
   }
@@ -49,7 +51,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (auth instanceof NextResponse) return auth;
   const decoded = auth;
 
-  const conversationId = parseInt((await params).id);
+  const conversationId = await getConversationIdByPublicId((await params).id);
+  if (!conversationId) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
   if (!(await assertParticipant(conversationId, decoded.id))) {
     return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
   }
