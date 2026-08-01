@@ -79,12 +79,19 @@ export default function ProfilePage() {
   const [error, setError] = useState<string | null>(null);
   const [editOpen, setEditOpen] = useState(false);
 
-  const authHeaders = useCallback((): Record<string, string> => {
-    const token = localStorage.getItem('token');
-    return token ? { Authorization: `Bearer ${token}` } : {};
-  }, []);
+  // The session lives in the httpOnly cookie and is attached automatically -
+  // this used to also send an Authorization header built from a localStorage
+  // 'token' that nothing writes anymore. Left in, a stale value from a
+  // different account could silently hijack every request here (wrong
+  // friend status, wrong edit permissions, "self profile locked", etc).
+  const authHeaders = useCallback((): Record<string, string> => ({}), []);
 
-  const profileKey = params.username ? `profile:${params.username}` : null;
+  // Keyed by viewer AND the profile being viewed: this response embeds
+  // viewer-specific fields (friend status, isOwner, canMessage, block
+  // state). Keying only by username would let one account's cached "am I
+  // friends with this person / do I own this profile" view flash up for a
+  // different account that opens the same profile URL in the same browser.
+  const profileKey = currentUser && params.username ? `profile:${currentUser.id}:${params.username}` : null;
   const {
     data: profile,
     loading: profileLoading,
