@@ -1,14 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { query } from '@/lib/db';
-import {
-  comparePassword,
-  generateToken,
-  getUserByIdentifier,
-  setSessionCookie,
-  setDeviceCookie,
-  generateDeviceSecret,
-  hashDeviceSecret,
-} from '@/lib/auth';
+import { comparePassword, getUserByIdentifier, generatePreAuthToken } from '@/lib/auth';
+import { completeLogin } from '@/lib/loginSession';
 
 export async function POST(request: NextRequest) {
   try {
@@ -49,35 +41,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    await query(
-      'UPDATE users SET last_login_at = NOW(), last_active_at = NOW() WHERE id = ?',
-      [user.id]
-    );
+    // Password's correct, but if this account has 2FA turned on we stop
+    // here: no session cookie yet, just a short-lived pre-auth token that
+    // only /api/auth/login/verify-2fa will accept. The client shows the
+    // "enter your code" step and calls that route to finish logging in.
+    if (user.two_factor_enabled) {
+      return NextResponse.json({
+        requires2FA: true,
+        preauthToken: generatePreAuthToken(user.id),
+      });
+    }
 
-    const deviceSecret = generateDeviceSecret();
-    const token = generateToken(user.id, user.email, user.username, hashDeviceSecret(deviceSecret));
-
-    const response = NextResponse.json({
-      message: 'Login successful',
-      user: {
-        id: user.id,
-        username: user.username,
-        displayName: user.display_name,
-        email: user.email,
-        avatarUrl: user.avatar_url,
-        avatarPositionX: user.avatar_position_x,
-        avatarPositionY: user.avatar_position_y,
-        bio: user.bio,
-        isVerified: !!user.is_verified,
-      },
-    });
-    // httpOnly - unreadable by client JS, unlike the old response.token /
-    // localStorage approach, so an XSS bug can't just read this out.
-    setSessionCookie(response, token);
-    // Separate cookie, only its hash is inside the JWT above - stealing
-    // just oc_session isn't enough to log in elsewhere (see lib/auth.ts).
-    setDeviceCookie(response, deviceSecret);
-    return response;
+    return completeLogin(user, request);
   } catch (error: any) {
     console.error('Login error:', error);
     return NextResponse.json({ error: 'Login failed' }, { status: 500 });
