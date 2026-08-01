@@ -6,6 +6,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { Header } from '@/components/Header';
 import { PinGate } from '@/components/messages/PinGate';
 import { ConversationList } from '@/components/messages/ConversationList';
+import { NotesTray } from '@/components/messages/NotesTray';
 import { ChatWindow } from '@/components/messages/ChatWindow';
 import { useAppViewportHeight } from '@/lib/useAppViewportHeight';
 
@@ -30,7 +31,7 @@ export default function ConversationPage({ params }: { params: Promise<{ id: str
         <PinGate>
           <div className="flex w-full h-full min-h-0">
             <div className="hidden md:block w-80 shrink-0 h-full min-h-0">
-              <ConversationList activeId={conversationId} />
+              <ConversationList activeId={conversationId} belowBranding={<NotesTray currentUserId={user.id} />} />
             </div>
             <ChatWindow conversationId={conversationId} />
           </div>
