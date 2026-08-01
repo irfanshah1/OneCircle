@@ -1,18 +1,7 @@
 // Small, dependency-free date helpers for the chat UI.
-
-export function formatLastActive(iso: string | null | undefined): string {
-  if (!iso) return '';
-  const then = new Date(iso).getTime();
-  const diffMs = Date.now() - then;
-  const mins = Math.floor(diffMs / 60000);
-  if (mins < 1) return 'Active now';
-  if (mins < 60) return `Active ${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `Active ${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `Active ${days}d ago`;
-  return `Last seen ${new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' })}`;
-}
+// Online/offline + "Active Xm ago" labels live in lib/activeStatus.ts (the
+// single source of truth used across the whole app) - this file only keeps
+// the chat-specific date-separator formatting.
 
 export function dateSeparatorLabel(iso: string): string {
   const d = new Date(iso);

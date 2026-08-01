@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { query, queryOne } from './db';
-import { canMessageUser } from './privacy';
+import { canMessageUser, areFriends } from './privacy';
 
 export class ChatError extends Error {
   status: number;
@@ -87,6 +87,19 @@ export async function getOrCreateDirectConversation(
        (?, ?, 'member', NOW()), (?, ?, 'member', NOW())`,
       [insertId, viewerId, insertId, targetId]
     );
+
+    // If they're not friends yet, this thread is a "message request" from
+    // the target's point of view - it shows in their Requests tab until
+    // they reply/accept, same as Instagram. The sender's own copy is never
+    // a request for themselves.
+    const alreadyFriends = await areFriends(viewerId, targetId);
+    if (!alreadyFriends) {
+      await query(
+        `UPDATE conversation_participants SET is_request = 1 WHERE conversation_id = ? AND user_id = ?`,
+        [insertId, targetId]
+      );
+    }
+
     return { id: insertId as number, publicId };
   }
 
