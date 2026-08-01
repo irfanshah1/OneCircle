@@ -16,6 +16,12 @@ interface PersonRow {
   bio: string | null;
   request_id?: number;
   last_active_at?: string | null;
+  mutual_count?: number;
+}
+
+function mutualLabel(count?: number): string | null {
+  if (!count) return null;
+  return `${count} mutual friend${count !== 1 ? 's' : ''}`;
 }
 
 // The session cookie is attached automatically and bridged server-side by
@@ -62,6 +68,9 @@ function PersonCard({
         ) : (
           <p className="text-sm oc-muted truncate">@{person.username}</p>
         )}
+        {mutualLabel(person.mutual_count) && (
+          <p className="text-xs oc-muted truncate">{mutualLabel(person.mutual_count)}</p>
+        )}
       </div>
       {children}
     </div>
@@ -73,25 +82,53 @@ export default function FriendsPage() {
   const { user, logout, isAuthenticated, loading: authLoading } = useAuth();
   const [pending, setPending] = useState<PersonRow[]>([]);
   const [friends, setFriends] = useState<PersonRow[]>([]);
+  const [suggestions, setSuggestions] = useState<PersonRow[]>([]);
+  const [sentTo, setSentTo] = useState<Set<number>>(new Set());
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<'requests' | 'all'>('requests');
+  const [tab, setTab] = useState<'requests' | 'all' | 'suggestions'>('requests');
 
   const hasLoadedRef = useRef(false);
 
   const load = useCallback(async () => {
     if (!hasLoadedRef.current) setLoading(true);
     try {
-      const [pendingRes, friendsRes] = await Promise.all([
+      const [pendingRes, friendsRes, suggestionsRes] = await Promise.all([
         fetch('/api/friends?status=pending', { headers: authHeaders() }),
         fetch('/api/friends?status=accepted', { headers: authHeaders() }),
+        fetch('/api/friends/suggestions?limit=20', { headers: authHeaders() }),
       ]);
       setPending(pendingRes.ok ? await pendingRes.json() : []);
       setFriends(friendsRes.ok ? sortByRecentActivity(await friendsRes.json()) : []);
+      setSuggestions(suggestionsRes.ok ? await suggestionsRes.json() : []);
     } finally {
       hasLoadedRef.current = true;
       setLoading(false);
     }
   }, []);
+
+  const sendRequest = async (friendId: number) => {
+    setSentTo((prev) => new Set(prev).add(friendId));
+    try {
+      const res = await fetch('/api/friends', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ friendId }),
+      });
+      if (!res.ok) {
+        setSentTo((prev) => {
+          const next = new Set(prev);
+          next.delete(friendId);
+          return next;
+        });
+      }
+    } catch {
+      setSentTo((prev) => {
+        const next = new Set(prev);
+        next.delete(friendId);
+        return next;
+      });
+    }
+  };
 
   useEffect(() => {
     if (authLoading) return;
@@ -150,6 +187,16 @@ export default function FriendsPage() {
           >
             All friends ({friends.length})
           </button>
+          <button
+            onClick={() => setTab('suggestions')}
+            className="px-4 py-2 rounded-full text-sm font-semibold"
+            style={{
+              background: tab === 'suggestions' ? 'var(--oc-violet)' : 'var(--oc-line)',
+              color: tab === 'suggestions' ? '#fff' : 'var(--oc-ink)',
+            }}
+          >
+            People you may know{suggestions.length > 0 ? ` (${suggestions.length})` : ''}
+          </button>
         </div>
 
         {loading ? (
@@ -183,12 +230,30 @@ export default function FriendsPage() {
               ))}
             </div>
           )
-        ) : friends.length === 0 ? (
-          <p className="oc-muted text-center py-10">No friends yet.</p>
+        ) : tab === 'all' ? (
+          friends.length === 0 ? (
+            <p className="oc-muted text-center py-10">No friends yet.</p>
+          ) : (
+            <div className="space-y-3">
+              {friends.map((f) => (
+                <PersonCard key={f.id} person={f} showStatus />
+              ))}
+            </div>
+          )
+        ) : suggestions.length === 0 ? (
+          <p className="oc-muted text-center py-10">No suggestions right now.</p>
         ) : (
           <div className="space-y-3">
-            {friends.map((f) => (
-              <PersonCard key={f.id} person={f} showStatus />
+            {suggestions.map((s) => (
+              <PersonCard key={s.id} person={s}>
+                <button
+                  onClick={() => sendRequest(s.id)}
+                  disabled={sentTo.has(s.id)}
+                  className={sentTo.has(s.id) ? 'oc-btn-ghost px-4 py-1.5 text-sm shrink-0' : 'oc-btn-primary px-4 py-1.5 text-sm shrink-0'}
+                >
+                  {sentTo.has(s.id) ? 'Requested' : 'Add Friend'}
+                </button>
+              </PersonCard>
             ))}
           </div>
         )}
