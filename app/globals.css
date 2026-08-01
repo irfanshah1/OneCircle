@@ -179,6 +179,9 @@
   --oc-teal:         #14B8A6;
   --oc-danger:       #E6484B;
   --oc-focus:        #6D4AFF;
+  --oc-chat-mine:    #3797F0;
+  --oc-chat-theirs:  #EFEFEF;
+  --oc-chat-theirs-ink: #1A1A26;
 }
 
 .dark {
@@ -193,6 +196,9 @@
   --oc-teal:         #2DD4BF;
   --oc-danger:       #FF6B6E;
   --oc-focus:        #8A6DFF;
+  --oc-chat-mine:    #3797F0;
+  --oc-chat-theirs:  #262626;
+  --oc-chat-theirs-ink: #F1F1F6;
 }
 
 .font-display {
