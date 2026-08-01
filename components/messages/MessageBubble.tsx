@@ -213,7 +213,10 @@ export function MessageBubble({
           <div className="relative rounded-2xl px-3.5 py-2" style={{ background: bubbleBg, color: bubbleColor }}>
             {message.type === 'text' && <p className="text-sm whitespace-pre-wrap break-words">{message.body}</p>}
 
-            {message.type === 'sticker' && <div className="text-5xl leading-none py-1 oc-reaction-pop">{message.body}</div>}
+            {message.type === 'sticker' && message.mediaUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={message.mediaUrl} alt="Sticker" className="max-w-[140px]" />
+            )}
 
             {message.type === 'gif' && message.mediaUrl && (
               // eslint-disable-next-line @next/next/no-img-element

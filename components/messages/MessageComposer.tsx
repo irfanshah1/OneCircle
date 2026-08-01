@@ -1,11 +1,12 @@
 'use client';
 
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { Smile, Mic, Image as ImageIcon, Send, X, Square, Eye, Plus, Sticker as StickerIcon, Clapperboard } from 'lucide-react';
+import { Smile, Mic, Image as ImageIcon, Send, X, Square, Eye, Plus, Sticker as StickerIcon, Clapperboard, Search } from 'lucide-react';
 import { chatFetch, chatHeaders } from '@/lib/chatDevice';
 import type { ChatMessage } from './MessageBubble';
 
-const EMOJI = ['😀','😂','😍','😊','😉','😢','😭','😡','👍','👎','❤️','🔥','🎉','🙏','👏','😮','🤔','😴','🥳','💯'];
+interface EmojiEntry { character: string; unicodeName: string; slug: string; group: string; subGroup: string }
+interface MediaResult { id: string; previewUrl: string; url: string }
 
 export function MessageComposer({
   conversationId,
@@ -22,9 +23,14 @@ export function MessageComposer({
 }) {
   const [text, setText] = useState('');
   const [panel, setPanel] = useState<'none' | 'emoji' | 'sticker' | 'gif' | 'attach'>('none');
-  const [stickers, setStickers] = useState<Record<string, { id: number; emoji: string; label: string }[]>>({});
+  const [emojiGroups, setEmojiGroups] = useState<Record<string, EmojiEntry[]>>({});
+  const [emojiGroup, setEmojiGroup] = useState<string>('');
+  const [emojiQuery, setEmojiQuery] = useState('');
+  const [stickerQuery, setStickerQuery] = useState('');
+  const [stickerResults, setStickerResults] = useState<MediaResult[]>([]);
+  const [stickerNeedsKey, setStickerNeedsKey] = useState(false);
   const [gifQuery, setGifQuery] = useState('');
-  const [gifResults, setGifResults] = useState<{ id: string; previewUrl: string; url: string }[]>([]);
+  const [gifResults, setGifResults] = useState<MediaResult[]>([]);
   const [gifNeedsKey, setGifNeedsKey] = useState(false);
   const [recording, setRecording] = useState(false);
   const [viewOnce, setViewOnce] = useState(false);
@@ -35,10 +41,27 @@ export function MessageComposer({
   const composerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (panel === 'sticker' && Object.keys(stickers).length === 0) {
-      chatFetch('/api/stickers').then(async ({ res }) => res.ok && setStickers(await res.json()));
+    if (panel === 'emoji' && Object.keys(emojiGroups).length === 0) {
+      chatFetch('/api/emojis').then(async ({ res }) => {
+        if (!res.ok) return;
+        const data = await res.json();
+        setEmojiGroups(data.groups || {});
+        setEmojiGroup(Object.keys(data.groups || {})[0] || '');
+      });
     }
-  }, [panel, stickers]);
+  }, [panel, emojiGroups]);
+
+  const searchStickers = useCallback(async (q: string) => {
+    const { res } = await chatFetch(`/api/stickers/search?q=${encodeURIComponent(q)}`);
+    const data = await res.json();
+    setStickerNeedsKey(!!data.needsApiKey);
+    setStickerResults(data.results || []);
+  }, []);
+
+  useEffect(() => {
+    if (panel === 'sticker') searchStickers(stickerQuery);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panel]);
 
   const searchGifs = useCallback(async (q: string) => {
     const { res } = await chatFetch(`/api/gifs/search?q=${encodeURIComponent(q)}`);
@@ -87,12 +110,12 @@ export function MessageComposer({
     setPanel('none');
   };
 
-  const sendSticker = (emoji: string) => {
-    send({ type: 'sticker', text: emoji });
+  const sendSticker = (sticker: MediaResult) => {
+    send({ type: 'sticker', mediaUrl: sticker.url });
     setPanel('none');
   };
 
-  const sendGif = (gif: { url: string }) => {
+  const sendGif = (gif: MediaResult) => {
     send({ type: 'gif', mediaUrl: gif.url });
     setPanel('none');
   };
@@ -209,29 +232,79 @@ export function MessageComposer({
       )}
 
       {panel === 'emoji' && (
-        <div className="grid grid-cols-8 sm:grid-cols-10 gap-1 p-2 mb-2 rounded-xl max-h-40 overflow-y-auto" style={{ background: 'var(--oc-paper)' }}>
-          {EMOJI.map((e) => (
-            <button key={e} type="button" className="text-xl oc-emoji-btn" onClick={() => setText((t) => t + e)}>
-              {e}
-            </button>
-          ))}
+        <div className="rounded-xl mb-2 overflow-hidden" style={{ background: 'var(--oc-paper)' }}>
+          <div className="p-2 pb-1">
+            <div className="relative">
+              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 oc-muted" />
+              <input
+                className="oc-input w-full pl-7 py-1.5 text-xs"
+                placeholder="Search emoji…"
+                value={emojiQuery}
+                onChange={(e) => setEmojiQuery(e.target.value)}
+              />
+            </div>
+          </div>
+          {!emojiQuery && Object.keys(emojiGroups).length > 1 && (
+            <div className="flex gap-1 px-2 pb-1 overflow-x-auto">
+              {Object.keys(emojiGroups).map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  className="text-[10px] px-2 py-1 rounded-full whitespace-nowrap shrink-0"
+                  style={{
+                    background: emojiGroup === g ? 'var(--oc-violet)' : 'var(--oc-paper-raised)',
+                    color: emojiGroup === g ? '#fff' : 'var(--oc-ink)',
+                  }}
+                  onClick={() => setEmojiGroup(g)}
+                >
+                  {g}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="grid grid-cols-8 sm:grid-cols-10 gap-1 p-2 pt-1 max-h-40 overflow-y-auto">
+            {(emojiQuery
+              ? Object.values(emojiGroups).flat().filter(
+                  (e) => e.unicodeName?.toLowerCase().includes(emojiQuery.toLowerCase()) || e.slug?.toLowerCase().includes(emojiQuery.toLowerCase())
+                )
+              : emojiGroups[emojiGroup] || []
+            )
+              .slice(0, 400)
+              .map((e, i) => (
+                <button key={`${e.slug}-${i}`} type="button" title={e.unicodeName} className="text-xl oc-emoji-btn" onClick={() => setText((t) => t + e.character)}>
+                  {e.character}
+                </button>
+              ))}
+          </div>
         </div>
       )}
 
       {panel === 'sticker' && (
-        <div className="p-2 mb-2 rounded-xl max-h-40 overflow-y-auto" style={{ background: 'var(--oc-paper)' }}>
-          {Object.entries(stickers).map(([pack, items]) => (
-            <div key={pack} className="mb-1">
-              <p className="text-[10px] uppercase oc-muted mb-1">{pack}</p>
-              <div className="grid grid-cols-8 gap-1">
-                {items.map((s) => (
-                  <button key={s.id} type="button" className="text-2xl oc-emoji-btn" title={s.label} onClick={() => sendSticker(s.emoji)}>
-                    {s.emoji}
-                  </button>
-                ))}
-              </div>
+        <div className="p-2 mb-2 rounded-xl max-h-56 overflow-y-auto" style={{ background: 'var(--oc-paper)' }}>
+          <input
+            className="oc-input w-full mb-2 text-sm"
+            placeholder="Search stickers…"
+            value={stickerQuery}
+            onChange={(e) => setStickerQuery(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && searchStickers(stickerQuery)}
+          />
+          {stickerNeedsKey ? (
+            <p className="text-xs oc-muted">Sticker search needs a GIPHY_API_KEY set on the server.</p>
+          ) : (
+            <div className="grid grid-cols-3 gap-1.5">
+              {stickerResults.map((s) => (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  key={s.id}
+                  src={s.previewUrl}
+                  alt=""
+                  className="rounded-lg cursor-pointer h-20 w-full object-contain"
+                  style={{ background: 'var(--oc-paper-raised)' }}
+                  onClick={() => sendSticker(s)}
+                />
+              ))}
             </div>
-          ))}
+          )}
         </div>
       )}
 
