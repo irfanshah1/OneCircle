@@ -26,10 +26,18 @@ const MESSAGE_POLL_MS = 1500;
 const TYPING_POLL_MS = 1200;
 const TYPING_PING_THROTTLE_MS = 1200;
 
+// Module-level, so it survives switching between chats (and back) without
+// re-fetching from scratch every time - a conversation you already opened
+// this session shows its last-known messages instantly while the network
+// call revalidates quietly in the background, instead of flashing a blank
+// skeleton on every click.
+const messagesCache = new Map<string, ChatMessage[]>();
+const detailCache = new Map<string, ConversationDetail>();
+
 export function ChatWindow({ conversationId }: { conversationId: string }) {
-  const [detail, setDetail] = useState<ConversationDetail | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [detail, setDetail] = useState<ConversationDetail | null>(() => detailCache.get(conversationId) || null);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => messagesCache.get(conversationId) || []);
+  const [loading, setLoading] = useState(() => !messagesCache.has(conversationId));
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
@@ -50,7 +58,11 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
 
   const loadDetail = useCallback(async () => {
     const { res } = await chatFetch(`/api/conversations/${conversationId}`);
-    if (res.ok) setDetail(await res.json());
+    if (res.ok) {
+      const data = await res.json();
+      detailCache.set(conversationId, data);
+      setDetail(data);
+    }
   }, [conversationId]);
 
   // Initial + polling load: always fetches just the latest page. New
@@ -110,10 +122,22 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
     }
   }, [conversationId, loadingOlder, hasMore]);
 
+  // Keep the module cache in sync with whatever's on screen, from any code
+  // path that touches these (poll, reactions, edits, sends, older-page loads).
   useEffect(() => {
-    setLoading(true);
-    setMessages([]);
-    oldestIdRef.current = null;
+    messagesCache.set(conversationId, messages);
+  }, [conversationId, messages]);
+
+  useEffect(() => {
+    if (detail) detailCache.set(conversationId, detail);
+  }, [conversationId, detail]);
+
+  useEffect(() => {
+    const cachedMessages = messagesCache.get(conversationId);
+    setDetail(detailCache.get(conversationId) || null);
+    setMessages(cachedMessages || []);
+    setLoading(!cachedMessages);
+    oldestIdRef.current = cachedMessages?.[0]?.id ?? null;
     setHasMore(true);
     loadDetail();
     loadLatest();
@@ -127,6 +151,16 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
       clearInterval(typingPoll);
     };
   }, [conversationId, loadDetail, loadLatest]);
+
+  // Jump to the bottom the moment a different conversation is opened, since
+  // cached messages can already be at the same length as what loadLatest
+  // just re-fetched (no length change to key off), yet this is a whole
+  // different chat that should still open scrolled to its latest message.
+  useEffect(() => {
+    isNearBottomRef.current = true;
+    bottomRef.current?.scrollIntoView({ block: 'end' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conversationId]);
 
   useEffect(() => {
     if (isNearBottomRef.current) bottomRef.current?.scrollIntoView({ block: 'end' });
@@ -344,7 +378,9 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
           const label = dateSeparatorLabel(m.createdAt);
           const showSeparator = label !== lastDateLabel;
           lastDateLabel = label;
+          const prev = messages[i - 1];
           const next = messages[i + 1];
+          const isFirstInGroup = showSeparator || !prev || prev.senderId !== m.senderId;
           const isLastInGroup = !next || next.senderId !== m.senderId || dateSeparatorLabel(next.createdAt) !== label;
           return (
             <React.Fragment key={m.id}>
@@ -355,18 +391,23 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
                   </span>
                 </div>
               )}
-              <MessageBubble
-                message={m}
-                avatarUrl={avatar}
-                showAvatar={isLastInGroup}
-                onReply={setReplyTo}
-                onForward={setForwardMessage}
-                onEdit={(msg) => { setEditMessage(msg); setEditText(msg.body || ''); }}
-                onDelete={handleDelete}
-                onPin={handlePin}
-                onReact={handleReact}
-                onOpenViewOnce={handleOpenViewOnce}
-              />
+              {/* New sender / new burst gets breathing room above it;
+                  consecutive messages from the same sender sit close
+                  together, Instagram-style. */}
+              <div className={isFirstInGroup && !showSeparator ? 'mt-2.5' : undefined}>
+                <MessageBubble
+                  message={m}
+                  avatarUrl={avatar}
+                  showAvatar={isLastInGroup}
+                  onReply={setReplyTo}
+                  onForward={setForwardMessage}
+                  onEdit={(msg) => { setEditMessage(msg); setEditText(msg.body || ''); }}
+                  onDelete={handleDelete}
+                  onPin={handlePin}
+                  onReact={handleReact}
+                  onOpenViewOnce={handleOpenViewOnce}
+                />
+              </div>
             </React.Fragment>
           );
         })}

@@ -104,20 +104,27 @@ export function MessageBubble({
 }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  // Touch devices have no hover, so a tap on the message body toggles this
+  // to reveal the react/reply/more row on the outer edge of the bubble.
+  // Tapping anywhere else (including a different message) closes it again.
+  const [selected, setSelected] = useState(false);
   const [justReacted, setJustReacted] = useState<string | null>(null);
   const rowRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!moreOpen && !pickerOpen) return;
+    if (!moreOpen && !pickerOpen && !selected) return;
     const onOutside = (e: MouseEvent) => {
       if (rowRef.current && !rowRef.current.contains(e.target as Node)) {
         setMoreOpen(false);
         setPickerOpen(false);
+        setSelected(false);
       }
     };
     document.addEventListener('mousedown', onOutside);
     return () => document.removeEventListener('mousedown', onOutside);
-  }, [moreOpen, pickerOpen]);
+  }, [moreOpen, pickerOpen, selected]);
+
+  const toggleSelected = () => setSelected((v) => !v);
 
   const reactionCounts = message.reactions.reduce<Record<string, number>>((acc, r) => {
     acc[r.emoji] = (acc[r.emoji] || 0) + 1;
@@ -160,7 +167,10 @@ export function MessageBubble({
   }
 
   const iconRow = (
-    <div className="flex items-center gap-0.5 self-center oc-msg-actions" style={{ opacity: moreOpen || pickerOpen ? 1 : undefined }}>
+    <div
+      className={`flex items-center gap-0.5 self-center oc-msg-actions ${moreOpen || pickerOpen || selected ? 'oc-msg-actions-open' : ''}`}
+      onClick={(e) => e.stopPropagation()}
+    >
       <button
         type="button"
         className="oc-btn-ghost p-1.5 rounded-full oc-emoji-btn"
@@ -188,20 +198,7 @@ export function MessageBubble({
     </div>
   );
 
-  return (
-    <div className={`flex ${message.isMine ? 'justify-end' : 'justify-start'} mb-1 group items-end gap-2`}>
-      {!message.isMine && (
-        <div className="w-6 h-6 rounded-full overflow-hidden shrink-0 relative" style={{ background: 'var(--oc-line)' }}>
-          {showAvatar && <Image src={avatarUrl || '/placeholder-user.svg'} alt="" fill className="object-cover" unoptimized />}
-        </div>
-      )}
-
-      <div
-        ref={rowRef}
-        className={`relative max-w-[85%] sm:max-w-[70%] flex items-center gap-1.5 ${message.isMine ? 'flex-row-reverse' : 'flex-row'}`}
-      >
-        {iconRow}
-
+  const column = (
         <div className="flex flex-col" style={{ alignItems: message.isMine ? 'flex-end' : 'flex-start' }}>
           {message.isPinned && (
             <div className="flex items-center gap-1 text-[11px] oc-muted mb-0.5">
@@ -365,8 +362,11 @@ export function MessageBubble({
               rendered below the bubble, like Instagram/iMessage. */}
           {linkUrl && <LinkPreviewCard url={linkUrl} />}
         </div>
+  );
 
-        {pickerOpen && (
+  const popovers = (
+    <>
+      {pickerOpen && (
           <div
             className={`absolute bottom-full mb-1 flex gap-1 p-1.5 rounded-full shadow-lg z-30 oc-picker-in ${message.isMine ? 'right-0' : 'left-0'}`}
             style={{ background: 'var(--oc-paper-raised)', border: '1px solid var(--oc-line)' }}
@@ -425,6 +425,37 @@ export function MessageBubble({
             </div>
           </div>
         )}
+    </>
+  );
+
+  return (
+    <div className={`flex ${message.isMine ? 'justify-end' : 'justify-start'} mb-0.5 group items-end gap-2`}>
+      {!message.isMine && (
+        <div
+          className="w-6 h-6 rounded-full overflow-hidden shrink-0 relative"
+          style={{ background: showAvatar ? 'var(--oc-line)' : 'transparent' }}
+        >
+          {showAvatar && <Image src={avatarUrl || '/placeholder-user.svg'} alt="" fill className="object-cover" unoptimized />}
+        </div>
+      )}
+
+      <div
+        ref={rowRef}
+        className="relative max-w-[85%] sm:max-w-[70%] flex items-end gap-1 oc-msg-row-tap"
+        onClick={toggleSelected}
+      >
+        {message.isMine ? (
+          <>
+            {iconRow}
+            {column}
+          </>
+        ) : (
+          <>
+            {column}
+            {iconRow}
+          </>
+        )}
+        {popovers}
       </div>
     </div>
   );

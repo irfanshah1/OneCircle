@@ -381,19 +381,23 @@
 
 .oc-msg-actions {
   opacity: 0;
-  transform: translateY(2px);
+  transform: translateY(2px) scale(0.94);
   transition: opacity 120ms ease, transform 120ms ease;
   pointer-events: none;
 }
-.group:hover .oc-msg-actions,
+/* Desktop/mouse: reveal on hover of the message row. */
+@media (hover: hover) and (pointer: fine) {
+  .group:hover .oc-msg-actions { opacity: 1; transform: none; pointer-events: auto; }
+}
+/* Touch devices: actions stay hidden until the message itself is tapped
+   (JS adds .oc-msg-actions-open) instead of permanently cluttering every
+   bubble on screen. */
 .oc-msg-actions.oc-msg-actions-open {
   opacity: 1;
-  transform: translateY(0);
+  transform: none;
   pointer-events: auto;
 }
-@media (hover: none) {
-  .oc-msg-actions { opacity: 1; transform: none; pointer-events: auto; }
-}
+.oc-msg-row-tap { -webkit-tap-highlight-color: transparent; }
 
 /* --- OneChat: keyboard-safe full height on mobile --- */
 .oc-app-height {
