@@ -17,10 +17,19 @@ export function getDeviceId(): string {
   return id;
 }
 
+// The session lives only in the httpOnly `oc_session` cookie now (see
+// lib/auth.ts) - the browser attaches it automatically, and middleware.ts
+// bridges it into a real Authorization header server-side. This used to
+// also read a `token` out of localStorage and send it as an explicit
+// Authorization header, which is legacy from before that migration and
+// nothing writes to it anymore. Left in, it was actively dangerous: if a
+// stale token from a *different* account ever ended up in localStorage
+// (e.g. from testing multiple accounts in one browser), every chat
+// request - conversation list, messages, the PIN gate - would silently
+// authenticate as that other account instead of whoever is actually
+// logged in via cookie. Do not resurrect this.
 export function chatHeaders(extra?: Record<string, string>): Record<string, string> {
-  const token = localStorage.getItem('token');
   return {
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     'X-Device-Id': getDeviceId(),
     ...extra,
   };
