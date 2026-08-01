@@ -163,7 +163,7 @@
 }
 
 /* =========================================================================
-   OneCircle brand tokens Ã¢â‚¬â€ ported from the old PHP site's style.css so the
+   OneCircle brand tokens â€” ported from the old PHP site's style.css so the
    new Next.js app keeps the same "orbit ring" identity, palette, and card
    language. See /assets/css/style.css in the old codebase for the source.
    ========================================================================= */
@@ -387,4 +387,10 @@
 }
 @media (hover: none) {
   .oc-msg-actions { opacity: 1; transform: none; pointer-events: auto; }
+}
+
+/* --- OneChat: keyboard-safe full height on mobile --- */
+.oc-app-height {
+  height: 100dvh;
+  height: var(--app-vh, 100dvh);
 }
