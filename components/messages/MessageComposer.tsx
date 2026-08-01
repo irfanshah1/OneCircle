@@ -210,7 +210,7 @@ export function MessageComposer({
       )}
 
       {panel === 'attach' && (
-        <div className="grid grid-cols-4 gap-2 p-2 mb-2 rounded-xl" style={{ background: 'var(--oc-paper)' }}>
+        <div className="grid grid-cols-4 gap-2 p-2 mb-2 rounded-2xl" style={{ background: 'var(--oc-paper-raised)', boxShadow: '0 4px 20px rgba(0,0,0,0.08)' }}>
           <button type="button" className="flex flex-col items-center gap-1 text-xs oc-btn-ghost py-2 rounded-lg" onClick={() => fileInputRef.current?.click()}>
             <ImageIcon size={20} /> Photo/Video
           </button>
@@ -232,12 +232,12 @@ export function MessageComposer({
       )}
 
       {panel === 'emoji' && (
-        <div className="rounded-xl mb-2 overflow-hidden" style={{ background: 'var(--oc-paper)' }}>
+        <div className="rounded-2xl mb-2 overflow-hidden" style={{ background: 'var(--oc-paper-raised)', boxShadow: '0 4px 20px rgba(0,0,0,0.08)' }}>
           <div className="p-2 pb-1">
             <div className="relative">
               <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 oc-muted" />
               <input
-                className="oc-input w-full pl-7 py-1.5 text-xs"
+                className="oc-search-pill w-full pl-7 py-1.5 text-xs border-none"
                 placeholder="Search emoji…"
                 value={emojiQuery}
                 onChange={(e) => setEmojiQuery(e.target.value)}
@@ -280,9 +280,9 @@ export function MessageComposer({
       )}
 
       {panel === 'sticker' && (
-        <div className="p-2 mb-2 rounded-xl max-h-56 overflow-y-auto" style={{ background: 'var(--oc-paper)' }}>
+        <div className="p-2 mb-2 rounded-2xl max-h-56 overflow-y-auto" style={{ background: 'var(--oc-paper-raised)', boxShadow: '0 4px 20px rgba(0,0,0,0.08)' }}>
           <input
-            className="oc-input w-full mb-2 text-sm"
+            className="oc-search-pill w-full mb-2 text-sm border-none"
             placeholder="Search stickers…"
             value={stickerQuery}
             onChange={(e) => setStickerQuery(e.target.value)}
@@ -309,9 +309,9 @@ export function MessageComposer({
       )}
 
       {panel === 'gif' && (
-        <div className="p-2 mb-2 rounded-xl max-h-56 overflow-y-auto" style={{ background: 'var(--oc-paper)' }}>
+        <div className="p-2 mb-2 rounded-2xl max-h-56 overflow-y-auto" style={{ background: 'var(--oc-paper-raised)', boxShadow: '0 4px 20px rgba(0,0,0,0.08)' }}>
           <input
-            className="oc-input w-full mb-2 text-sm"
+            className="oc-search-pill w-full mb-2 text-sm border-none"
             placeholder="Search GIPHY…"
             value={gifQuery}
             onChange={(e) => setGifQuery(e.target.value)}

@@ -5,7 +5,8 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowLeft, MoreVertical, Pin, BellOff, Bell, Archive, ArchiveRestore, Trash2, Search, X } from 'lucide-react';
 import { chatFetch } from '@/lib/chatDevice';
-import { formatLastActive, dateSeparatorLabel } from '@/lib/chatTime';
+import { dateSeparatorLabel } from '@/lib/chatTime';
+import { useActiveStatus } from '@/lib/activeStatus';
 import { MessageBubble, type ChatMessage } from './MessageBubble';
 import { MessageComposer } from './MessageComposer';
 import { ForwardModal } from './ForwardModal';
@@ -232,6 +233,7 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
 
   const title = detail.type === 'direct' ? detail.otherUser?.displayName || detail.otherUser?.username : detail.title;
   const avatar = (detail.type === 'direct' ? detail.otherUser?.avatarUrl : detail.avatarUrl) || '/placeholder-user.svg';
+  const { online, label: activeLabel } = useActiveStatus(detail.otherUser?.lastActiveAt);
 
   const statusText =
     typingUsers.length > 0 ? (
@@ -242,7 +244,7 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
         <span className="oc-typing-dot">.</span>
       </span>
     ) : (
-      formatLastActive(detail.otherUser?.lastActiveAt)
+      activeLabel
     );
 
   let lastDateLabel = '';
@@ -256,10 +258,17 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
           </Link>
           <div className="relative w-10 h-10 rounded-full overflow-hidden shrink-0" style={{ background: 'var(--oc-line)' }}>
             <Image src={avatar} alt="" fill className="object-cover" unoptimized />
+            {detail.type === 'direct' && online && (
+              <span
+                className="absolute bottom-0 right-0 w-3 h-3 rounded-full"
+                style={{ background: 'var(--oc-teal)', border: '2px solid var(--oc-paper-raised)' }}
+                aria-label="Active now"
+              />
+            )}
           </div>
           <div className="min-w-0">
             <p className="font-semibold text-sm truncate" style={{ color: 'var(--oc-ink)' }}>{title}</p>
-            <p className="text-xs oc-muted truncate">{statusText}</p>
+            <p className="text-xs truncate" style={{ color: online && !typingUsers.length ? 'var(--oc-teal)' : 'var(--oc-ink-muted)' }}>{statusText}</p>
           </div>
         </div>
         <div className="flex items-center gap-1 relative shrink-0">

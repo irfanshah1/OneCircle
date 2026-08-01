@@ -5,6 +5,9 @@ import Image from 'next/image';
 import {
   Check, CheckCheck, Pin, Reply, Forward, Copy, Trash2, Pencil, Eye, Play, MoreHorizontal, SmilePlus,
 } from 'lucide-react';
+import { LinkifiedText } from '@/components/LinkifiedText';
+import { LinkPreviewCard } from '@/components/LinkPreviewCard';
+import { extractFirstUrl } from '@/lib/linkify';
 
 export interface ChatMessage {
   id: number;
@@ -121,8 +124,19 @@ export function MessageBubble({
     return acc;
   }, {});
 
-  const bubbleBg = message.isMine ? 'var(--oc-violet)' : 'var(--oc-line)';
-  const bubbleColor = message.isMine ? '#fff' : 'var(--oc-ink)';
+  const bubbleBg = message.isMine ? 'var(--oc-chat-mine)' : 'var(--oc-chat-theirs)';
+  const bubbleColor = message.isMine ? '#fff' : 'var(--oc-chat-theirs-ink)';
+  // Only text/link/share content gets the colored "chat bubble" treatment.
+  // Stickers, GIFs, photos, videos and voice notes render as bare items -
+  // like Instagram - instead of being boxed inside a colored container.
+  const linkUrl = message.type === 'text' ? extractFirstUrl(message.body) : null;
+  const emojiOnly =
+    message.type === 'text' &&
+    !!message.body &&
+    message.body.trim().length > 0 &&
+    message.body.trim().replace(/[\u200d\ufe0f\s]/g, '').length <= 6 &&
+    /^[\p{Extended_Pictographic}\u200d\ufe0f\s]+$/u.test(message.body.trim());
+  const needsBubble = message.type === 'text' && !emojiOnly;
 
   const ageMs = Date.now() - new Date(message.createdAt).getTime();
   const canEdit = message.isMine && message.type === 'text' && ageMs < EDIT_WINDOW_MS;
@@ -210,17 +224,31 @@ export function MessageBubble({
             </div>
           )}
 
-          <div className="relative rounded-2xl px-3.5 py-2" style={{ background: bubbleBg, color: bubbleColor }}>
-            {message.type === 'text' && <p className="text-sm whitespace-pre-wrap break-words">{message.body}</p>}
+          <div
+            className={needsBubble ? 'relative rounded-2xl px-3.5 py-2' : 'relative'}
+            style={needsBubble ? { background: bubbleBg, color: bubbleColor } : undefined}
+          >
+            {message.type === 'text' && (
+              emojiOnly ? (
+                <p className="text-4xl leading-tight">{message.body}</p>
+              ) : (
+                <p className="text-sm whitespace-pre-wrap break-words">
+                  <LinkifiedText
+                    text={message.body || ''}
+                    linkStyle={{ color: message.isMine ? '#fff' : 'var(--oc-chat-mine)', textDecorationColor: message.isMine ? 'rgba(255,255,255,0.6)' : undefined }}
+                  />
+                </p>
+              )
+            )}
 
             {message.type === 'sticker' && message.mediaUrl && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={message.mediaUrl} alt="Sticker" className="max-w-[140px]" />
+              <img src={message.mediaUrl} alt="Sticker" className="w-[120px] h-[120px] object-contain" />
             )}
 
             {message.type === 'gif' && message.mediaUrl && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={message.mediaUrl} alt="GIF" className="rounded-lg max-w-[220px]" />
+              <img src={message.mediaUrl} alt="GIF" className="rounded-2xl max-w-[220px]" />
             )}
 
             {message.type === 'image' && message.imageUrl && (
@@ -228,12 +256,13 @@ export function MessageBubble({
                 <button
                   onClick={() => onOpenViewOnce(message)}
                   disabled={message.viewOnceOpened && !message.isMine}
-                  className="flex items-center gap-2 text-sm px-2 py-1.5 disabled:opacity-60"
+                  className="flex items-center gap-2 text-sm px-3.5 py-2.5 rounded-2xl disabled:opacity-60"
+                  style={{ background: 'var(--oc-chat-mine)', color: '#fff' }}
                 >
                   <Eye size={16} /> {message.viewOnceOpened ? 'Opened' : 'View once photo - tap to open'}
                 </button>
               ) : (
-                <div className="rounded-lg overflow-hidden max-w-[240px]">
+                <div className="rounded-2xl overflow-hidden max-w-[240px]">
                   <Image src={message.imageUrl} alt="" width={240} height={240} className="w-full h-auto object-cover" unoptimized />
                 </div>
               )
@@ -244,35 +273,52 @@ export function MessageBubble({
                 <button
                   onClick={() => onOpenViewOnce(message)}
                   disabled={message.viewOnceOpened && !message.isMine}
-                  className="flex items-center gap-2 text-sm px-2 py-1.5 disabled:opacity-60"
+                  className="flex items-center gap-2 text-sm px-3.5 py-2.5 rounded-2xl disabled:opacity-60"
+                  style={{ background: 'var(--oc-chat-mine)', color: '#fff' }}
                 >
                   <Play size={16} /> {message.viewOnceOpened ? 'Opened' : 'View once video - tap to open'}
                 </button>
               ) : (
-                <video src={message.mediaUrl} controls className="rounded-lg max-w-[260px]" />
+                <video src={message.mediaUrl} controls className="rounded-2xl max-w-[260px]" />
               )
             )}
 
             {message.type === 'voice' && message.mediaUrl && (
-              <audio src={message.mediaUrl} controls className="max-w-[220px]" />
+              <div
+                className="flex items-center gap-2 rounded-full pl-1 pr-3 py-1"
+                style={{ background: 'var(--oc-paper-raised)', border: '1px solid var(--oc-line)' }}
+              >
+                <audio src={message.mediaUrl} controls className="max-w-[210px] h-9" />
+              </div>
             )}
 
             {(message.type === 'share' || message.type === 'link') && (
               <div className="w-56">
-                {message.body && <p className="text-sm mb-1.5">{message.body}</p>}
-                <div className="rounded-lg overflow-hidden" style={{ background: 'var(--oc-paper)', color: 'var(--oc-ink)' }}>
+                {message.body && (
+                  <p className="text-sm mb-1.5" style={{ color: 'var(--oc-ink)' }}>
+                    <LinkifiedText text={message.body} linkStyle={{ color: 'var(--oc-chat-mine)' }} />
+                  </p>
+                )}
+                <a
+                  href={message.shareMeta?.url || '#'}
+                  target={message.shareMeta?.url ? '_blank' : undefined}
+                  rel="noopener noreferrer nofollow"
+                  onClick={(e) => !message.shareMeta?.url && e.preventDefault()}
+                  className="block rounded-xl overflow-hidden"
+                  style={{ background: 'var(--oc-paper)', color: 'var(--oc-ink)', border: '1px solid var(--oc-line)' }}
+                >
                   {message.shareMeta?.image && (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={message.shareMeta.image} alt="" className="w-full h-28 object-cover" />
                   )}
-                  <div className="p-2">
-                    <p className="text-xs font-semibold uppercase oc-muted">{message.shareType}</p>
+                  <div className="p-2.5">
+                    <p className="text-[10px] font-semibold uppercase oc-muted">{message.shareMeta?.siteName || message.shareType}</p>
                     <p className="text-sm font-medium truncate">{message.shareMeta?.title || 'Shared content'}</p>
                     {message.shareMeta?.subtitle && (
                       <p className="text-xs oc-muted truncate">{message.shareMeta.subtitle}</p>
                     )}
                   </div>
-                </div>
+                </a>
               </div>
             )}
 
@@ -289,10 +335,12 @@ export function MessageBubble({
               </div>
             )}
 
-            <div className="flex items-center gap-1 justify-end mt-0.5">
-              <span className="text-[10px] opacity-70">{timeLabel(message.createdAt)}{message.isEdited ? ' · edited' : ''}</span>
-              {message.isMine && (message.isRead ? <CheckCheck size={12} /> : <Check size={12} />)}
-            </div>
+            {needsBubble && (
+              <div className="flex items-center gap-1 justify-end mt-0.5">
+                <span className="text-[10px] opacity-70">{timeLabel(message.createdAt)}{message.isEdited ? ' · edited' : ''}</span>
+                {message.isMine && (message.isRead ? <CheckCheck size={12} /> : <Check size={12} />)}
+              </div>
+            )}
 
             {Object.keys(reactionCounts).length > 0 && (
               <div className="absolute -bottom-3 left-1 flex gap-0.5">
@@ -302,6 +350,20 @@ export function MessageBubble({
               </div>
             )}
           </div>
+
+          {/* Bare items (stickers/GIFs/photos/videos/voice/emoji-only text)
+              carry their timestamp below, outside any bubble - Instagram
+              doesn't box these, so neither do we. */}
+          {!needsBubble && (
+            <div className="flex items-center gap-1 mt-1" style={{ justifyContent: message.isMine ? 'flex-end' : 'flex-start' }}>
+              <span className="text-[10px] oc-muted">{timeLabel(message.createdAt)}</span>
+              {message.isMine && (message.isRead ? <CheckCheck size={11} className="oc-muted" /> : <Check size={11} className="oc-muted" />)}
+            </div>
+          )}
+
+          {/* Link preview for a plain-text message containing a URL -
+              rendered below the bubble, like Instagram/iMessage. */}
+          {linkUrl && <LinkPreviewCard url={linkUrl} />}
         </div>
 
         {pickerOpen && (

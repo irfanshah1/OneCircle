@@ -10,8 +10,7 @@ import { ChatWindow } from '@/components/messages/ChatWindow';
 import { useAppViewportHeight } from '@/lib/useAppViewportHeight';
 
 export default function ConversationPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params);
-  const conversationId = parseInt(id);
+  const { id: conversationId } = use(params);
   const router = useRouter();
   const { user, logout, isAuthenticated, loading } = useAuth();
   useAppViewportHeight();
