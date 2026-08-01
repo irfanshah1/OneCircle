@@ -223,6 +223,8 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
     if (res.ok) setSearchResults(await res.json());
   };
 
+  const { online, label: activeLabel } = useActiveStatus(detail?.otherUser?.lastActiveAt);
+
   if (loading || !detail) {
     return (
       <div className="flex-1 flex items-center justify-center">
@@ -233,7 +235,6 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
 
   const title = detail.type === 'direct' ? detail.otherUser?.displayName || detail.otherUser?.username : detail.title;
   const avatar = (detail.type === 'direct' ? detail.otherUser?.avatarUrl : detail.avatarUrl) || '/placeholder-user.svg';
-  const { online, label: activeLabel } = useActiveStatus(detail.otherUser?.lastActiveAt);
 
   const statusText =
     typingUsers.length > 0 ? (

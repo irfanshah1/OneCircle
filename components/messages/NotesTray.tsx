@@ -64,7 +64,7 @@ export function NotesTray({ currentUserId }: { currentUserId: number }) {
   const detailUrl = detail ? extractFirstUrl(detail.text) : null;
 
   return (
-    <div className="px-3 pt-2 pb-1 overflow-x-auto" style={{ borderBottom: '1px solid var(--oc-line)' }}>
+    <div className="-mx-1 px-1 mb-3 overflow-x-auto">
       <div className="flex gap-4">
         {/* Your own slot: shows your live note bubble if you have one,
             otherwise a plain "Your note" add button. */}

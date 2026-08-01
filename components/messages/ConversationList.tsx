@@ -37,7 +37,15 @@ function preview(c: ConversationSummary) {
   }
 }
 
-export function ConversationList({ activeId, onlyArchived = false }: { activeId?: string; onlyArchived?: boolean }) {
+export function ConversationList({
+  activeId,
+  onlyArchived = false,
+  belowBranding,
+}: {
+  activeId?: string;
+  onlyArchived?: boolean;
+  belowBranding?: React.ReactNode;
+}) {
   const [tab, setTab] = useState<'chats' | 'requests'>('chats');
   const [items, setItems] = useState<ConversationSummary[]>([]);
   const [requestItems, setRequestItems] = useState<ConversationSummary[]>([]);
@@ -93,6 +101,7 @@ export function ConversationList({ activeId, onlyArchived = false }: { activeId?
     <div className="flex flex-col h-full min-h-0" style={{ borderRight: '1px solid var(--oc-line)' }}>
       <div className="p-4 pb-2">
         <h1 className="font-display font-bold text-xl mb-3" style={{ color: 'var(--oc-ink)' }}>OneChat</h1>
+        {belowBranding}
         <div className="relative mb-3">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 oc-muted" />
           <input
