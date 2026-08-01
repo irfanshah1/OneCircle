@@ -350,9 +350,14 @@ export default function ProfilePage() {
 
               <div className="flex items-center gap-2 mb-1 flex-wrap justify-end">
                 {viewer.isOwnProfile ? (
-                  <button onClick={() => setEditOpen(true)} className="oc-btn-ghost px-4 py-2 text-sm">
-                    Edit profile
-                  </button>
+                  <>
+                    <button onClick={() => setEditOpen(true)} className="oc-btn-ghost px-4 py-2 text-sm">
+                      Edit profile
+                    </button>
+                    <Link href="/settings" className="oc-btn-ghost px-4 py-2 text-sm">
+                      Settings
+                    </Link>
+                  </>
                 ) : (
                   <>
                     {viewer.friendStatus === 'accepted' && (
