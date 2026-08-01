@@ -61,7 +61,7 @@ export function AccountMenu({ user, open, onClose, onLogout }: AccountMenuProps)
       <div className="my-2 border-t" style={{ borderColor: 'var(--oc-line)' }} />
 
       <Link
-        href={`/profile/${user.username}`}
+        href="/settings"
         onClick={onClose}
         className={itemClass}
         style={{ color: 'var(--oc-ink)' }}
