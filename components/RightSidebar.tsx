@@ -12,6 +12,7 @@ interface PersonRow {
   display_name: string;
   avatar_url: string | null;
   last_active_at?: string | null;
+  mutual_count?: number;
 }
 
 // The session cookie is attached automatically and bridged server-side by
@@ -64,22 +65,50 @@ function FriendRow({ friend }: { friend: PersonRow }) {
 export function RightSidebar() {
   const [pending, setPending] = useState<PersonRow[]>([]);
   const [friends, setFriends] = useState<PersonRow[]>([]);
+  const [suggestions, setSuggestions] = useState<PersonRow[]>([]);
+  const [sentTo, setSentTo] = useState<Set<number>>(new Set());
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     try {
-      const [pendingRes, friendsRes] = await Promise.all([
+      const [pendingRes, friendsRes, suggestionsRes] = await Promise.all([
         fetch('/api/friends?status=pending', { headers: authHeaders() }),
         fetch('/api/friends?status=accepted', { headers: authHeaders() }),
+        fetch('/api/friends/suggestions?limit=5', { headers: authHeaders() }),
       ]);
       setPending(pendingRes.ok ? await pendingRes.json() : []);
       setFriends(friendsRes.ok ? sortByRecentActivity(await friendsRes.json()) : []);
+      setSuggestions(suggestionsRes.ok ? await suggestionsRes.json() : []);
     } catch {
       // sidebar data is a nice-to-have; fail quietly
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const sendRequest = async (friendId: number) => {
+    setSentTo((prev) => new Set(prev).add(friendId));
+    try {
+      const res = await fetch('/api/friends', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ friendId }),
+      });
+      if (!res.ok) {
+        setSentTo((prev) => {
+          const next = new Set(prev);
+          next.delete(friendId);
+          return next;
+        });
+      }
+    } catch {
+      setSentTo((prev) => {
+        const next = new Set(prev);
+        next.delete(friendId);
+        return next;
+      });
+    }
+  };
 
   useActiveStatusPolling(load);
 
@@ -164,6 +193,45 @@ export function RightSidebar() {
             </div>
           )}
         </div>
+
+        {!loading && suggestions.length > 0 && (
+          <div>
+            <div className="flex items-center justify-between px-1 mb-2">
+              <h2 className="font-semibold text-sm" style={{ color: 'var(--oc-ink-muted)' }}>
+                People you may know
+              </h2>
+              <Link href="/friends" className="text-xs font-semibold" style={{ color: 'var(--oc-violet)' }}>
+                See all
+              </Link>
+            </div>
+            <div className="space-y-2">
+              {suggestions.slice(0, 4).map((s) => (
+                <div key={s.id} className="oc-card p-3">
+                  <Link href={`/profile/${s.username}`} className="flex items-center gap-2.5 mb-2.5">
+                    <Avatar person={s} />
+                    <span className="min-w-0">
+                      <span className="block font-semibold text-sm hover:underline truncate" style={{ color: 'var(--oc-ink)' }}>
+                        {s.display_name}
+                      </span>
+                      {!!s.mutual_count && (
+                        <span className="block text-xs oc-muted truncate">
+                          {s.mutual_count} mutual friend{s.mutual_count !== 1 ? 's' : ''}
+                        </span>
+                      )}
+                    </span>
+                  </Link>
+                  <button
+                    onClick={() => sendRequest(s.id)}
+                    disabled={sentTo.has(s.id)}
+                    className={sentTo.has(s.id) ? 'oc-btn-ghost w-full py-1.5 text-xs' : 'oc-btn-primary w-full py-1.5 text-xs'}
+                  >
+                    {sentTo.has(s.id) ? 'Requested' : 'Add Friend'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </aside>
   );
