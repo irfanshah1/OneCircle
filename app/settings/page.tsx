@@ -3,9 +3,10 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { User as UserIcon, ShieldCheck, Check, Loader2 } from 'lucide-react';
+import { User as UserIcon, ShieldCheck, Check, Loader2, Monitor, LogOut, Copy, ShieldOff, Smartphone } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { Header } from '@/components/Header';
+import { formatLastActive } from '@/lib/activeStatus';
 
 type Tab = 'profile' | 'security';
 
@@ -414,7 +415,26 @@ function ProfileTab({ userId, onSaved }: { userId: number; onSaved: () => void }
   );
 }
 
+interface SessionInfo {
+  id: number;
+  device: string;
+  ipAddress: string | null;
+  createdAt: string;
+  lastSeenAt: string;
+  isCurrent: boolean;
+}
+
 function SecurityTab() {
+  return (
+    <div className="space-y-4">
+      <ChangePasswordSection />
+      <SessionsSection />
+      <TwoFactorSection />
+    </div>
+  );
+}
+
+function ChangePasswordSection() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -455,83 +475,502 @@ function SecurityTab() {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="oc-card p-5">
-        <h2 className="font-semibold text-base mb-1" style={{ color: 'var(--oc-ink)' }}>
-          Change password
-        </h2>
-        <p className="text-sm oc-muted mb-4">
-          Use a strong password you don&apos;t use anywhere else — at least 8 characters, with upper &amp; lowercase
-          letters and a number.
-        </p>
+    <div className="oc-card p-5">
+      <h2 className="font-semibold text-base mb-1" style={{ color: 'var(--oc-ink)' }}>
+        Change password
+      </h2>
+      <p className="text-sm oc-muted mb-4">
+        Use a strong password you don&apos;t use anywhere else — at least 8 characters, with upper &amp; lowercase
+        letters and a number.
+      </p>
 
-        {error && (
-          <div
-            className="text-sm px-3 py-2 rounded-lg mb-4"
-            style={{ background: 'rgba(230, 72, 75, 0.08)', color: 'var(--oc-danger)' }}
+      {error && (
+        <div
+          className="text-sm px-3 py-2 rounded-lg mb-4"
+          style={{ background: 'rgba(230, 72, 75, 0.08)', color: 'var(--oc-danger)' }}
+        >
+          {error}
+        </div>
+      )}
+      {success && (
+        <div
+          className="flex items-center gap-2 text-sm px-3 py-2 rounded-lg mb-4"
+          style={{ background: 'rgba(20, 184, 166, 0.12)', color: 'var(--oc-teal)' }}
+        >
+          <Check size={16} />
+          {success}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-4 max-w-sm">
+        <Field label="Current password">
+          <input
+            type="password"
+            className={inputClass}
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            autoComplete="current-password"
+            required
+          />
+        </Field>
+        <Field label="New password">
+          <input
+            type="password"
+            className={inputClass}
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            autoComplete="new-password"
+            required
+          />
+        </Field>
+        <Field label="Confirm new password">
+          <input
+            type="password"
+            className={inputClass}
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            autoComplete="new-password"
+            required
+          />
+        </Field>
+        <button type="submit" disabled={saving} className="oc-btn-primary px-5 py-2.5 text-sm flex items-center gap-2">
+          {saving && <Loader2 size={16} className="animate-spin" />}
+          {saving ? 'Updating…' : 'Update password'}
+        </button>
+      </form>
+
+      <div className="my-5 border-t" style={{ borderColor: 'var(--oc-line)' }} />
+
+      <h3 className="font-semibold text-sm mb-1" style={{ color: 'var(--oc-ink)' }}>
+        Forgot your password instead?
+      </h3>
+      <p className="text-sm oc-muted mb-3">
+        If you&apos;re logged out or can&apos;t remember your current password, reset it by email instead.
+      </p>
+      <Link href="/forgot-password" className="oc-btn-ghost inline-block px-4 py-2 text-sm">
+        Go to password reset
+      </Link>
+    </div>
+  );
+}
+
+// "Where you're logged in" — lists every device with an active session
+// (user_sessions), the same idea as Facebook's device list: browser/OS,
+// rough location by IP, when it first logged in, and when it was last
+// active, with the ability to log a single device out or log out
+// everywhere else at once.
+function SessionsSection() {
+  const [sessions, setSessions] = useState<SessionInfo[] | null>(null);
+  const [error, setError] = useState('');
+  const [busyId, setBusyId] = useState<number | 'others' | null>(null);
+
+  const load = async () => {
+    try {
+      const res = await fetch('/api/auth/sessions');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to load sessions');
+      setSessions(data.sessions);
+    } catch (err: any) {
+      setError(err.message || 'Failed to load sessions');
+    }
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const handleLogoutOne = async (id: number) => {
+    setBusyId(id);
+    setError('');
+    try {
+      const res = await fetch(`/api/auth/sessions/${id}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to log out that device');
+      if (data.wasCurrentDevice) {
+        window.location.href = '/login';
+        return;
+      }
+      setSessions((prev) => (prev ? prev.filter((s) => s.id !== id) : prev));
+    } catch (err: any) {
+      setError(err.message || 'Failed to log out that device');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleLogoutOthers = async () => {
+    setBusyId('others');
+    setError('');
+    try {
+      const res = await fetch('/api/auth/sessions', { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to log out other sessions');
+      setSessions((prev) => (prev ? prev.filter((s) => s.isCurrent) : prev));
+    } catch (err: any) {
+      setError(err.message || 'Failed to log out other sessions');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const otherCount = sessions ? sessions.filter((s) => !s.isCurrent).length : 0;
+
+  return (
+    <div className="oc-card p-5">
+      <div className="flex items-center justify-between flex-wrap gap-2 mb-1">
+        <h2 className="font-semibold text-base" style={{ color: 'var(--oc-ink)' }}>
+          Where you&apos;re logged in
+        </h2>
+        {otherCount > 0 && (
+          <button
+            type="button"
+            onClick={handleLogoutOthers}
+            disabled={busyId !== null}
+            className="oc-btn-ghost px-3 py-1.5 text-xs flex items-center gap-1.5"
           >
-            {error}
-          </div>
+            {busyId === 'others' && <Loader2 size={14} className="animate-spin" />}
+            Log out of all other sessions
+          </button>
         )}
-        {success && (
+      </div>
+      <p className="text-sm oc-muted mb-4">
+        Devices that are currently signed in to your account, most recently active first.
+      </p>
+
+      {error && (
+        <div
+          className="text-sm px-3 py-2 rounded-lg mb-4"
+          style={{ background: 'rgba(230, 72, 75, 0.08)', color: 'var(--oc-danger)' }}
+        >
+          {error}
+        </div>
+      )}
+
+      {sessions === null ? (
+        <p className="text-sm oc-muted">Loading…</p>
+      ) : sessions.length === 0 ? (
+        <p className="text-sm oc-muted">No active sessions found.</p>
+      ) : (
+        <div className="space-y-2">
+          {sessions.map((s) => {
+            const isPhone = /iPhone|Android/i.test(s.device);
+            return (
+              <div
+                key={s.id}
+                className="flex items-center gap-3 p-3 rounded-lg"
+                style={{ border: '1px solid var(--oc-line)' }}
+              >
+                <span
+                  className="w-10 h-10 rounded-full flex items-center justify-center shrink-0"
+                  style={{ background: 'var(--oc-line)', color: 'var(--oc-ink-muted)' }}
+                >
+                  {isPhone ? <Smartphone size={18} /> : <Monitor size={18} />}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-medium text-sm truncate" style={{ color: 'var(--oc-ink)' }}>
+                      {s.device}
+                    </span>
+                    {s.isCurrent && (
+                      <span
+                        className="text-xs font-semibold px-2 py-0.5 rounded-full"
+                        style={{ background: 'rgba(20, 184, 166, 0.15)', color: 'var(--oc-teal)' }}
+                      >
+                        This device
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs oc-muted truncate">
+                    {s.isCurrent ? 'Active now' : `Active ${formatLastActive(s.lastSeenAt)}`}
+                    {s.ipAddress ? ` · ${s.ipAddress}` : ''} · Logged in{' '}
+                    {new Date(s.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}
+                  </p>
+                </div>
+                {!s.isCurrent && (
+                  <button
+                    type="button"
+                    onClick={() => handleLogoutOne(s.id)}
+                    disabled={busyId !== null}
+                    className="oc-btn-ghost px-3 py-1.5 text-xs flex items-center gap-1.5 shrink-0"
+                  >
+                    {busyId === s.id ? <Loader2 size={14} className="animate-spin" /> : <LogOut size={14} />}
+                    Log out
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+type TwoFactorStep = 'status' | 'setup' | 'backup-codes' | 'disable';
+
+// Two-factor authentication — TOTP (Google Authenticator / Authy style)
+// with one-time backup codes, gated behind the account's current
+// password on both enable-confirm and disable.
+function TwoFactorSection() {
+  const { user, refreshUser } = useAuth();
+  const [step, setStep] = useState<TwoFactorStep>('status');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const [qrCodeDataUrl, setQrCodeDataUrl] = useState('');
+  const [secret, setSecret] = useState('');
+  const [setupCode, setSetupCode] = useState('');
+  const [backupCodes, setBackupCodes] = useState<string[]>([]);
+  const [copied, setCopied] = useState(false);
+
+  const [disablePassword, setDisablePassword] = useState('');
+  const [disableCode, setDisableCode] = useState('');
+
+  const enabled = !!user?.twoFactorEnabled;
+  const inputClass = 'oc-input w-full px-3 py-2 rounded-lg text-sm';
+
+  const startSetup = async () => {
+    setError('');
+    setLoading(true);
+    try {
+      const res = await fetch('/api/auth/2fa/setup', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not start setup');
+      setQrCodeDataUrl(data.qrCodeDataUrl);
+      setSecret(data.secret);
+      setStep('setup');
+    } catch (err: any) {
+      setError(err.message || 'Could not start setup');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const confirmSetup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+    try {
+      const res = await fetch('/api/auth/2fa/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: setupCode }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Invalid code');
+      setBackupCodes(data.backupCodes);
+      setStep('backup-codes');
+      setSetupCode('');
+      refreshUser();
+    } catch (err: any) {
+      setError(err.message || 'Invalid code');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDisable = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+    try {
+      const res = await fetch('/api/auth/2fa/disable', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: disablePassword, code: disableCode }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not disable two-factor authentication');
+      setStep('status');
+      setDisablePassword('');
+      setDisableCode('');
+      refreshUser();
+    } catch (err: any) {
+      setError(err.message || 'Could not disable two-factor authentication');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const copyBackupCodes = () => {
+    navigator.clipboard.writeText(backupCodes.join('\n')).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  };
+
+  return (
+    <div className="oc-card p-5">
+      <div className="flex items-center justify-between flex-wrap gap-2 mb-1">
+        <h2 className="font-semibold text-base" style={{ color: 'var(--oc-ink)' }}>
+          Two-factor authentication
+        </h2>
+        <span
+          className="text-xs font-semibold px-2 py-0.5 rounded-full"
+          style={{
+            background: enabled ? 'rgba(20, 184, 166, 0.15)' : 'var(--oc-line)',
+            color: enabled ? 'var(--oc-teal)' : 'var(--oc-ink-muted)',
+          }}
+        >
+          {enabled ? 'Enabled' : 'Disabled'}
+        </span>
+      </div>
+      <p className="text-sm oc-muted mb-4">
+        Add an extra step when logging in using an authenticator app like Google Authenticator or Authy.
+      </p>
+
+      {error && (
+        <div
+          className="text-sm px-3 py-2 rounded-lg mb-4"
+          style={{ background: 'rgba(230, 72, 75, 0.08)', color: 'var(--oc-danger)' }}
+        >
+          {error}
+        </div>
+      )}
+
+      {step === 'status' && (
+        <>
+          {enabled ? (
+            <button
+              type="button"
+              onClick={() => setStep('disable')}
+              className="oc-btn-danger px-4 py-2 text-sm flex items-center gap-2"
+            >
+              <ShieldOff size={16} />
+              Turn off two-factor authentication
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={startSetup}
+              disabled={loading}
+              className="oc-btn-primary px-4 py-2 text-sm flex items-center gap-2"
+            >
+              {loading && <Loader2 size={16} className="animate-spin" />}
+              <ShieldCheck size={16} />
+              Turn on two-factor authentication
+            </button>
+          )}
+        </>
+      )}
+
+      {step === 'setup' && (
+        <form onSubmit={confirmSetup} className="space-y-4 max-w-sm">
+          <p className="text-sm" style={{ color: 'var(--oc-ink)' }}>
+            1. Scan this QR code with your authenticator app.
+          </p>
+          {qrCodeDataUrl && (
+            <img src={qrCodeDataUrl} alt="Two-factor QR code" className="w-40 h-40 rounded-lg border" style={{ borderColor: 'var(--oc-line)' }} />
+          )}
+          <p className="text-xs oc-muted">
+            Can&apos;t scan it? Enter this code manually: <span className="font-mono">{secret}</span>
+          </p>
+          <p className="text-sm" style={{ color: 'var(--oc-ink)' }}>
+            2. Enter the 6-digit code it shows.
+          </p>
+          <input
+            type="text"
+            inputMode="numeric"
+            className={`${inputClass} text-center tracking-widest`}
+            value={setupCode}
+            onChange={(e) => setSetupCode(e.target.value)}
+            placeholder="123456"
+            autoFocus
+            required
+          />
+          <div className="flex gap-2">
+            <button type="submit" disabled={loading} className="oc-btn-primary px-4 py-2 text-sm flex items-center gap-2">
+              {loading && <Loader2 size={16} className="animate-spin" />}
+              Confirm & enable
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setStep('status');
+                setError('');
+              }}
+              className="oc-btn-ghost px-4 py-2 text-sm"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+
+      {step === 'backup-codes' && (
+        <div className="max-w-sm space-y-3">
           <div
-            className="flex items-center gap-2 text-sm px-3 py-2 rounded-lg mb-4"
+            className="flex items-center gap-2 text-sm px-3 py-2 rounded-lg"
             style={{ background: 'rgba(20, 184, 166, 0.12)', color: 'var(--oc-teal)' }}
           >
             <Check size={16} />
-            {success}
+            Two-factor authentication is on.
           </div>
-        )}
+          <p className="text-sm" style={{ color: 'var(--oc-ink)' }}>
+            Save these backup codes somewhere safe. Each one can be used once to log in if you lose access to your
+            authenticator app.
+          </p>
+          <div className="oc-input p-3 rounded-lg font-mono text-sm grid grid-cols-2 gap-x-4 gap-y-1">
+            {backupCodes.map((c) => (
+              <span key={c}>{c}</span>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <button type="button" onClick={copyBackupCodes} className="oc-btn-ghost px-4 py-2 text-sm flex items-center gap-2">
+              <Copy size={14} />
+              {copied ? 'Copied!' : 'Copy codes'}
+            </button>
+            <button type="button" onClick={() => setStep('status')} className="oc-btn-primary px-4 py-2 text-sm">
+              Done
+            </button>
+          </div>
+        </div>
+      )}
 
-        <form onSubmit={handleSubmit} className="space-y-4 max-w-sm">
-          <Field label="Current password">
+      {step === 'disable' && (
+        <form onSubmit={handleDisable} className="space-y-4 max-w-sm">
+          <p className="text-sm oc-muted">
+            Confirm your password and a current code (or a backup code) to turn two-factor authentication off.
+          </p>
+          <Field label="Password">
             <input
               type="password"
               className={inputClass}
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
+              value={disablePassword}
+              onChange={(e) => setDisablePassword(e.target.value)}
               autoComplete="current-password"
               required
             />
           </Field>
-          <Field label="New password">
+          <Field label="Verification code">
             <input
-              type="password"
+              type="text"
+              inputMode="numeric"
               className={inputClass}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              autoComplete="new-password"
+              value={disableCode}
+              onChange={(e) => setDisableCode(e.target.value)}
+              placeholder="6-digit code or backup code"
               required
             />
           </Field>
-          <Field label="Confirm new password">
-            <input
-              type="password"
-              className={inputClass}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              autoComplete="new-password"
-              required
-            />
-          </Field>
-          <button type="submit" disabled={saving} className="oc-btn-primary px-5 py-2.5 text-sm flex items-center gap-2">
-            {saving && <Loader2 size={16} className="animate-spin" />}
-            {saving ? 'Updating…' : 'Update password'}
-          </button>
+          <div className="flex gap-2">
+            <button type="submit" disabled={loading} className="oc-btn-danger px-4 py-2 text-sm flex items-center gap-2">
+              {loading && <Loader2 size={16} className="animate-spin" />}
+              Turn off
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setStep('status');
+                setError('');
+              }}
+              className="oc-btn-ghost px-4 py-2 text-sm"
+            >
+              Cancel
+            </button>
+          </div>
         </form>
-      </div>
-
-      <div className="oc-card p-5">
-        <h2 className="font-semibold text-base mb-1" style={{ color: 'var(--oc-ink)' }}>
-          Forgot your password instead?
-        </h2>
-        <p className="text-sm oc-muted mb-3">
-          If you&apos;re logged out or can&apos;t remember your current password, reset it by email instead.
-        </p>
-        <Link href="/forgot-password" className="oc-btn-ghost inline-block px-4 py-2 text-sm">
-          Go to password reset
-        </Link>
-      </div>
+      )}
     </div>
   );
 }

@@ -13,6 +13,7 @@ export interface User {
   avatarPositionY?: number;
   bio?: string | null;
   isVerified?: boolean;
+  twoFactorEnabled?: boolean;
 }
 
 // The session itself lives in an httpOnly cookie set by /api/auth/login,
@@ -127,8 +128,36 @@ export function useAuth() {
       throw new Error(data.error || 'Login failed');
     }
 
+    // Password was correct, but this account has 2FA enabled — no session
+    // cookie has been set yet. Hand the pre-auth token back to the caller
+    // (LoginForm shows a "enter your code" step) instead of logging in.
+    if (data.requires2FA) {
+      return { requires2FA: true as const, preauthToken: data.preauthToken as string };
+    }
+
     // No token in the response body to store - the server already set it
     // as an httpOnly cookie we can't (and don't need to) read.
+    setUser(data.user);
+    localStorage.setItem('user', JSON.stringify(data.user));
+
+    return data;
+  };
+
+  // Second step of a 2FA login: the code from an authenticator app (or a
+  // backup code) plus the short-lived preauthToken from login() above.
+  const verifyTwoFactor = async (preauthToken: string, code: string) => {
+    const response = await fetch('/api/auth/login/verify-2fa', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ preauthToken, code }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || 'Invalid code');
+    }
+
     setUser(data.user);
     localStorage.setItem('user', JSON.stringify(data.user));
 
@@ -185,6 +214,7 @@ export function useAuth() {
     user,
     loading,
     login,
+    verifyTwoFactor,
     register,
     logout,
     refreshUser,
