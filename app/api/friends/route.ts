@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
+import { getMutualCountsMap } from '@/lib/friendSuggestions';
 
 // GET /api/friends?status=accepted|pending  (pending = incoming requests awaiting the caller)
 export async function GET(request: NextRequest) {
@@ -13,7 +14,7 @@ export async function GET(request: NextRequest) {
     const status = request.nextUrl.searchParams.get('status') || 'accepted';
 
     if (status === 'pending') {
-      const incoming = await query(
+      const incoming = (await query(
         `SELECT fr.id AS request_id, fr.created_at, u.id, u.username, u.display_name, u.avatar_url, u.bio,
                 u.last_active_at
          FROM friend_requests fr
@@ -21,11 +22,13 @@ export async function GET(request: NextRequest) {
          WHERE fr.recipient_id = ? AND fr.status = 'pending'
          ORDER BY fr.created_at DESC`,
         [decoded.id]
-      );
+      )) as any[];
+      const mutuals = await getMutualCountsMap(decoded.id, incoming.map((p) => p.id));
+      for (const p of incoming) p.mutual_count = mutuals[p.id] || 0;
       return NextResponse.json(incoming);
     }
 
-    const friends = await query(
+    const friends = (await query(
       `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio, u.last_active_at, fr.status, fr.created_at
        FROM friend_requests fr
        JOIN users u ON (
@@ -35,7 +38,9 @@ export async function GET(request: NextRequest) {
        WHERE fr.status = 'accepted'
        ORDER BY fr.updated_at DESC`,
       [decoded.id, decoded.id]
-    );
+    )) as any[];
+    const mutuals = await getMutualCountsMap(decoded.id, friends.map((p) => p.id));
+    for (const p of friends) p.mutual_count = mutuals[p.id] || 0;
 
     return NextResponse.json(friends);
   } catch (error) {
