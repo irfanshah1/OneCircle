@@ -13,7 +13,7 @@ const FAQS = [
   },
   {
     q: 'How do I change my password?',
-    a: 'Password changes aren\u2019t available from the app yet — reach out to support below and we\u2019ll help you directly.',
+    a: 'Go to Settings > Password & Security, enter your current password, then choose and confirm a new one.',
   },
   {
     q: 'How do I delete a post?',
