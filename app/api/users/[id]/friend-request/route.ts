@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
-import { isBlocked } from '@/lib/privacy';
+import { isFullyBlocked } from '@/lib/privacy';
 
 async function resolveUserId(idOrUsername: string): Promise<number | null> {
   if (/^\d+$/.test(idOrUsername)) return parseInt(idOrUsername, 10);
@@ -31,7 +31,7 @@ export async function POST(
     // /api/users/[id]/block), but nothing stopped either side from simply
     // sending a brand-new request right afterward - the block was never
     // actually checked here.
-    if (await isBlocked(decoded.id, targetId)) {
+    if (await isFullyBlocked(decoded.id, targetId)) {
       return NextResponse.json({ error: 'Unable to send friend request' }, { status: 403 });
     }
 
