@@ -3,6 +3,7 @@ import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 import { createNotification, notifyMentions } from '@/lib/notifications';
 import { canViewPost } from '@/lib/audience';
+import { isMessageBlocked } from '@/lib/privacy';
 
 // Returns a flat list; each comment carries parent_id so the client can
 // build the nested (comment-of-comment) tree. Includes the viewer's own
@@ -62,6 +63,23 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
 
     if (!content || !content.trim()) {
       return NextResponse.json({ error: 'Comment text is required' }, { status: 400 });
+    }
+
+    // A 'message' scope block (set from Messenger) still lets the blocked
+    // person see and react to posts, but not comment - and a 'full' block
+    // (set from Profile) hides the post/comments entirely, same as viewing.
+    const post = await queryOne(
+      `SELECT id, user_id, visibility, is_deleted FROM posts WHERE id = ?`,
+      [postId]
+    );
+    if (!post || post.is_deleted) {
+      return NextResponse.json({ error: 'Post not found' }, { status: 404 });
+    }
+    if (!(await canViewPost(decoded.id, post.user_id, post.id, post.visibility))) {
+      return NextResponse.json({ error: 'Not allowed to view this post' }, { status: 403 });
+    }
+    if (post.user_id !== decoded.id && (await isMessageBlocked(decoded.id, post.user_id))) {
+      return NextResponse.json({ error: 'You cannot comment on this post' }, { status: 403 });
     }
 
     let parent: any = null;
