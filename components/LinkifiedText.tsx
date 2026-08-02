@@ -3,7 +3,6 @@
 import React from 'react';
 import { useRouter } from 'next/navigation';
 import { splitLinkSegments, internalPath, normalizeUrl } from '@/lib/linkify';
-import { Emoji } from '@/components/Emoji';
 
 export function LinkifiedText({ text, linkClassName, linkStyle }: {
   text: string;
@@ -17,7 +16,7 @@ export function LinkifiedText({ text, linkClassName, linkStyle }: {
   return (
     <>
       {segments.map((seg, i) => {
-        if (seg.type === 'text') return <Emoji key={i} as="span" text={seg.value} />;
+        if (seg.type === 'text') return <React.Fragment key={i}>{seg.value}</React.Fragment>;
         const internal = internalPath(seg.value);
         const className = linkClassName ?? 'underline underline-offset-2';
         if (internal) {

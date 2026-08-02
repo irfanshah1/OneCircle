@@ -101,6 +101,7 @@ export function ConversationList({
     <div className="flex flex-col h-full min-h-0" style={{ borderRight: '1px solid var(--oc-line)' }}>
       <div className="p-4 pb-2">
         <h1 className="font-display font-bold text-xl mb-3" style={{ color: 'var(--oc-ink)' }}>OneChat</h1>
+        {belowBranding}
         <div className="relative mb-3">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 oc-muted" />
           <input
@@ -110,29 +111,33 @@ export function ConversationList({
             className="oc-search-pill w-full pl-9 py-2 text-sm border-none"
           />
         </div>
-        {belowBranding}
 
         {!onlyArchived && (
-          <div className="flex items-center justify-between mt-1">
+          <div className="flex gap-2">
             <button
               type="button"
               onClick={() => setTab('chats')}
-              className="font-display font-bold text-lg transition-colors"
-              style={{ color: tab === 'chats' ? 'var(--oc-ink)' : 'var(--oc-ink-muted)' }}
+              className="flex-1 text-sm font-semibold py-1.5 rounded-full transition-colors"
+              style={{
+                background: tab === 'chats' ? 'var(--oc-ink)' : 'var(--oc-line)',
+                color: tab === 'chats' ? 'var(--oc-paper-raised)' : 'var(--oc-ink)',
+              }}
             >
-              Messages
+              Chats
             </button>
             <button
               type="button"
               onClick={() => setTab('requests')}
-              className="flex items-center gap-1.5 text-sm transition-colors"
+              className="flex-1 text-sm font-semibold py-1.5 rounded-full transition-colors relative"
               style={{
-                color: tab === 'requests' ? 'var(--oc-ink)' : 'var(--oc-ink-muted)',
-                fontWeight: tab === 'requests' ? 700 : 500,
+                background: tab === 'requests' ? 'var(--oc-ink)' : 'var(--oc-line)',
+                color: tab === 'requests' ? 'var(--oc-paper-raised)' : 'var(--oc-ink)',
               }}
             >
               Requests
-              {requestItems.length > 0 && <span className="oc-badge">{requestItems.length}</span>}
+              {requestItems.length > 0 && (
+                <span className="oc-badge absolute -top-1.5 -right-1.5">{requestItems.length}</span>
+              )}
             </button>
           </div>
         )}

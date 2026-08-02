@@ -404,19 +404,3 @@
   height: 100dvh;
   height: var(--app-vh, 100dvh);
 }
-
-/* --- OneChat: Twemoji, so emoji look identical to Messenger/Twitter/Discord
-   on every device instead of the visitor's OS emoji font --- */
-img.oc-emoji {
-  height: 1.2em;
-  width: 1.2em;
-  margin: 0 0.05em;
-  vertical-align: -0.2em;
-  display: inline-block;
-}
-.oc-emoji-lg img.oc-emoji {
-  height: 2.4em;
-  width: 2.4em;
-  margin: 0 0.03em;
-  vertical-align: -0.4em;
-}

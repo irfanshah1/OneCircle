@@ -68,9 +68,6 @@ interface NotificationBellProps {
   active?: boolean;
   /** Fires whenever the unread count changes, so the parent Header can reuse it (mobile menu label, aria text, etc.) without a second fetch. */
   onUnreadChange?: (count: number) => void;
-  /** 'header' (default) drops the panel down and extends left, for a
-   *  top-right trigger. 'rail' pops it rightward from a left-edge trigger. */
-  placement?: 'header' | 'rail';
 }
 
 /**
@@ -80,7 +77,7 @@ interface NotificationBellProps {
  * friend online-dots, and badge counts all in sync, dynamically, with no
  * websocket required.
  */
-export function NotificationBell({ active, onUnreadChange, placement = 'header' }: NotificationBellProps) {
+export function NotificationBell({ active, onUnreadChange }: NotificationBellProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -177,7 +174,7 @@ export function NotificationBell({ active, onUnreadChange, placement = 'header' 
 
       {open && (
         <div
-          className={`absolute w-96 max-w-[92vw] oc-card p-2 z-50 shadow-lg ${placement === 'rail' ? 'left-full ml-2 top-0' : 'right-0 top-full mt-2'}`}
+          className="absolute right-0 top-full mt-2 w-96 max-w-[92vw] oc-card p-2 z-50 shadow-lg"
           role="menu"
         >
           <div className="flex items-center justify-between px-2 py-1.5">

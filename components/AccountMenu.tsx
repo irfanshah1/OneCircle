@@ -11,14 +11,9 @@ interface AccountMenuProps {
   open: boolean;
   onClose: () => void;
   onLogout: () => void;
-  /** Where the panel opens relative to its trigger. 'header' (default) drops
-   *  down and extends left, for a trigger near the top-right of the screen;
-   *  'rail' pops upward and extends right, for a trigger pinned near the
-   *  bottom-left of the viewport (e.g. the left icon rail). */
-  placement?: 'header' | 'rail';
 }
 
-export function AccountMenu({ user, open, onClose, onLogout, placement = 'header' }: AccountMenuProps) {
+export function AccountMenu({ user, open, onClose, onLogout }: AccountMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   const { isDark, toggle } = useTheme();
 
@@ -39,7 +34,7 @@ export function AccountMenu({ user, open, onClose, onLogout, placement = 'header
   return (
     <div
       ref={ref}
-      className={`absolute w-80 oc-card p-2 z-50 shadow-lg ${placement === 'rail' ? 'left-0 bottom-full mb-2' : 'right-0 top-full mt-2'}`}
+      className="absolute right-0 top-full mt-2 w-80 oc-card p-2 z-50 shadow-lg"
       role="menu"
     >
       <Link
