@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 import { createNotification } from '@/lib/notifications';
+import { canViewPost } from '@/lib/audience';
 
 const VALID_TYPES = ['like', 'love', 'haha', 'wow', 'sad', 'angry', 'care'];
 
@@ -75,6 +76,25 @@ export async function GET(request: NextRequest, props: { params: Promise<{ comme
   const params = await props.params;
   try {
     const commentId = parseInt(params.commentId);
+
+    // Same audience check as the post & comment list routes - a comment's
+    // reactions inherit the visibility of the post it's attached to, and
+    // that was never enforced here.
+    const decoded = auth(request);
+    const viewerId = decoded?.id ?? 0;
+    const commentPost = await queryOne(
+      `SELECT p.id, p.user_id, p.visibility, p.is_deleted
+       FROM comments c JOIN posts p ON p.id = c.post_id
+       WHERE c.id = ? AND c.is_deleted = 0`,
+      [commentId]
+    );
+    if (!commentPost || commentPost.is_deleted) {
+      return NextResponse.json({ error: 'Comment not found' }, { status: 404 });
+    }
+    if (!(await canViewPost(viewerId, commentPost.user_id, commentPost.id, commentPost.visibility))) {
+      return NextResponse.json({ error: 'Not allowed to view this post' }, { status: 403 });
+    }
+
     const reactions = await query(
       `SELECT r.type, u.id AS user_id, u.username, u.display_name, u.avatar_url
        FROM reactions r JOIN users u ON r.user_id = u.id

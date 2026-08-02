@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 import { createNotification, notifyMentions } from '@/lib/notifications';
+import { canViewPost } from '@/lib/audience';
 
 // Returns a flat list; each comment carries parent_id so the client can
 // build the nested (comment-of-comment) tree. Includes the viewer's own
@@ -13,6 +14,20 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
     const token = extractTokenFromHeader(request.headers.get('authorization') || '');
     const decoded = token ? verifyToken(token) : null;
     const viewerId = decoded?.id ?? 0;
+
+    // Same audience rules as the post itself - comments on a private /
+    // friends-only / 'only_me' post were listable by anyone who knew the
+    // post id, with no check here at all.
+    const post = await queryOne(
+      `SELECT id, user_id, visibility, is_deleted FROM posts WHERE id = ?`,
+      [postId]
+    );
+    if (!post || post.is_deleted) {
+      return NextResponse.json({ error: 'Post not found' }, { status: 404 });
+    }
+    if (!(await canViewPost(viewerId, post.user_id, post.id, post.visibility))) {
+      return NextResponse.json({ error: 'Not allowed to view this post' }, { status: 403 });
+    }
 
     const comments = await query(
       `SELECT c.id, c.post_id, c.user_id, c.parent_id, c.body AS content,

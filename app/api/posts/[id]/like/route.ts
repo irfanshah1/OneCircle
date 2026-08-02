@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 import { createNotification } from '@/lib/notifications';
+import { canViewPost } from '@/lib/audience';
 
 const VALID_TYPES = ['like', 'love', 'haha', 'wow', 'sad', 'angry', 'care'];
 
@@ -128,6 +129,24 @@ export async function GET(
   const params = await props.params;
   try {
     const postId = parseInt(params.id);
+
+    // Same audience check as GET /api/posts/[id] and /reactions - without
+    // it this leaked who liked a private / friends-only / 'only_me' post
+    // to anyone who knew the id.
+    const token = extractTokenFromHeader(request.headers.get('authorization') || '');
+    const decoded = token ? verifyToken(token) : null;
+    const viewerId = decoded?.id ?? 0;
+    const post = await queryOne(
+      `SELECT id, user_id, visibility, is_deleted FROM posts WHERE id = ?`,
+      [postId]
+    );
+    if (!post || post.is_deleted) {
+      return NextResponse.json({ error: 'Post not found' }, { status: 404 });
+    }
+    if (!(await canViewPost(viewerId, post.user_id, post.id, post.visibility))) {
+      return NextResponse.json({ error: 'Not allowed to view this post' }, { status: 403 });
+    }
+
     const reactions = await query(
       `SELECT r.type, u.id AS user_id, u.username, u.display_name, u.avatar_url
        FROM reactions r
