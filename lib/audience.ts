@@ -1,5 +1,5 @@
 import { query, queryOne } from './db';
-import { areFriends } from './privacy';
+import { areFriends, isBlocked } from './privacy';
 
 export type AudienceType = 'public' | 'friends' | 'only_me' | 'specific' | 'except';
 
@@ -86,6 +86,12 @@ export async function canViewPost(
 ): Promise<boolean> {
   if (viewerId === postOwnerId) return true;
 
+  // A block hides content in both directions - the blocker shouldn't see
+  // the blocked user's posts either. This ran a fraction of a second before
+  // any visibility check below, which was previously skipped entirely: a
+  // block only affected search/suggestions, not post visibility.
+  if (await isBlocked(viewerId, postOwnerId)) return false;
+
   switch (visibility) {
     case 'public':
       return true;
@@ -117,8 +123,19 @@ export function visibilitySqlForViewer(viewerId: number) {
   // public always visible; friends visible only if areFriends (checked via EXISTS);
   // only_me visible only to owner; specific/except are included here so the
   // caller can run canViewPost() on just those rows instead of everyone.
+  // A block (either direction) hides the post from the feed entirely, same
+  // as canViewPost() enforces on a direct GET /api/posts/[id] fetch - this
+  // SQL prefilter previously had no such exclusion, so a blocked user's
+  // public/friends posts still showed up in the main feed query below.
   return {
     where: `(
+      p.user_id = ?
+      OR NOT EXISTS (
+        SELECT 1 FROM blocks bl
+        WHERE (bl.blocker_id = ? AND bl.blocked_id = p.user_id)
+           OR (bl.blocker_id = p.user_id AND bl.blocked_id = ?)
+      )
+    ) AND (
       p.visibility = 'public'
       OR p.user_id = ?
       OR (p.visibility = 'friends' AND EXISTS (
@@ -129,6 +146,6 @@ export function visibilitySqlForViewer(viewerId: number) {
           ))
       OR p.visibility IN ('specific','except')
     )`,
-    params: [viewerId, viewerId, viewerId] as any[],
+    params: [viewerId, viewerId, viewerId, viewerId, viewerId, viewerId] as any[],
   };
 }

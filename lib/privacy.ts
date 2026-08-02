@@ -21,6 +21,20 @@ export function isPrivate(profile: PrivacyProfile): boolean {
   return !!profile.is_private;
 }
 
+/** True if either user has blocked the other (block is enforced both ways,
+ *  regardless of who blocked whom). Search and friend-suggestions already
+ *  checked this; posts, DMs, and friend requests did not, which is the gap
+ *  this helper closes. */
+export async function isBlocked(userAId: number, userBId: number): Promise<boolean> {
+  if (!userAId || !userBId || userAId === userBId) return false;
+  const row = await queryOne(
+    `SELECT 1 AS x FROM blocks
+     WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)`,
+    [userAId, userBId, userBId, userAId]
+  );
+  return !!row;
+}
+
 /** Mirrors FriendRequest::areFriends() — an accepted row either direction. */
 export async function areFriends(viewerId: number, profileId: number): Promise<boolean> {
   if (!viewerId || viewerId === profileId) return viewerId === profileId;
