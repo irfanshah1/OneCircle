@@ -3,6 +3,7 @@ import { query, queryOne } from '@/lib/db';
 import { requireChatAccess } from '@/lib/chatSecurity';
 import { getConversationIdByPublicId } from '@/lib/conversations';
 import { notifyMentions } from '@/lib/notifications';
+import { isMessageBlocked } from '@/lib/privacy';
 
 const MEDIA_TYPES = ['image', 'video', 'voice', 'gif', 'sticker'];
 const SHARE_TYPES = ['post', 'reel', 'story', 'highlight', 'note', 'profile', 'event', 'circle', 'link'];
@@ -116,6 +117,21 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!conversationId) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
   const me = await assertParticipant(conversationId, decoded.id);
   if (!me) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
+
+  // getOrCreateDirectConversation() only stops a *new* DM from being
+  // created between blocked users - it never covered someone sending into
+  // a thread that already existed before the block happened. For a direct
+  // (1:1) conversation, re-check the block on every send.
+  const convoType = (await queryOne('SELECT type FROM conversations WHERE id = ?', [conversationId]))?.type;
+  if (convoType === 'direct') {
+    const other = await queryOne(
+      `SELECT user_id FROM conversation_participants WHERE conversation_id = ? AND user_id != ? AND left_at IS NULL LIMIT 1`,
+      [conversationId, decoded.id]
+    );
+    if (other && (await isMessageBlocked(decoded.id, other.user_id))) {
+      return NextResponse.json({ error: 'You cannot message this person' }, { status: 403 });
+    }
+  }
 
   const body = await request.json().catch(() => ({}));
   let {
