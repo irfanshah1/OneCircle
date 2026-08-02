@@ -103,8 +103,6 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
       await query('UPDATE comments SET reply_count = reply_count + 1 WHERE id = ?', [parent.id]);
     }
 
-    const post = await queryOne('SELECT user_id FROM posts WHERE id = ?', [postId]);
-
     if (parent && parent.user_id !== decoded.id) {
       createNotification({
         recipientId: parent.user_id,
