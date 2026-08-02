@@ -103,6 +103,10 @@ export default function ProfilePage() {
     useCallback(async () => {
       const res = await fetch(`/api/users/${params.username}`, { headers: authHeaders() });
       if (res.status === 404) return { __notFound: true };
+      if (res.status === 403) {
+        const body = await res.json().catch(() => ({}));
+        if (body.code === 'NOT_AVAILABLE') return { __notAvailable: true };
+      }
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         console.error(`Profile fetch failed (${res.status}):`, body);
@@ -227,6 +231,23 @@ export default function ProfilePage() {
       if (!res.ok) throw new Error('Failed to update friend status');
     });
 
+  // Blocking from the profile ("OneCircle" block) is the full block - it
+  // hides the profile and its posts in both directions, not just chat.
+  // After it succeeds there's nothing left this viewer is allowed to see,
+  // so send them back to the feed instead of leaving them on a profile
+  // that would otherwise 403 on refresh.
+  const blockFromProfile = () =>
+    runAction(async () => {
+      if (!window.confirm(`Block ${profile!.display_name}? They won't be able to see your profile, posts, or message you.`)) return;
+      const res = await fetch(`/api/users/${profile!.id}/block`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ scope: 'full' }),
+      });
+      if (!res.ok) throw new Error('Failed to block user');
+      router.push('/');
+    });
+
   const respondToRequest = (action: 'accept' | 'decline') =>
     runAction(async () => {
       const res = await fetch(`/api/friend-requests/${profile!.viewer.friendRequestId}`, {
@@ -286,18 +307,21 @@ export default function ProfilePage() {
     return null;
   }
 
-  if (profile?.__notFound || profileFetchError || !profile) {
+  if (profile?.__notFound || profile?.__notAvailable || profileFetchError || !profile) {
     const isRealNotFound = profile?.__notFound === true;
+    const isNotAvailable = profile?.__notAvailable === true;
     return (
       <div className="min-h-screen" style={{ background: 'var(--oc-paper)' }}>
         <Header user={currentUser} onLogout={handleLogout} />
         <main className="max-w-2xl mx-auto px-4 py-16 text-center">
           <p className="oc-muted">
-            {isRealNotFound
-              ? 'That profile does not exist.'
-              : `Couldn't load this profile: ${profileFetchError || 'unknown error'}`}
+            {isNotAvailable
+              ? 'Person is not available for you.'
+              : isRealNotFound
+                ? 'That profile does not exist.'
+                : `Couldn't load this profile: ${profileFetchError || 'unknown error'}`}
           </p>
-          {!isRealNotFound && (
+          {!isRealNotFound && !isNotAvailable && (
             <button onClick={() => refreshProfile()} className="oc-btn-ghost px-4 py-2 text-sm mt-4">
               Try again
             </button>
@@ -389,6 +413,9 @@ export default function ProfilePage() {
                         <MessageCircle size={14} /> Message
                       </button>
                     )}
+                    <button disabled={actionBusy} onClick={blockFromProfile} className="oc-btn-ghost px-4 py-2 text-sm text-red-600">
+                      Block
+                    </button>
                   </>
                 )}
               </div>

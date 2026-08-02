@@ -3,7 +3,8 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { ArrowLeft, MoreVertical, Pin, BellOff, Bell, Archive, ArchiveRestore, Trash2, Search, X } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { ArrowLeft, MoreVertical, Pin, BellOff, Bell, Archive, ArchiveRestore, Trash2, Search, X, Ban } from 'lucide-react';
 import { chatFetch } from '@/lib/chatDevice';
 import { dateSeparatorLabel } from '@/lib/chatTime';
 import { useActiveStatus } from '@/lib/activeStatus';
@@ -35,6 +36,7 @@ const messagesCache = new Map<string, ChatMessage[]>();
 const detailCache = new Map<string, ConversationDetail>();
 
 export function ChatWindow({ conversationId }: { conversationId: string }) {
+  const router = useRouter();
   const [detail, setDetail] = useState<ConversationDetail | null>(() => detailCache.get(conversationId) || null);
   const [messages, setMessages] = useState<ChatMessage[]>(() => messagesCache.get(conversationId) || []);
   const [loading, setLoading] = useState(() => !messagesCache.has(conversationId));
@@ -251,6 +253,26 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
     setMenuOpen(false);
   };
 
+  // Messenger-scope block: only messaging + commenting stop working -
+  // profile and posts stay visible/reactable on both sides. This is
+  // deliberately separate from the full block on the profile page.
+  const blockFromMessenger = async () => {
+    if (detail.type !== 'direct' || !detail.otherUser) return;
+    if (
+      !confirm(
+        `Block ${detail.otherUser.displayName || detail.otherUser.username} from messaging you? They'll still be able to see your profile and posts.`
+      )
+    )
+      return;
+    await fetch(`/api/users/${detail.otherUser.id}/block`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scope: 'message' }),
+    });
+    setMenuOpen(false);
+    router.push('/messages');
+  };
+
   const runSearch = async (q: string) => {
     setSearchQuery(q);
     const { res } = await chatFetch(`/api/conversations/${conversationId}/search?q=${encodeURIComponent(q)}`);
@@ -327,6 +349,11 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
               <button className="oc-btn-ghost w-full text-left px-3 py-2 text-sm flex items-center gap-2" onClick={() => updateSettings({ markUnread: true })}>
                 Mark as unread
               </button>
+              {detail.type === 'direct' && detail.otherUser && (
+                <button className="oc-btn-ghost w-full text-left px-3 py-2 text-sm flex items-center gap-2" style={{ color: 'var(--oc-danger)' }} onClick={blockFromMessenger}>
+                  <Ban size={15} /> Block {detail.otherUser.displayName || detail.otherUser.username}
+                </button>
+              )}
               <button className="oc-btn-ghost w-full text-left px-3 py-2 text-sm flex items-center gap-2" style={{ color: 'var(--oc-danger)' }} onClick={deleteConversation}>
                 <Trash2 size={15} /> Delete conversation
               </button>
