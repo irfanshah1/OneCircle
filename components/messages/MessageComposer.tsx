@@ -3,6 +3,7 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { Smile, Mic, Image as ImageIcon, Send, X, Square, Eye, Plus, Sticker as StickerIcon, Clapperboard, Search } from 'lucide-react';
 import { chatFetch, chatHeaders } from '@/lib/chatDevice';
+import { FORMAT_COMMANDS } from '@/lib/formatText';
 import type { ChatMessage } from './MessageBubble';
 
 interface EmojiEntry { character: string; unicodeName: string; slug: string; group: string; subGroup: string }
@@ -35,7 +36,9 @@ export function MessageComposer({
   const [recording, setRecording] = useState(false);
   const [viewOnce, setViewOnce] = useState(false);
   const [sending, setSending] = useState(false);
+  const [formatMenuIndex, setFormatMenuIndex] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const textInputRef = useRef<HTMLInputElement>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const composerRef = useRef<HTMLDivElement>(null);
@@ -193,6 +196,49 @@ export function MessageComposer({
     setRecording(false);
   };
 
+  // Slash-command text formatter: typing "/" as the start of the message
+  // (optionally followed by letters to filter, e.g. "/bo") pops up a list
+  // of formatting options. Picking one drops in the markdown-lite template
+  // with the placeholder text pre-selected so the user can just type over it.
+  const slashMatch = /^\/(\w*)$/.exec(text);
+  const formatMatches = slashMatch
+    ? FORMAT_COMMANDS.filter((c) => c.cmd.slice(1).startsWith(slashMatch[1].toLowerCase()))
+    : [];
+  const formatMenuOpen = formatMatches.length > 0;
+
+  useEffect(() => {
+    if (formatMenuOpen) setFormatMenuIndex(0);
+  }, [formatMenuOpen, text]);
+
+  const applyFormatCommand = (cmd: (typeof FORMAT_COMMANDS)[number]) => {
+    const [open, close] = cmd.wrap;
+    const placeholder = 'text';
+    setText(`${open}${placeholder}${close}`);
+    requestAnimationFrame(() => {
+      const el = textInputRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(open.length, open.length + placeholder.length);
+      }
+    });
+  };
+
+  const onComposerKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!formatMenuOpen) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setFormatMenuIndex((i) => (i + 1) % formatMatches.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setFormatMenuIndex((i) => (i - 1 + formatMatches.length) % formatMatches.length);
+    } else if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault();
+      applyFormatCommand(formatMatches[formatMenuIndex]);
+    } else if (e.key === 'Escape') {
+      setText('');
+    }
+  };
+
   return (
     <div ref={composerRef} className="border-t p-2.5 sm:p-3 shrink-0" style={{ borderColor: 'var(--oc-line)' }}>
       {replyTo && (
@@ -336,6 +382,30 @@ export function MessageComposer({
         </div>
       )}
 
+      {formatMenuOpen && (
+        <div
+          className="rounded-2xl mb-2 overflow-hidden p-1"
+          style={{ background: 'var(--oc-paper-raised)', boxShadow: '0 4px 20px rgba(0,0,0,0.08)', border: '1px solid var(--oc-line)' }}
+        >
+          {formatMatches.map((c, i) => (
+            <button
+              key={c.cmd}
+              type="button"
+              className="flex items-center justify-between w-full px-3 py-2 rounded-xl text-sm text-left"
+              style={{ background: i === formatMenuIndex ? 'var(--oc-paper)' : 'transparent', color: 'var(--oc-ink)' }}
+              onMouseEnter={() => setFormatMenuIndex(i)}
+              onClick={() => applyFormatCommand(c)}
+            >
+              <span className="flex items-center gap-2">
+                <span className="oc-muted text-xs w-16 shrink-0">{c.cmd}</span>
+                {c.label}
+              </span>
+              <span className="oc-muted text-xs">{c.example}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       <form onSubmit={submitText} className="flex items-center gap-1 sm:gap-2">
         <input ref={fileInputRef} type="file" accept="image/*,video/*" multiple hidden onChange={onFilesChosen} />
 
@@ -354,12 +424,14 @@ export function MessageComposer({
         </button>
 
         <input
+          ref={textInputRef}
           value={text}
           onChange={(e) => {
             setText(e.target.value);
             onTyping();
           }}
-          placeholder={viewOnce ? 'View-once message…' : 'Message…'}
+          onKeyDown={onComposerKeyDown}
+          placeholder={viewOnce ? 'View-once message… (try "/" for formatting)' : 'Message… (try "/" for formatting)'}
           className="oc-input flex-1 py-2 min-w-0"
         />
 

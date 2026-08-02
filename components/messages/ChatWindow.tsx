@@ -4,13 +4,14 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, MoreVertical, Pin, BellOff, Bell, Archive, ArchiveRestore, Trash2, Search, X, Ban } from 'lucide-react';
+import { ArrowLeft, Pin, Info } from 'lucide-react';
 import { chatFetch } from '@/lib/chatDevice';
 import { dateSeparatorLabel } from '@/lib/chatTime';
 import { useActiveStatus } from '@/lib/activeStatus';
 import { MessageBubble, type ChatMessage } from './MessageBubble';
 import { MessageComposer } from './MessageComposer';
 import { ForwardModal } from './ForwardModal';
+import { ChatDetailsPanel, CHAT_THEMES } from './ChatDetailsPanel';
 
 interface ConversationDetail {
   id: string;
@@ -19,6 +20,8 @@ interface ConversationDetail {
   avatarUrl: string | null;
   otherUser: { id: number; username: string; displayName: string; avatarUrl: string | null; lastActiveAt: string | null } | null;
   settings: { isMuted: boolean; isArchived: boolean; isPinned: boolean };
+  nickname: string | null;
+  chatTheme: string | null;
   pinnedMessages: { id: number; body: string | null; message_type: string }[];
 }
 
@@ -46,10 +49,7 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
   const [forwardMessage, setForwardMessage] = useState<ChatMessage | null>(null);
   const [editMessage, setEditMessage] = useState<ChatMessage | null>(null);
   const [editText, setEditText] = useState('');
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [typingUsers, setTypingUsers] = useState<{ userId: number; displayName: string }[]>([]);
   const [viewOnceMedia, setViewOnceMedia] = useState<{ url: string; type: string } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -243,14 +243,13 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
       body: JSON.stringify(patch),
     });
     loadDetail();
-    setMenuOpen(false);
   };
 
   const deleteConversation = async () => {
     if (!confirm('Delete this conversation? It will only be removed for you.')) return;
     await chatFetch(`/api/conversations/${conversationId}`, { method: 'DELETE' });
     setMessages([]);
-    setMenuOpen(false);
+    setDetailsOpen(false);
   };
 
   // Messenger-scope block: only messaging + commenting stop working -
@@ -269,14 +268,8 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ scope: 'message' }),
     });
-    setMenuOpen(false);
+    setDetailsOpen(false);
     router.push('/messages');
-  };
-
-  const runSearch = async (q: string) => {
-    setSearchQuery(q);
-    const { res } = await chatFetch(`/api/conversations/${conversationId}/search?q=${encodeURIComponent(q)}`);
-    if (res.ok) setSearchResults(await res.json());
   };
 
   const { online, label: activeLabel } = useActiveStatus(detail?.otherUser?.lastActiveAt);
@@ -289,8 +282,9 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
     );
   }
 
-  const title = detail.type === 'direct' ? detail.otherUser?.displayName || detail.otherUser?.username : detail.title;
+  const title = detail.nickname || (detail.type === 'direct' ? detail.otherUser?.displayName || detail.otherUser?.username : detail.title);
   const avatar = (detail.type === 'direct' ? detail.otherUser?.avatarUrl : detail.avatarUrl) || '/placeholder-user.svg';
+  const activeTheme = detail.chatTheme ? CHAT_THEMES.find((t) => t.id === detail.chatTheme) : null;
 
   const statusText =
     typingUsers.length > 0 ? (
@@ -307,7 +301,10 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
   let lastDateLabel = '';
 
   return (
-    <div className="flex-1 flex flex-col h-full min-h-0 min-w-0">
+    <div
+      className="flex-1 flex flex-col h-full min-h-0 min-w-0 relative overflow-hidden"
+      style={activeTheme ? ({ '--oc-chat-mine': activeTheme.mine } as React.CSSProperties) : undefined}
+    >
       <div className="flex items-center justify-between px-3 sm:px-4 py-3 shrink-0" style={{ borderBottom: '1px solid var(--oc-line)' }}>
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <Link href="/messages" className="md:hidden oc-btn-ghost p-1.5 rounded-full shrink-0">
@@ -329,36 +326,14 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
           </div>
         </div>
         <div className="flex items-center gap-1 relative shrink-0">
-          <button className="oc-btn-ghost p-2 rounded-full" onClick={() => setSearchOpen((v) => !v)}>
-            <Search size={18} />
+          <button
+            className="oc-btn-ghost p-2 rounded-full"
+            onClick={() => setDetailsOpen((v) => !v)}
+            title="Chat details"
+            style={{ color: detailsOpen ? 'var(--oc-violet)' : undefined }}
+          >
+            <Info size={20} />
           </button>
-          <button className="oc-btn-ghost p-2 rounded-full" onClick={() => setMenuOpen((v) => !v)}>
-            <MoreVertical size={18} />
-          </button>
-          {menuOpen && (
-            <div className="absolute right-0 top-full mt-1 w-52 rounded-xl shadow-lg z-30 p-1" style={{ background: 'var(--oc-paper-raised)', border: '1px solid var(--oc-line)' }}>
-              <button className="oc-btn-ghost w-full text-left px-3 py-2 text-sm flex items-center gap-2" onClick={() => updateSettings({ mute: !detail.settings.isMuted })}>
-                {detail.settings.isMuted ? <Bell size={15} /> : <BellOff size={15} />} {detail.settings.isMuted ? 'Unmute' : 'Mute'}
-              </button>
-              <button className="oc-btn-ghost w-full text-left px-3 py-2 text-sm flex items-center gap-2" onClick={() => updateSettings({ pinChat: !detail.settings.isPinned })}>
-                <Pin size={15} /> {detail.settings.isPinned ? 'Unpin chat' : 'Pin chat'}
-              </button>
-              <button className="oc-btn-ghost w-full text-left px-3 py-2 text-sm flex items-center gap-2" onClick={() => updateSettings({ archive: !detail.settings.isArchived })}>
-                {detail.settings.isArchived ? <ArchiveRestore size={15} /> : <Archive size={15} />} {detail.settings.isArchived ? 'Unarchive' : 'Archive'}
-              </button>
-              <button className="oc-btn-ghost w-full text-left px-3 py-2 text-sm flex items-center gap-2" onClick={() => updateSettings({ markUnread: true })}>
-                Mark as unread
-              </button>
-              {detail.type === 'direct' && detail.otherUser && (
-                <button className="oc-btn-ghost w-full text-left px-3 py-2 text-sm flex items-center gap-2" style={{ color: 'var(--oc-danger)' }} onClick={blockFromMessenger}>
-                  <Ban size={15} /> Block {detail.otherUser.displayName || detail.otherUser.username}
-                </button>
-              )}
-              <button className="oc-btn-ghost w-full text-left px-3 py-2 text-sm flex items-center gap-2" style={{ color: 'var(--oc-danger)' }} onClick={deleteConversation}>
-                <Trash2 size={15} /> Delete conversation
-              </button>
-            </div>
-          )}
         </div>
       </div>
 
@@ -368,29 +343,6 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
           {detail.pinnedMessages.map((p) => (
             <span key={p.id} className="truncate max-w-[200px] oc-muted">{p.body || `a ${p.message_type}`}</span>
           ))}
-        </div>
-      )}
-
-      {searchOpen && (
-        <div className="px-4 py-2 shrink-0" style={{ borderBottom: '1px solid var(--oc-line)' }}>
-          <div className="flex items-center gap-2">
-            <input
-              autoFocus
-              value={searchQuery}
-              onChange={(e) => runSearch(e.target.value)}
-              placeholder="Search in this chat"
-              className="oc-input flex-1 py-1.5 text-sm"
-            />
-            <button onClick={() => { setSearchOpen(false); setSearchResults([]); setSearchQuery(''); }}><X size={16} /></button>
-          </div>
-          {searchQuery && (
-            <div className="mt-2 max-h-40 overflow-y-auto space-y-1">
-              {searchResults.map((r) => (
-                <div key={r.id} className="text-xs oc-muted truncate">{r.body || `a ${r.type}`}</div>
-              ))}
-              {searchResults.length === 0 && <p className="text-xs oc-muted">No matches.</p>}
-            </div>
-          )}
         </div>
       )}
 
@@ -451,6 +403,19 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
         }}
         onTyping={onTyping}
       />
+
+      {detailsOpen && (
+        <ChatDetailsPanel
+          conversationId={conversationId}
+          detail={detail}
+          onClose={() => setDetailsOpen(false)}
+          onUpdateSettings={updateSettings}
+          onBlock={blockFromMessenger}
+          onDeleteConversation={deleteConversation}
+          onThemeChange={(chatTheme) => setDetail((d) => (d ? { ...d, chatTheme } : d))}
+          onNicknameChange={(nickname) => setDetail((d) => (d ? { ...d, nickname } : d))}
+        />
+      )}
 
       {forwardMessage && (
         <ForwardModal

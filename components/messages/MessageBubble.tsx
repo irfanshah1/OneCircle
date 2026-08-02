@@ -6,6 +6,7 @@ import {
   Check, CheckCheck, Pin, Reply, Forward, Copy, Trash2, Pencil, Eye, Play, MoreHorizontal, SmilePlus,
 } from 'lucide-react';
 import { LinkifiedText } from '@/components/LinkifiedText';
+import { FormattedText } from '@/components/FormattedText';
 import { LinkPreviewCard } from '@/components/LinkPreviewCard';
 import { extractFirstUrl } from '@/lib/linkify';
 
@@ -230,7 +231,7 @@ export function MessageBubble({
                 <p className="text-4xl leading-tight">{message.body}</p>
               ) : (
                 <p className="text-sm whitespace-pre-wrap break-words">
-                  <LinkifiedText
+                  <FormattedText
                     text={message.body || ''}
                     linkStyle={{ color: message.isMine ? '#fff' : 'var(--oc-chat-mine)', textDecorationColor: message.isMine ? 'rgba(255,255,255,0.6)' : undefined }}
                   />
