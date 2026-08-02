@@ -11,6 +11,7 @@ interface Summary {
   avatarUrl: string | null;
   friendStatus: 'self' | 'friends' | 'incoming_pending' | 'outgoing_pending' | 'none';
   isBlocked: boolean;
+  isMessageBlocked: boolean;
   mutualCount: number;
   mutualPreview: { id: number; display_name: string; avatar_url: string | null }[];
 }
@@ -179,12 +180,14 @@ export function ProfileHoverCard({
                       <UserCheck size={16} /> Respond
                     </button>
                   )}
-                  <Link
-                    href={`/messages/${summary.username}`}
-                    className="flex-1 flex items-center justify-center gap-1.5 bg-gray-100 text-gray-700 font-semibold text-sm rounded-md py-1.5"
-                  >
-                    <MessageCircle size={16} /> Message
-                  </Link>
+                  {!summary.isMessageBlocked && (
+                    <Link
+                      href={`/messages/${summary.username}`}
+                      className="flex-1 flex items-center justify-center gap-1.5 bg-gray-100 text-gray-700 font-semibold text-sm rounded-md py-1.5"
+                    >
+                      <MessageCircle size={16} /> Message
+                    </Link>
+                  )}
                 </div>
               )}
             </>
