@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { LinkifiedText } from '@/components/LinkifiedText';
 import { LinkPreviewCard } from '@/components/LinkPreviewCard';
+import { Emoji } from '@/components/Emoji';
 import { extractFirstUrl } from '@/lib/linkify';
 
 export interface ChatMessage {
@@ -54,7 +55,8 @@ function ReactionPill({ emoji, count, justAdded }: { emoji: string; count: numbe
       className={`text-xs rounded-full px-1.5 py-0.5 -mt-2 relative z-10 shadow-sm ${justAdded ? 'oc-reaction-pop' : ''}`}
       style={{ background: 'var(--oc-paper)', border: '1px solid var(--oc-line)' }}
     >
-      {emoji} {count > 1 ? count : ''}
+      <Emoji as="span" text={emoji} />
+      {count > 1 ? ` ${count}` : ''}
     </span>
   );
 }
@@ -227,7 +229,7 @@ export function MessageBubble({
           >
             {message.type === 'text' && (
               emojiOnly ? (
-                <p className="text-4xl leading-tight">{message.body}</p>
+                <Emoji as="p" className="oc-emoji-lg leading-tight" text={message.body || ''} />
               ) : (
                 <p className="text-sm whitespace-pre-wrap break-words">
                   <LinkifiedText
@@ -373,7 +375,7 @@ export function MessageBubble({
           >
             {REACTION_EMOJI.map((emoji) => (
               <button key={emoji} type="button" className="text-lg oc-emoji-btn" onClick={() => react(emoji)}>
-                {emoji}
+                <Emoji as="span" text={emoji} />
               </button>
             ))}
           </div>

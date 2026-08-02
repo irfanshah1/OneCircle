@@ -3,6 +3,7 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { Smile, Mic, Image as ImageIcon, Send, X, Square, Eye, Plus, Sticker as StickerIcon, Clapperboard, Search } from 'lucide-react';
 import { chatFetch, chatHeaders } from '@/lib/chatDevice';
+import { Emoji } from '@/components/Emoji';
 import type { ChatMessage } from './MessageBubble';
 
 interface EmojiEntry { character: string; unicodeName: string; slug: string; group: string; subGroup: string }
@@ -272,7 +273,7 @@ export function MessageComposer({
               .slice(0, 400)
               .map((e, i) => (
                 <button key={`${e.slug}-${i}`} type="button" title={e.unicodeName} className="text-xl oc-emoji-btn" onClick={() => setText((t) => t + e.character)}>
-                  {e.character}
+                  <Emoji as="span" text={e.character} />
                 </button>
               ))}
           </div>
