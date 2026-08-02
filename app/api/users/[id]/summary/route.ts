@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
+import { getBlockScope } from '@/lib/privacy';
 
 async function resolveUserId(idOrUsername: string): Promise<number | null> {
   if (/^\d+$/.test(idOrUsername)) return parseInt(idOrUsername, 10);
@@ -28,6 +29,7 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
 
     let friendStatus: 'self' | 'friends' | 'incoming_pending' | 'outgoing_pending' | 'none' = 'none';
     let isBlocked = false;
+    let isMessageBlocked = false;
 
     if (viewerId === userId) {
       friendStatus = 'self';
@@ -45,11 +47,12 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
         }
       }
 
-      const blocked = await queryOne(
-        'SELECT id FROM blocks WHERE blocker_id = ? AND blocked_id = ?',
-        [viewerId, userId]
-      );
-      isBlocked = !!blocked;
+      // Checks both directions and both scopes now - this used to only ask
+      // "did I block them" with no scope, so it never reflected a full
+      // block set the other way, or a Messenger-only block at all.
+      const scope = await getBlockScope(viewerId, userId);
+      isBlocked = scope === 'full';
+      isMessageBlocked = scope !== null;
     }
 
     // Mutual friends: viewer's accepted friends intersected with this user's accepted friends.
@@ -93,6 +96,7 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
       avatarUrl: user.avatar_url,
       friendStatus,
       isBlocked,
+      isMessageBlocked,
       mutualCount,
       mutualPreview,
     });
