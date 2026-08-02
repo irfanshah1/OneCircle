@@ -3,7 +3,7 @@
 import React, { useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
-import { Header } from '@/components/Header';
+import { MessagesRail } from '@/components/messages/MessagesRail';
 import { PinGate } from '@/components/messages/PinGate';
 import { ConversationList } from '@/components/messages/ConversationList';
 import { NotesTray } from '@/components/messages/NotesTray';
@@ -16,6 +16,11 @@ import { useAppViewportHeight } from '@/lib/useAppViewportHeight';
 // layout keeps them mounted across navigation; only the chat pane itself
 // (children - ChatWindow, keyed by conversationId) swaps out, exactly like a
 // real chat app.
+//
+// The screen is laid out full-bleed, Instagram-Direct style: a slim left
+// icon rail (MessagesRail) instead of the horizontal top Header, with the
+// conversation list and chat pane filling the rest of the viewport edge to
+// edge - no centered card, no max-width, no outer margin.
 export default function MessagesLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -34,12 +39,12 @@ export default function MessagesLayout({ children }: { children: React.ReactNode
   const activeId = match ? match[1] : undefined;
 
   return (
-    <div className="oc-app-height flex flex-col" style={{ background: 'var(--oc-paper)' }}>
-      <Header user={user} onLogout={() => { logout(); router.push('/login'); }} />
-      <div className="flex-1 flex min-h-0 max-w-5xl mx-auto w-full oc-card my-0 md:my-4 overflow-hidden">
+    <div className="oc-app-height flex" style={{ background: 'var(--oc-paper)' }}>
+      <MessagesRail user={user} onLogout={() => { logout(); router.push('/login'); }} />
+      <div className="flex-1 flex min-h-0 min-w-0">
         <PinGate>
           <div className="flex w-full h-full min-h-0">
-            <div className={activeId ? 'hidden md:block w-80 shrink-0 h-full min-h-0' : 'w-full md:w-80 shrink-0 h-full min-h-0'}>
+            <div className={activeId ? 'hidden md:block w-[360px] shrink-0 h-full min-h-0' : 'w-full md:w-[360px] shrink-0 h-full min-h-0'}>
               <ConversationList activeId={activeId} belowBranding={<NotesTray currentUserId={user.id} />} />
             </div>
             {activeId ? (
