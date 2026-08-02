@@ -45,6 +45,20 @@ function ThemeSwatch({ theme, selected, onClick }: { theme: ChatTheme; selected:
   );
 }
 
+function Row({ icon, label, danger, onClick }: { icon: React.ReactNode; label: React.ReactNode; danger?: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className={`oc-details-row ${danger ? 'oc-details-row--danger' : ''}`}
+      style={danger ? { color: 'var(--oc-danger)' } : undefined}
+      onClick={onClick}
+    >
+      <span className="oc-details-icon">{icon}</span>
+      <span className="truncate">{label}</span>
+    </button>
+  );
+}
+
 interface DetailShape {
   id: string;
   type: 'direct' | 'group';
@@ -131,11 +145,8 @@ export function ChatDetailsPanel({
     </div>
   );
 
-  return (
-    <div
-      className="absolute top-0 right-0 h-full w-full sm:w-[320px] flex flex-col z-40 oc-details-slide-in"
-      style={{ background: 'var(--oc-paper-raised)', borderLeft: '1px solid var(--oc-line)' }}
-    >
+  const panelBody = (
+    <>
       {tab === 'main' && (
         <>
           <Header title="Details" />
@@ -149,55 +160,38 @@ export function ChatDetailsPanel({
             </div>
 
             <div className="py-2">
-              <button className="oc-btn-ghost w-full text-left px-4 py-2.5 text-sm flex items-center gap-3" onClick={() => setTab('search')}>
-                <Search size={16} /> Search in conversation
-              </button>
+              <Row icon={<Search size={16} />} label="Search in conversation" onClick={() => setTab('search')} />
               {detail.type === 'direct' && (
-                <button className="oc-btn-ghost w-full text-left px-4 py-2.5 text-sm flex items-center gap-3" onClick={() => setTab('nickname')}>
-                  <Pencil size={16} /> Nickname
-                </button>
+                <Row icon={<Pencil size={16} />} label="Nickname" onClick={() => setTab('nickname')} />
               )}
-              <button className="oc-btn-ghost w-full text-left px-4 py-2.5 text-sm flex items-center gap-3" onClick={() => setTab('theme')}>
-                <Palette size={16} /> Theme
-              </button>
-              <button className="oc-btn-ghost w-full text-left px-4 py-2.5 text-sm flex items-center gap-3" onClick={() => setTab('media')}>
-                <ImageIcon size={16} /> Media, files &amp; links
-              </button>
+              <Row icon={<Palette size={16} />} label="Theme" onClick={() => setTab('theme')} />
+              <Row icon={<ImageIcon size={16} />} label="Media, files & links" onClick={() => setTab('media')} />
             </div>
 
             <div className="py-2" style={{ borderTop: '1px solid var(--oc-line)' }}>
-              <button
-                className="oc-btn-ghost w-full text-left px-4 py-2.5 text-sm flex items-center gap-3"
+              <Row
+                icon={detail.settings.isMuted ? <Bell size={16} /> : <BellOff size={16} />}
+                label={`${detail.settings.isMuted ? 'Unmute' : 'Mute'} notifications`}
                 onClick={() => onUpdateSettings({ mute: !detail.settings.isMuted })}
-              >
-                {detail.settings.isMuted ? <Bell size={16} /> : <BellOff size={16} />} {detail.settings.isMuted ? 'Unmute' : 'Mute'} notifications
-              </button>
-              <button
-                className="oc-btn-ghost w-full text-left px-4 py-2.5 text-sm flex items-center gap-3"
+              />
+              <Row
+                icon={<Pin size={16} />}
+                label={detail.settings.isPinned ? 'Unpin chat' : 'Pin chat'}
                 onClick={() => onUpdateSettings({ pinChat: !detail.settings.isPinned })}
-              >
-                <Pin size={16} /> {detail.settings.isPinned ? 'Unpin chat' : 'Pin chat'}
-              </button>
-              <button
-                className="oc-btn-ghost w-full text-left px-4 py-2.5 text-sm flex items-center gap-3"
+              />
+              <Row
+                icon={detail.settings.isArchived ? <ArchiveRestore size={16} /> : <Archive size={16} />}
+                label={detail.settings.isArchived ? 'Unarchive' : 'Archive'}
                 onClick={() => onUpdateSettings({ archive: !detail.settings.isArchived })}
-              >
-                {detail.settings.isArchived ? <ArchiveRestore size={16} /> : <Archive size={16} />} {detail.settings.isArchived ? 'Unarchive' : 'Archive'}
-              </button>
-              <button className="oc-btn-ghost w-full text-left px-4 py-2.5 text-sm flex items-center gap-3" onClick={() => onUpdateSettings({ markUnread: true })}>
-                Mark as unread
-              </button>
+              />
+              <Row icon={<span className="text-xs font-semibold">•</span>} label="Mark as unread" onClick={() => onUpdateSettings({ markUnread: true })} />
             </div>
 
             <div className="py-2" style={{ borderTop: '1px solid var(--oc-line)' }}>
               {detail.type === 'direct' && detail.otherUser && (
-                <button className="oc-btn-ghost w-full text-left px-4 py-2.5 text-sm flex items-center gap-3" style={{ color: 'var(--oc-danger)' }} onClick={onBlock}>
-                  <Ban size={16} /> Block {detail.otherUser.displayName || detail.otherUser.username}
-                </button>
+                <Row icon={<Ban size={16} />} label={`Block ${detail.otherUser.displayName || detail.otherUser.username}`} danger onClick={onBlock} />
               )}
-              <button className="oc-btn-ghost w-full text-left px-4 py-2.5 text-sm flex items-center gap-3" style={{ color: 'var(--oc-danger)' }} onClick={onDeleteConversation}>
-                <Trash2 size={16} /> Delete conversation
-              </button>
+              <Row icon={<Trash2 size={16} />} label="Delete conversation" danger onClick={onDeleteConversation} />
             </div>
           </div>
         </>
@@ -301,6 +295,26 @@ export function ChatDetailsPanel({
           </div>
         </>
       )}
-    </div>
+    </>
+  );
+
+  return (
+    <>
+      {/* Desktop/tablet: a real third column that shares space with the
+          chat area, so opening it shrinks the conversation instead of
+          covering it. */}
+      <div
+        className="hidden sm:flex sm:w-[320px] h-full flex-col shrink-0 oc-details-slide-in"
+        style={{ background: 'var(--oc-paper-raised)', borderLeft: '1px solid var(--oc-line)' }}
+      >
+        {panelBody}
+      </div>
+
+      {/* Mobile: not enough width for a 3rd column, so it takes over the
+          full screen instead, like a native settings sheet. */}
+      <div className="sm:hidden fixed inset-0 z-40 flex flex-col oc-details-slide-in" style={{ background: 'var(--oc-paper-raised)' }}>
+        {panelBody}
+      </div>
+    </>
   );
 }

@@ -301,10 +301,11 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
   let lastDateLabel = '';
 
   return (
-    <div
-      className="flex-1 flex flex-col h-full min-h-0 min-w-0 relative overflow-hidden"
-      style={activeTheme ? ({ '--oc-chat-mine': activeTheme.mine } as React.CSSProperties) : undefined}
-    >
+    <div className="flex-1 flex h-full min-h-0 min-w-0 overflow-hidden">
+      <div
+        className="flex-1 flex flex-col h-full min-h-0 min-w-0"
+        style={activeTheme ? ({ '--oc-chat-mine': activeTheme.mine } as React.CSSProperties) : undefined}
+      >
       <div className="flex items-center justify-between px-3 sm:px-4 py-3 shrink-0" style={{ borderBottom: '1px solid var(--oc-line)' }}>
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <Link href="/messages" className="md:hidden oc-btn-ghost p-1.5 rounded-full shrink-0">
@@ -403,6 +404,7 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
         }}
         onTyping={onTyping}
       />
+      </div>
 
       {detailsOpen && (
         <ChatDetailsPanel

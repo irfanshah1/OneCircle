@@ -296,6 +296,36 @@
 }
 .oc-btn-ghost:hover { background: var(--oc-line); }
 
+/* Flat, industry-standard settings-list row (Details panel) - no per-row
+   pill border, just a hover fill and a muted icon chip, like a native
+   iOS/Messenger settings sheet. */
+.oc-details-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 16px;
+  text-align: left;
+  background: transparent;
+  color: var(--oc-ink);
+  font-size: 0.875rem;
+  transition: background-color 120ms ease;
+}
+.oc-details-row:hover { background: var(--oc-paper); }
+.oc-details-row:active { background: var(--oc-line); }
+.oc-details-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9999px;
+  background: var(--oc-paper);
+  color: var(--oc-ink-muted);
+  flex-shrink: 0;
+}
+.oc-details-row--danger .oc-details-icon { color: var(--oc-danger); }
+
 .oc-btn-danger {
   background: transparent;
   color: var(--oc-danger);
