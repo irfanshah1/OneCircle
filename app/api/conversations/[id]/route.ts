@@ -58,6 +58,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       isArchived: !!me.is_archived,
       isPinned: !!me.is_pinned,
     },
+    // Private, per-viewer only - a nickname I set for the other person and
+    // a bubble theme I picked for this thread. Never visible to them.
+    nickname: me.nickname || null,
+    chatTheme: me.chat_theme || null,
     pinnedMessages,
   });
 }
@@ -97,6 +101,14 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   // from the Requests tab to the primary inbox for this participant.
   if (body.acceptRequest === true) {
     updates.push('is_request = 0');
+  }
+  if (typeof body.nickname === 'string') {
+    updates.push('nickname = ?');
+    values.push(body.nickname.trim().slice(0, 50) || null);
+  }
+  if (typeof body.chatTheme === 'string') {
+    updates.push('chat_theme = ?');
+    values.push(body.chatTheme.slice(0, 20) || null);
   }
 
   if (updates.length === 0) {

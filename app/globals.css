@@ -367,6 +367,12 @@
 }
 .oc-picker-in { animation: oc-picker-in 140ms ease-out; transform-origin: bottom left; }
 
+@keyframes oc-details-slide-in {
+  0%   { transform: translateX(100%); }
+  100% { transform: translateX(0); }
+}
+.oc-details-slide-in { animation: oc-details-slide-in 200ms ease-out; box-shadow: -8px 0 24px rgba(0,0,0,0.08); }
+
 .oc-emoji-btn { transition: transform 120ms ease; display: inline-block; }
 .oc-emoji-btn:hover { transform: scale(1.35) translateY(-2px); }
 .oc-emoji-btn:active { transform: scale(1.1); }
@@ -403,20 +409,4 @@
 .oc-app-height {
   height: 100dvh;
   height: var(--app-vh, 100dvh);
-}
-
-/* --- OneChat: Twemoji, so emoji look identical to Messenger/Twitter/Discord
-   on every device instead of the visitor's OS emoji font --- */
-img.oc-emoji {
-  height: 1.2em;
-  width: 1.2em;
-  margin: 0 0.05em;
-  vertical-align: -0.2em;
-  display: inline-block;
-}
-.oc-emoji-lg img.oc-emoji {
-  height: 2.4em;
-  width: 2.4em;
-  margin: 0 0.03em;
-  vertical-align: -0.4em;
 }
