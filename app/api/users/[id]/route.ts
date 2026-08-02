@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
-import { canViewField, canViewFullProfile, canShowFollowButton, canSendFriendRequest, canMessageUser, areFriends } from '@/lib/privacy';
+import { canViewField, canViewFullProfile, canShowFollowButton, canSendFriendRequest, canMessageUser, areFriends, getBlockScope } from '@/lib/privacy';
 
 async function resolveUserId(idOrUsername: string): Promise<number | null> {
   if (/^\d+$/.test(idOrUsername)) return parseInt(idOrUsername, 10);
@@ -38,6 +38,20 @@ export async function GET(
     }
 
     const isOwnProfile = viewerId === userId;
+
+    // A 'full' block (set from the Profile "..." menu, either direction)
+    // means this profile isn't visible at all - the route's docstring
+    // claimed to embed "block state" in viewerContext below, but nothing
+    // ever actually checked the blocks table, so a blocked visitor could
+    // still load the full profile payload. Short-circuit before any of
+    // that data is even queried.
+    const blockScope = viewerId && !isOwnProfile ? await getBlockScope(viewerId, userId) : null;
+    if (blockScope === 'full') {
+      return NextResponse.json(
+        { error: 'Person is not available for you', code: 'NOT_AVAILABLE' },
+        { status: 403 }
+      );
+    }
 
     const details = await queryOne(
       `SELECT workplace, job_title, college, high_school, current_city, hometown,
@@ -81,6 +95,7 @@ export async function GET(
       canShowFollowButton: canShowFollowButton(user),
       canSendFriendRequest: false,
       canMessage: false,
+      isMessageBlocked: false,
     };
 
     if (viewerId && !isOwnProfile) {
@@ -107,12 +122,19 @@ export async function GET(
       viewerContext.canSendFriendRequest =
         !viewerContext.friendStatus && (await canSendFriendRequest(viewerId, user));
 
+      // A 'message' scope block (set from Messenger) doesn't hide the
+      // profile, but the Message button - and the ability to actually
+      // send - must disappear for whichever side is blocked, in both
+      // directions.
+      viewerContext.isMessageBlocked = blockScope === 'message';
+
       // Friends can always message each other; otherwise this mirrors the
       // target's message_privacy setting ('everyone' / 'friends_of_friends' /
       // 'no_one') so the button shows up exactly when starting a thread
       // would actually be allowed.
       viewerContext.canMessage =
-        viewerContext.isFriend || (await canMessageUser(viewerId, userId, user.message_privacy || 'everyone'));
+        !viewerContext.isMessageBlocked &&
+        (viewerContext.isFriend || (await canMessageUser(viewerId, userId, user.message_privacy || 'everyone')));
     }
 
     // Whole-profile lock: private account + not a friend -> only the basics are shown.
