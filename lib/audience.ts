@@ -1,5 +1,5 @@
 import { query, queryOne } from './db';
-import { areFriends, isBlocked } from './privacy';
+import { areFriends, isFullyBlocked } from './privacy';
 
 export type AudienceType = 'public' | 'friends' | 'only_me' | 'specific' | 'except';
 
@@ -90,7 +90,7 @@ export async function canViewPost(
   // the blocked user's posts either. This ran a fraction of a second before
   // any visibility check below, which was previously skipped entirely: a
   // block only affected search/suggestions, not post visibility.
-  if (await isBlocked(viewerId, postOwnerId)) return false;
+  if (await isFullyBlocked(viewerId, postOwnerId)) return false;
 
   switch (visibility) {
     case 'public':
@@ -132,8 +132,9 @@ export function visibilitySqlForViewer(viewerId: number) {
       p.user_id = ?
       OR NOT EXISTS (
         SELECT 1 FROM blocks bl
-        WHERE (bl.blocker_id = ? AND bl.blocked_id = p.user_id)
-           OR (bl.blocker_id = p.user_id AND bl.blocked_id = ?)
+        WHERE bl.scope = 'full'
+          AND ((bl.blocker_id = ? AND bl.blocked_id = p.user_id)
+           OR (bl.blocker_id = p.user_id AND bl.blocked_id = ?))
       )
     ) AND (
       p.visibility = 'public'

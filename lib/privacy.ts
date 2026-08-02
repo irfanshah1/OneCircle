@@ -1,4 +1,4 @@
-import { queryOne } from './db';
+import { query, queryOne } from './db';
 
 export type Audience = 'public' | 'friends' | 'only_me';
 
@@ -21,18 +21,40 @@ export function isPrivate(profile: PrivacyProfile): boolean {
   return !!profile.is_private;
 }
 
-/** True if either user has blocked the other (block is enforced both ways,
- *  regardless of who blocked whom). Search and friend-suggestions already
- *  checked this; posts, DMs, and friend requests did not, which is the gap
- *  this helper closes. */
-export async function isBlocked(userAId: number, userBId: number): Promise<boolean> {
-  if (!userAId || !userBId || userAId === userBId) return false;
-  const row = await queryOne(
-    `SELECT 1 AS x FROM blocks
+/**
+ * A block can be scoped:
+ *  - 'full'    (set from the Profile / "..." menu): the blocked person
+ *              can't see the profile, its posts, or message/comment - a
+ *              direct profile link should read as "not available".
+ *  - 'message' (set from Messenger): only messaging + commenting are
+ *              blocked. Profile and posts (and reacting to them) still
+ *              work normally in both directions.
+ * Returns the strictest scope in effect between the two users (checking
+ * both directions), or null if neither has blocked the other.
+ */
+export async function getBlockScope(userAId: number, userBId: number): Promise<'full' | 'message' | null> {
+  if (!userAId || !userBId || userAId === userBId) return null;
+  const rows = (await query(
+    `SELECT scope FROM blocks
      WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)`,
     [userAId, userBId, userBId, userAId]
-  );
-  return !!row;
+  )) as { scope: 'full' | 'message' }[];
+  if (rows.some((r) => r.scope === 'full')) return 'full';
+  if (rows.length > 0) return 'message';
+  return null;
+}
+
+/** Profile, posts, comments, and messaging are all off-limits. */
+export async function isFullyBlocked(userAId: number, userBId: number): Promise<boolean> {
+  return (await getBlockScope(userAId, userBId)) === 'full';
+}
+
+/** Messaging and commenting are off-limits (true for either a 'message'
+ *  or a 'full' block) - profile/posts/reactions are unaffected by this
+ *  check alone; pair it with isFullyBlocked() wherever a full block
+ *  should also hide the content itself. */
+export async function isMessageBlocked(userAId: number, userBId: number): Promise<boolean> {
+  return (await getBlockScope(userAId, userBId)) !== null;
 }
 
 /** Mirrors FriendRequest::areFriends() — an accepted row either direction. */

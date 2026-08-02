@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { query, queryOne } from './db';
-import { canMessageUser, areFriends, isBlocked } from './privacy';
+import { canMessageUser, areFriends, isMessageBlocked } from './privacy';
 
 export class ChatError extends Error {
   status: number;
@@ -51,7 +51,7 @@ export async function getOrCreateDirectConversation(
   // had no idea a block existed, so a blocked user could still open a DM
   // thread (or the blocker could accidentally message someone who blocked
   // them) as long as message_privacy happened to allow it.
-  if (await isBlocked(viewerId, targetId)) {
+  if (await isMessageBlocked(viewerId, targetId)) {
     throw new ChatError('You cannot message this person', 403);
   }
 
