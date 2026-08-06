@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
        FROM posts p
        JOIN users u ON p.user_id = u.id
        LEFT JOIN reactions r ON r.post_id = p.id AND r.user_id = ?
-       WHERE p.is_deleted = 0 AND ${vis.where}
+       WHERE p.is_deleted = 0 AND p.circle_id IS NULL AND ${vis.where}
        ORDER BY p.created_at DESC
        LIMIT ${limit + 20} OFFSET ${offset}`,
       [viewerId, ...vis.params]

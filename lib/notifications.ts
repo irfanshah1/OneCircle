@@ -25,7 +25,15 @@ export type NotificationType =
   | 'friend_request'
   | 'friend_accept'
   | 'message_mention'
-  | 'story';
+  | 'story'
+  | 'share'
+  | 'reply'
+  | 'comment_reaction'
+  | 'circle_invite'
+  | 'circle_join_request'
+  | 'circle_request_approved'
+  | 'circle_post'
+  | 'circle_role_change';
 
 interface CreateNotificationInput {
   recipientId: number | null | undefined;
@@ -35,6 +43,7 @@ interface CreateNotificationInput {
   commentId?: number | null;
   messageId?: number | null;
   storyId?: number | null;
+  circleId?: number | null;
 }
 
 /**
@@ -51,14 +60,15 @@ export async function createNotification({
   commentId = null,
   messageId = null,
   storyId = null,
+  circleId = null,
 }: CreateNotificationInput): Promise<void> {
   if (!recipientId || recipientId === actorId) return;
   try {
     await query(
       `INSERT INTO notifications
-         (recipient_id, actor_id, type, post_id, comment_id, message_id, story_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, NOW())`,
-      [recipientId, actorId, type, postId, commentId, messageId, storyId]
+         (recipient_id, actor_id, type, post_id, comment_id, message_id, story_id, circle_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+      [recipientId, actorId, type, postId, commentId, messageId, storyId, circleId]
     );
   } catch (error) {
     console.error('createNotification failed:', error);
