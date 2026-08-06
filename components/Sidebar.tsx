@@ -13,7 +13,6 @@ interface SidebarProps {
 const SOON_ITEMS: { label: string; Icon: any }[] = [
   { label: 'Memories', Icon: Clock },
   { label: 'Saved', Icon: Bookmark },
-  { label: 'Circles', Icon: CircleIcon },
   { label: 'Events', Icon: CalendarDays },
 ];
 
@@ -57,6 +56,24 @@ export function Sidebar({ user }: SidebarProps) {
             style={{ color: pathname === '/friends' ? 'var(--oc-violet)' : 'var(--oc-ink)' }}
           >
             Friends
+          </span>
+        </Link>
+
+        <Link
+          href="/circles"
+          className="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-black/5 transition-colors"
+        >
+          <span
+            className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+            style={{ background: pathname?.startsWith('/circles') ? 'var(--oc-violet)' : 'var(--oc-line)' }}
+          >
+            <CircleIcon size={18} style={{ color: pathname?.startsWith('/circles') ? '#fff' : 'var(--oc-ink)' }} />
+          </span>
+          <span
+            className="font-semibold text-sm"
+            style={{ color: pathname?.startsWith('/circles') ? 'var(--oc-violet)' : 'var(--oc-ink)' }}
+          >
+            Circles
           </span>
         </Link>
 
