@@ -5,8 +5,9 @@ import { isStaffRole } from '@/lib/circles';
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string; postId: string } }
+  props: { params: Promise<{ id: string; postId: string }> }
 ) {
+  const params = await props.params;
   try {
     const token = extractTokenFromHeader(request.headers.get('authorization') || '');
     if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

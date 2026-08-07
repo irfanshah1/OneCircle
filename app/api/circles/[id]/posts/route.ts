@@ -11,7 +11,11 @@ function getViewerId(request: NextRequest): number {
 }
 
 // GET /api/circles/[id]/posts?page=&pinned=true
-export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(
+  request: NextRequest,
+  props: { params: Promise<{ id: string }> }
+) {
+  const params = await props.params;
   try {
     const viewerId = getViewerId(request);
     const circleId = parseInt(params.id);
@@ -64,7 +68,11 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
 }
 
 // POST /api/circles/[id]/posts - create a post inside this circle
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(
+  request: NextRequest,
+  props: { params: Promise<{ id: string }> }
+) {
+  const params = await props.params;
   try {
     const token = extractTokenFromHeader(request.headers.get('authorization') || '');
     if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

@@ -10,7 +10,11 @@ function getViewerId(request: NextRequest): number {
 }
 
 // POST /api/circles/[id]/invites  { userIds: number[] }
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(
+  request: NextRequest,
+  props: { params: Promise<{ id: string }> }
+) {
+  const params = await props.params;
   try {
     const viewerId = getViewerId(request);
     if (!viewerId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

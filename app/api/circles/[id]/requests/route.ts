@@ -19,7 +19,11 @@ async function requireStaff(circleId: number, viewerId: number) {
 }
 
 // GET /api/circles/[id]/requests - pending join requests (admins/owner only)
-export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(
+  request: NextRequest,
+  props: { params: Promise<{ id: string }> }
+) {
+  const params = await props.params;
   try {
     const viewerId = getViewerId(request);
     const circleId = parseInt(params.id);
@@ -42,7 +46,11 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
 }
 
 // POST /api/circles/[id]/requests  { userId, action: 'approve'|'reject' }
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(
+  request: NextRequest,
+  props: { params: Promise<{ id: string }> }
+) {
+  const params = await props.params;
   try {
     const viewerId = getViewerId(request);
     const circleId = parseInt(params.id);

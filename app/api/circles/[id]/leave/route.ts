@@ -3,7 +3,11 @@ import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 import { refreshMemberCount } from '@/lib/circles';
 
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(
+  request: NextRequest,
+  props: { params: Promise<{ id: string }> }
+) {
+  const params = await props.params;
   try {
     const token = extractTokenFromHeader(request.headers.get('authorization') || '');
     if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

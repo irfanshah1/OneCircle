@@ -10,7 +10,11 @@ function getViewerId(request: NextRequest): number {
 }
 
 // GET /api/circles/[id]/media - flat gallery of every photo/video posted in the circle
-export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(
+  request: NextRequest,
+  props: { params: Promise<{ id: string }> }
+) {
+  const params = await props.params;
   try {
     const viewerId = getViewerId(request);
     const circleId = parseInt(params.id);
