@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 import { useActiveStatus, sortByRecentActivity, useActiveStatusPolling } from '@/lib/activeStatus';
 import { refreshFriendState, onFriendStateChanged } from '@/lib/friendEvents';
+import { useSWRLite } from '@/hooks/useSWRLite';
 
 interface PersonRow {
   id: number;
@@ -63,29 +64,45 @@ function FriendRow({ friend }: { friend: PersonRow }) {
   );
 }
 
-export function RightSidebar() {
-  const [pending, setPending] = useState<PersonRow[]>([]);
-  const [friends, setFriends] = useState<PersonRow[]>([]);
-  const [suggestions, setSuggestions] = useState<PersonRow[]>([]);
-  const [sentTo, setSentTo] = useState<Set<number>>(new Set());
-  const [loading, setLoading] = useState(true);
+interface SidebarData {
+  pending: PersonRow[];
+  friends: PersonRow[];
+  suggestions: PersonRow[];
+}
 
-  const load = useCallback(async () => {
-    try {
-      const [pendingRes, friendsRes, suggestionsRes] = await Promise.all([
-        fetch('/api/friends?status=pending', { headers: authHeaders() }),
-        fetch('/api/friends?status=accepted', { headers: authHeaders() }),
-        fetch('/api/friends/suggestions?limit=5', { headers: authHeaders() }),
-      ]);
-      setPending(pendingRes.ok ? await pendingRes.json() : []);
-      setFriends(friendsRes.ok ? sortByRecentActivity(await friendsRes.json()) : []);
-      setSuggestions(suggestionsRes.ok ? await suggestionsRes.json() : []);
-    } catch {
-      // sidebar data is a nice-to-have; fail quietly
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+const SIDEBAR_KEY = 'rightsidebar:data';
+
+async function fetchSidebarData(): Promise<SidebarData> {
+  const [pendingRes, friendsRes, suggestionsRes] = await Promise.all([
+    fetch('/api/friends?status=pending'),
+    fetch('/api/friends?status=accepted'),
+    fetch('/api/friends/suggestions?limit=5'),
+  ]);
+  return {
+    pending: pendingRes.ok ? await pendingRes.json() : [],
+    friends: friendsRes.ok ? sortByRecentActivity(await friendsRes.json()) : [],
+    suggestions: suggestionsRes.ok ? await suggestionsRes.json() : [],
+  };
+}
+
+export function RightSidebar() {
+  const [sentTo, setSentTo] = useState<Set<number>>(new Set());
+
+  // Cached across mounts (module-level, see useSWRLite) - so navigating
+  // Feed -> Friends -> Feed paints the sidebar instantly from the last
+  // fetch instead of a spinner every time, while a fresh copy loads
+  // silently behind it.
+  const { data, loading, refresh, mutate } = useSWRLite<SidebarData>(
+    SIDEBAR_KEY,
+    fetchSidebarData,
+    { ttlMs: 15_000 }
+  );
+  const pending = data?.pending ?? [];
+  const friends = data?.friends ?? [];
+  const suggestions = data?.suggestions ?? [];
+
+  useActiveStatusPolling(refresh);
+  useEffect(() => onFriendStateChanged(refresh), [refresh]);
 
   const sendRequest = async (friendId: number) => {
     setSentTo((prev) => new Set(prev).add(friendId));
@@ -113,21 +130,18 @@ export function RightSidebar() {
     }
   };
 
-  useActiveStatusPolling(load);
-  useEffect(() => onFriendStateChanged(load), [load]);
-
   const resolveRequest = async (requestId: number, action: 'accept' | 'decline') => {
-    setPending((prev) => prev.filter((p) => p.request_id !== requestId));
+    mutate((prev) => (prev ? { ...prev, pending: prev.pending.filter((p) => p.request_id !== requestId) } : prev));
     try {
       await fetch(`/api/friend-requests/${requestId}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action }),
       });
-      if (action === 'accept') load();
+      if (action === 'accept') refresh();
       refreshFriendState();
     } catch {
-      load();
+      refresh();
     }
   };
 

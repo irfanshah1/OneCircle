@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { Post } from './Post';
 import { StoriesTray } from './StoriesTray';
@@ -10,44 +10,41 @@ import { RightSidebar } from './RightSidebar';
 import { FeedSkeleton } from './skeletons/FeedSkeleton';
 import { useRouter } from 'next/navigation';
 import { PostComposer } from './PostComposer';
+import { useSWRLite } from '@/hooks/useSWRLite';
+
+const FEED_KEY = 'feed:page1';
+
+async function fetchFeedPage(): Promise<any[]> {
+  const response = await fetch('/api/posts?page=1&limit=10');
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Failed to fetch posts');
+  return Array.isArray(data) ? data : [];
+}
 
 export function Feed() {
   const router = useRouter();
   const { user, logout, isAuthenticated, loading: authLoading } = useAuth();
-  const [posts, setPosts] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
-  const fetchPosts = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await fetch('/api/posts?page=1&limit=10');
-      const data = await response.json();
-
-      if (!response.ok) {
-        setError(data.error || 'Failed to fetch posts');
-        setPosts([]);
-      } else {
-        setPosts(Array.isArray(data) ? data : []);
-      }
-    } catch (error: any) {
-      setError('Failed to fetch posts');
-      setPosts([]);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  // key stays null until we know we're authenticated, so this never fires
+  // (and never shows a skeleton) for a request that's about to redirect to
+  // /login anyway. Once mounted, a cached feed paints instantly on repeat
+  // visits (tab switch, back/forward) while a fresh copy loads silently
+  // behind it - only the very first load in this session blocks on
+  // FeedSkeleton.
+  const {
+    data: posts = [],
+    loading,
+    error,
+    refresh,
+    mutate,
+  } = useSWRLite<any[]>(isAuthenticated ? FEED_KEY : null, fetchFeedPage, { ttlMs: 15_000 });
 
   useEffect(() => {
-    if (authLoading) return; // wait for useAuth to hydrate from localStorage first
-
+    if (authLoading) return; // wait for useAuth to hydrate first
     if (!isAuthenticated) {
       router.push('/login');
-      return;
     }
-    fetchPosts();
-  }, [authLoading, isAuthenticated, router, fetchPosts]);
+  }, [authLoading, isAuthenticated, router]);
 
   const handleReact = async (postId: number, reactionType: string) => {
     const idx = posts.findIndex((p) => p.id === postId);
@@ -57,7 +54,7 @@ export function Feed() {
     const willRemove = prevReaction === reactionType;
 
     // Optimistic update
-    setPosts((prev) =>
+    mutate((prev = []) =>
       prev.map((p) =>
         p.id === postId
           ? {
@@ -82,8 +79,8 @@ export function Feed() {
 
       if (!response.ok) throw new Error('failed');
     } catch {
-      // Revert on failure by refetching that one post's state via the full feed
-      fetchPosts();
+      // Revert on failure by refetching the feed
+      refresh();
     }
   };
 
@@ -92,7 +89,7 @@ export function Feed() {
     router.push('/login');
   };
 
-  if (authLoading || loading || !user) {
+  if (authLoading || (loading && posts.length === 0) || !user) {
     return <FeedSkeleton />;
   }
 
@@ -108,7 +105,7 @@ export function Feed() {
           <StoriesTray user={user} />
 
           {/* Create Post */}
-          <PostComposer user={user} onCreated={fetchPosts} />
+          <PostComposer user={user} onCreated={refresh} />
 
           {/* Error Message (feed load errors, not composer errors) */}
           {error && (
@@ -147,7 +144,7 @@ export function Feed() {
                 shareCount={post.share_count || 0}
                 sharedPost={post.shared_post}
                 onReact={(type) => handleReact(post.id, type)}
-                onDeleted={() => setPosts((prev) => prev.filter((p) => p.id !== post.id))}
+                onDeleted={() => mutate((prev = []) => prev.filter((p) => p.id !== post.id))}
               />
             ))
           )}

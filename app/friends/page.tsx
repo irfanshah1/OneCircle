@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 import { Header } from '@/components/Header';
 import { useActiveStatus, sortByRecentActivity, useActiveStatusPolling } from '@/lib/activeStatus';
 import { refreshFriendState, onFriendStateChanged } from '@/lib/friendEvents';
+import { useSWRLite } from '@/hooks/useSWRLite';
 import { FriendsSkeleton, PersonCardSkeleton } from '@/components/skeletons/FriendsSkeleton';
 
 interface PersonRow {
@@ -78,34 +79,44 @@ function PersonCard({
   );
 }
 
+interface FriendsPageData {
+  pending: PersonRow[];
+  friends: PersonRow[];
+  suggestions: PersonRow[];
+}
+
+const FRIENDS_PAGE_KEY = 'friends-page:data';
+
+async function fetchFriendsPageData(): Promise<FriendsPageData> {
+  const [pendingRes, friendsRes, suggestionsRes] = await Promise.all([
+    fetch('/api/friends?status=pending'),
+    fetch('/api/friends?status=accepted'),
+    fetch('/api/friends/suggestions?limit=20'),
+  ]);
+  return {
+    pending: pendingRes.ok ? await pendingRes.json() : [],
+    friends: friendsRes.ok ? sortByRecentActivity(await friendsRes.json()) : [],
+    suggestions: suggestionsRes.ok ? await suggestionsRes.json() : [],
+  };
+}
+
 export default function FriendsPage() {
   const router = useRouter();
   const { user, logout, isAuthenticated, loading: authLoading } = useAuth();
-  const [pending, setPending] = useState<PersonRow[]>([]);
-  const [friends, setFriends] = useState<PersonRow[]>([]);
-  const [suggestions, setSuggestions] = useState<PersonRow[]>([]);
   const [sentTo, setSentTo] = useState<Set<number>>(new Set());
-  const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<'requests' | 'all' | 'suggestions'>('requests');
 
-  const hasLoadedRef = useRef(false);
-
-  const load = useCallback(async () => {
-    if (!hasLoadedRef.current) setLoading(true);
-    try {
-      const [pendingRes, friendsRes, suggestionsRes] = await Promise.all([
-        fetch('/api/friends?status=pending', { headers: authHeaders() }),
-        fetch('/api/friends?status=accepted', { headers: authHeaders() }),
-        fetch('/api/friends/suggestions?limit=20', { headers: authHeaders() }),
-      ]);
-      setPending(pendingRes.ok ? await pendingRes.json() : []);
-      setFriends(friendsRes.ok ? sortByRecentActivity(await friendsRes.json()) : []);
-      setSuggestions(suggestionsRes.ok ? await suggestionsRes.json() : []);
-    } finally {
-      hasLoadedRef.current = true;
-      setLoading(false);
-    }
-  }, []);
+  // Cached across mounts, so leaving /friends and coming back (or arriving
+  // right after RightSidebar already warmed a similar fetch) paints
+  // instantly instead of the full-page skeleton every time.
+  const { data, loading, refresh, mutate } = useSWRLite<FriendsPageData>(
+    isAuthenticated ? FRIENDS_PAGE_KEY : null,
+    fetchFriendsPageData,
+    { ttlMs: 15_000 }
+  );
+  const pending = data?.pending ?? [];
+  const friends = data?.friends ?? [];
+  const suggestions = data?.suggestions ?? [];
 
   const sendRequest = async (friendId: number) => {
     setSentTo((prev) => new Set(prev).add(friendId));
@@ -137,26 +148,24 @@ export default function FriendsPage() {
     if (authLoading) return;
     if (!isAuthenticated) {
       router.push('/login');
-      return;
     }
-    load();
-  }, [authLoading, isAuthenticated, router, load]);
+  }, [authLoading, isAuthenticated, router]);
 
-  useActiveStatusPolling(load);
-  useEffect(() => onFriendStateChanged(load), [load]);
+  useActiveStatusPolling(refresh);
+  useEffect(() => onFriendStateChanged(refresh), [refresh]);
 
   const resolveRequest = async (requestId: number, action: 'accept' | 'decline') => {
-    setPending((prev) => prev.filter((p) => p.request_id !== requestId));
+    mutate((prev) => (prev ? { ...prev, pending: prev.pending.filter((p) => p.request_id !== requestId) } : prev));
     try {
       await fetch(`/api/friend-requests/${requestId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ action }),
       });
-      if (action === 'accept') load();
+      if (action === 'accept') refresh();
       refreshFriendState();
     } catch {
-      load();
+      refresh();
     }
   };
 

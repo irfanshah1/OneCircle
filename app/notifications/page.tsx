@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
@@ -10,6 +10,7 @@ import {
   UserPlus, UserCheck, Users, Heart, MessageCircle, AtSign, Image as ImageIcon, X,
 } from 'lucide-react';
 import { NotificationsSkeleton, NotificationRowSkeleton } from '@/components/skeletons/NotificationsSkeleton';
+import { useSWRLite } from '@/hooks/useSWRLite';
 
 interface NotificationRow {
   id: number;
@@ -70,48 +71,44 @@ function timeAgo(iso: string): string {
   return new Date(iso).toLocaleDateString();
 }
 
+const NOTIFICATIONS_KEY = 'notifications:list';
+
+async function fetchNotifications(): Promise<NotificationRow[]> {
+  const res = await fetch('/api/notifications?limit=50');
+  return res.ok ? await res.json() : [];
+}
+
 export default function NotificationsPage() {
   const router = useRouter();
   const { user, logout, isAuthenticated, loading: authLoading } = useAuth();
-  const [items, setItems] = useState<NotificationRow[]>([]);
-  const [loading, setLoading] = useState(true);
 
-  const hasLoadedRef = useRef(false);
-
-  const load = useCallback(async () => {
-    // Only the very first fetch blocks the page behind a spinner; every
-    // later call (from the polling clock below) refreshes the list silently
-    // so live updates don't flash the UI every few seconds.
-    if (!hasLoadedRef.current) setLoading(true);
-    try {
-      const res = await fetch('/api/notifications?limit=50', { headers: authHeaders() });
-      setItems(res.ok ? await res.json() : []);
-    } finally {
-      hasLoadedRef.current = true;
-      setLoading(false);
-    }
-  }, []);
+  // Cached across mounts, so re-visiting /notifications paints instantly
+  // from the last fetch instead of the row skeleton every time - only the
+  // first-ever load in this session blocks on it.
+  const { data: items = [], loading, refresh, mutate } = useSWRLite<NotificationRow[]>(
+    isAuthenticated ? NOTIFICATIONS_KEY : null,
+    fetchNotifications,
+    { ttlMs: 15_000 }
+  );
 
   useEffect(() => {
     if (authLoading) return;
     if (!isAuthenticated) {
       router.push('/login');
-      return;
     }
-    load();
-  }, [authLoading, isAuthenticated, router, load]);
+  }, [authLoading, isAuthenticated, router]);
 
   // Same shared polling clock as the active-status system and the header's
   // notification bell, so this list (and the badges elsewhere) update on
   // their own - immediately, every 5s while visible, and on refocus.
-  useActiveStatusPolling(load);
+  useActiveStatusPolling(refresh);
 
   const markRead = async (id: number) => {
-    setItems((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: 1 } : n)));
+    mutate((prev = []) => prev.map((n) => (n.id === id ? { ...n, is_read: 1 } : n)));
     try {
       await fetch('/api/notifications', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ notificationId: id }),
       });
     } catch {
@@ -120,26 +117,26 @@ export default function NotificationsPage() {
   };
 
   const markAllRead = async () => {
-    setItems((prev) => prev.map((n) => ({ ...n, is_read: 1 })));
+    mutate((prev = []) => prev.map((n) => ({ ...n, is_read: 1 })));
     try {
       await fetch('/api/notifications', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ markAll: true }),
       });
     } catch {
-      load();
+      refresh();
     }
   };
 
   const removeOne = async (id: number, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    setItems((prev) => prev.filter((n) => n.id !== id));
+    mutate((prev = []) => prev.filter((n) => n.id !== id));
     try {
-      await fetch(`/api/notifications?notificationId=${id}`, { method: 'DELETE', headers: authHeaders() });
+      await fetch(`/api/notifications?notificationId=${id}`, { method: 'DELETE' });
     } catch {
-      load();
+      refresh();
     }
   };
 
