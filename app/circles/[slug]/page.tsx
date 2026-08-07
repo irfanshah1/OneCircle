@@ -187,18 +187,18 @@ export default function CircleDetailPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-100">
+      <div className="min-h-screen" style={{ background: 'var(--oc-paper)' }}>
         <Header user={user} onLogout={() => { logout(); router.push('/login'); }} />
-        <p className="text-center pt-24 text-gray-500">Loading circle...</p>
+        <p className="text-center py-10 text-gray-500">Loading circle...</p>
       </div>
     );
   }
 
   if (!circle) {
     return (
-      <div className="min-h-screen bg-gray-100">
+      <div className="min-h-screen" style={{ background: 'var(--oc-paper)' }}>
         <Header user={user} onLogout={() => { logout(); router.push('/login'); }} />
-        <p className="text-center pt-24 text-gray-500">Circle not found.</p>
+        <p className="text-center py-10 text-gray-500">Circle not found.</p>
       </div>
     );
   }
@@ -214,9 +214,9 @@ export default function CircleDetailPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-gray-100">
+    <div className="min-h-screen" style={{ background: 'var(--oc-paper)' }}>
       <Header user={user} onLogout={() => { logout(); router.push('/login'); }} />
-      <main className="max-w-4xl mx-auto pt-20 pb-10 px-4">
+      <main className="max-w-4xl mx-auto py-6 px-4">
         <div className="bg-white rounded-lg shadow overflow-hidden mb-4">
           <div
             className="h-40 bg-gradient-to-r from-blue-500 to-indigo-500 bg-cover bg-center"

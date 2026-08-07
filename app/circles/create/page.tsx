@@ -56,9 +56,9 @@ export default function CreateCirclePage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-100">
+    <div className="min-h-screen" style={{ background: 'var(--oc-paper)' }}>
       <Header user={user} onLogout={() => { logout(); router.push('/login'); }} />
-      <main className="max-w-2xl mx-auto px-4 pt-20 pb-10">
+      <main className="max-w-2xl mx-auto px-4 py-6">
         <h1 className="text-2xl font-bold text-gray-900 mb-6">Create a Circle</h1>
 
         <div className="bg-white rounded-lg shadow p-5 space-y-5">

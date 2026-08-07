@@ -89,13 +89,13 @@ export default function CirclesPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-100">
+    <div className="min-h-screen" style={{ background: 'var(--oc-paper)' }}>
       <Header user={user} onLogout={handleLogout} />
-      <div className="max-w-7xl mx-auto flex pt-16">
+      <div className="max-w-[1440px] mx-auto px-3 py-6 flex gap-6 items-start">
         {user && <Sidebar user={user} />}
-        <main className="flex-1 max-w-4xl mx-auto px-4 py-6">
+        <main className="flex-1 min-w-0 max-w-4xl mx-auto lg:mx-0">
           <div className="flex items-center justify-between mb-4">
-            <h1 className="text-2xl font-bold text-gray-900">Circles</h1>
+            <h1 className="text-2xl font-bold" style={{ color: 'var(--oc-ink)' }}>Circles</h1>
             <Link
               href="/circles/create"
               className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg"
