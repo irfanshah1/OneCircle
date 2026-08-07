@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 import { Header } from '@/components/Header';
 import { useActiveStatus, sortByRecentActivity, useActiveStatusPolling } from '@/lib/activeStatus';
+import { refreshFriendState, onFriendStateChanged } from '@/lib/friendEvents';
 import { FriendsSkeleton, PersonCardSkeleton } from '@/components/skeletons/FriendsSkeleton';
 
 interface PersonRow {
@@ -120,6 +121,8 @@ export default function FriendsPage() {
           next.delete(friendId);
           return next;
         });
+      } else {
+        refreshFriendState();
       }
     } catch {
       setSentTo((prev) => {
@@ -140,6 +143,7 @@ export default function FriendsPage() {
   }, [authLoading, isAuthenticated, router, load]);
 
   useActiveStatusPolling(load);
+  useEffect(() => onFriendStateChanged(load), [load]);
 
   const resolveRequest = async (requestId: number, action: 'accept' | 'decline') => {
     setPending((prev) => prev.filter((p) => p.request_id !== requestId));
@@ -150,6 +154,7 @@ export default function FriendsPage() {
         body: JSON.stringify({ action }),
       });
       if (action === 'accept') load();
+      refreshFriendState();
     } catch {
       load();
     }
