@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 import { getMutualCountsMap } from '@/lib/friendSuggestions';
+import { sendFriendRequest } from '@/lib/friendRequests';
 
 // GET /api/friends?status=accepted|pending  (pending = incoming requests awaiting the caller)
 export async function GET(request: NextRequest) {
@@ -49,7 +50,13 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST /api/friends { friendId } -> send a friend request (mirrors /api/users/:id/friend-request)
+// POST /api/friends { friendId } -> send a friend request. Thin wrapper
+// around the same sendFriendRequest() used by
+// /api/users/:id/friend-request - this used to have its own separate
+// (and subtly different - no block check, no notification, plain INSERT
+// that threw on a re-send after cancel/decline) implementation, which is
+// exactly what caused the sidebar's "Add Friend" button and the profile
+// page's to behave inconsistently. Do not re-duplicate that logic here.
 export async function POST(request: NextRequest) {
   try {
     const token = extractTokenFromHeader(request.headers.get('authorization') || '');
@@ -59,31 +66,14 @@ export async function POST(request: NextRequest) {
 
     const { friendId } = await request.json();
     if (!friendId) return NextResponse.json({ error: 'Friend ID is required' }, { status: 400 });
-    if (friendId === decoded.id) {
-      return NextResponse.json({ error: "You can't friend yourself" }, { status: 400 });
+
+    const result = await sendFriendRequest(decoded.id, friendId);
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: result.status });
     }
-
-    const existing = (await query(
-      `SELECT id, status FROM friend_requests
-       WHERE (sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?)
-       ORDER BY id DESC LIMIT 1`,
-      [decoded.id, friendId, friendId, decoded.id]
-    )) as any[];
-
-    if (existing.length > 0 && ['pending', 'accepted'].includes(existing[0].status)) {
-      return NextResponse.json(
-        { error: `Friend request already exists (${existing[0].status})` },
-        { status: 400 }
-      );
-    }
-
-    const result = await query(
-      `INSERT INTO friend_requests (sender_id, recipient_id, status) VALUES (?, ?, 'pending')`,
-      [decoded.id, friendId]
-    );
 
     return NextResponse.json(
-      { message: 'Friend request sent', requestId: (result as any).insertId },
+      { message: 'Friend request sent', requestId: result.requestId, status: result.status },
       { status: 201 }
     );
   } catch (error) {
