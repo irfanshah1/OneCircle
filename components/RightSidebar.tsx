@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 import { useActiveStatus, sortByRecentActivity, useActiveStatusPolling } from '@/lib/activeStatus';
+import { refreshFriendState, onFriendStateChanged } from '@/lib/friendEvents';
 
 interface PersonRow {
   id: number;
@@ -100,6 +101,8 @@ export function RightSidebar() {
           next.delete(friendId);
           return next;
         });
+      } else {
+        refreshFriendState();
       }
     } catch {
       setSentTo((prev) => {
@@ -111,6 +114,7 @@ export function RightSidebar() {
   };
 
   useActiveStatusPolling(load);
+  useEffect(() => onFriendStateChanged(load), [load]);
 
   const resolveRequest = async (requestId: number, action: 'accept' | 'decline') => {
     setPending((prev) => prev.filter((p) => p.request_id !== requestId));
@@ -121,6 +125,7 @@ export function RightSidebar() {
         body: JSON.stringify({ action }),
       });
       if (action === 'accept') load();
+      refreshFriendState();
     } catch {
       load();
     }

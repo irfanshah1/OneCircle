@@ -8,6 +8,7 @@ import type { User } from '@/hooks/useAuth';
 import { AccountMenu } from './AccountMenu';
 import { NotificationBell } from './NotificationBell';
 import { useActiveStatusPolling } from '@/lib/activeStatus';
+import { onFriendStateChanged } from '@/lib/friendEvents';
 
 interface HeaderProps {
   user: User | null;
@@ -40,6 +41,7 @@ export function Header({ user, onLogout }: HeaderProps) {
   // fired again the instant it regains focus) keeps the friend-request
   // badge live instead of relying on a bespoke 30s interval.
   useActiveStatusPolling(fetchBadgeCounts);
+  useEffect(() => onFriendStateChanged(fetchBadgeCounts), [fetchBadgeCounts]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();

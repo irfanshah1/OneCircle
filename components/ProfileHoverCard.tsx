@@ -3,6 +3,7 @@
 import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import { MoreHorizontal, UserPlus, UserCheck, MessageCircle, Clock } from 'lucide-react';
+import { refreshFriendState } from '@/lib/friendEvents';
 
 interface Summary {
   id: number;
@@ -71,6 +72,7 @@ export function ProfileHoverCard({
   const sendFriendRequest = async () => {
     await fetch(`/api/users/${username}/friend-request`, { method: 'POST', headers: authHeaders() });
     setSummary((s) => (s ? { ...s, friendStatus: 'outgoing_pending' } : s));
+    refreshFriendState();
   };
 
   const unfriend = async () => {
@@ -78,6 +80,7 @@ export function ProfileHoverCard({
     await fetch(`/api/users/${username}/friend-request`, { method: 'DELETE', headers: authHeaders() });
     setSummary((s) => (s ? { ...s, friendStatus: 'none' } : s));
     setShowMenu(false);
+    refreshFriendState();
   };
 
   const blockUser = async () => {
