@@ -474,6 +474,9 @@ export default function ProfilePage() {
                 {profile.details?.nickname && (
                   <p className="text-sm oc-muted mb-2">Also known as <strong>{profile.details.nickname}</strong></p>
                 )}
+                {profile.details?.pronouns && (
+                  <p className="text-sm oc-muted mb-2">{profile.details.pronouns}</p>
+                )}
                 <ul className="space-y-2 text-sm">
                   {(profile.details?.job_title || profile.details?.workplace) && (
                     <li className="flex items-center gap-2">
@@ -521,8 +524,39 @@ export default function ProfilePage() {
                   {profile.details?.languages && (
                     <li className="flex items-center gap-2"><Languages size={16} className="oc-muted shrink-0" /> {profile.details.languages}</li>
                   )}
+                  {profile.details?.gender && (
+                    <li className="flex items-center gap-2">
+                      <UsersIcon size={16} className="oc-muted shrink-0" />
+                      {profile.details.gender === 'custom'
+                        ? (profile.details.custom_gender || 'Custom')
+                        : profile.details.gender.charAt(0).toUpperCase() + profile.details.gender.slice(1)}
+                    </li>
+                  )}
                   <li className="flex items-center gap-2"><Calendar size={16} className="oc-muted shrink-0" /> Joined <strong>{joined}</strong></li>
                 </ul>
+                {(profile.details?.contact_email || profile.details?.mobile_phone) && (
+                  <>
+                    <h3 className="font-display font-semibold text-sm mt-4 mb-2">Contact info</h3>
+                    <ul className="space-y-2 text-sm">
+                      {profile.details?.contact_email && (
+                        <li className="flex items-center gap-2">
+                          <LinkIcon size={16} className="oc-muted shrink-0" />
+                          <a href={`mailto:${profile.details.contact_email}`} className="hover:underline truncate" style={{ color: 'var(--oc-violet)' }}>
+                            {profile.details.contact_email}
+                          </a>
+                        </li>
+                      )}
+                      {profile.details?.mobile_phone && (
+                        <li className="flex items-center gap-2">
+                          <MessageCircle size={16} className="oc-muted shrink-0" />
+                          <a href={`tel:${profile.details.mobile_phone}`} className="hover:underline" style={{ color: 'var(--oc-violet)' }}>
+                            {profile.details.mobile_phone}
+                          </a>
+                        </li>
+                      )}
+                    </ul>
+                  </>
+                )}
                 {viewer.isOwnProfile && (
                   <button onClick={() => setEditOpen(true)} className="oc-btn-ghost w-full mt-4 py-2 text-sm">
                     Edit details
