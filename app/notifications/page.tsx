@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
@@ -10,13 +10,12 @@ import {
   UserPlus, UserCheck, Users, Heart, MessageCircle, AtSign, Image as ImageIcon, X,
 } from 'lucide-react';
 import { NotificationsSkeleton, NotificationRowSkeleton } from '@/components/skeletons/NotificationsSkeleton';
-import { useSWRLite } from '@/hooks/useSWRLite';
 
 interface NotificationRow {
   id: number;
   recipient_id: number;
   actor_id: number;
-  type: 'follow' | 'reaction' | 'comment' | 'mention' | 'friend_request' | 'friend_accept' | 'message_mention' | 'story';
+  type: 'follow' | 'reaction' | 'comment' | 'mention' | 'friend_request' | 'friend_accept' | 'message_mention' | 'story' | 'family_request' | 'family_accept';
   post_id: number | null;
   comment_id: number | null;
   message_id: number | null;
@@ -42,6 +41,8 @@ const TYPE_META: Record<NotificationRow['type'], { verb: string; Icon: any; colo
   mention: { verb: 'mentioned you in a post', Icon: AtSign, color: 'var(--oc-violet)' },
   message_mention: { verb: 'mentioned you in a message', Icon: AtSign, color: 'var(--oc-violet)' },
   story: { verb: 'shared a new story', Icon: ImageIcon, color: 'var(--oc-violet)' },
+  family_request: { verb: 'added you as a family member', Icon: Users, color: 'var(--oc-violet)' },
+  family_accept: { verb: 'confirmed your family connection', Icon: UserCheck, color: 'var(--oc-violet)' },
 };
 
 function targetHref(n: NotificationRow): string {
@@ -51,6 +52,8 @@ function targetHref(n: NotificationRow): string {
     case 'friend_accept':
     case 'follow':
     case 'story':
+    case 'family_request':
+    case 'family_accept':
       return `/profile/${n.username}`;
     case 'message_mention':
       return '/messages';
@@ -71,44 +74,48 @@ function timeAgo(iso: string): string {
   return new Date(iso).toLocaleDateString();
 }
 
-const NOTIFICATIONS_KEY = 'notifications:list';
-
-async function fetchNotifications(): Promise<NotificationRow[]> {
-  const res = await fetch('/api/notifications?limit=50');
-  return res.ok ? await res.json() : [];
-}
-
 export default function NotificationsPage() {
   const router = useRouter();
   const { user, logout, isAuthenticated, loading: authLoading } = useAuth();
+  const [items, setItems] = useState<NotificationRow[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  // Cached across mounts, so re-visiting /notifications paints instantly
-  // from the last fetch instead of the row skeleton every time - only the
-  // first-ever load in this session blocks on it.
-  const { data: items = [], loading, refresh, mutate } = useSWRLite<NotificationRow[]>(
-    isAuthenticated ? NOTIFICATIONS_KEY : null,
-    fetchNotifications,
-    { ttlMs: 15_000 }
-  );
+  const hasLoadedRef = useRef(false);
+
+  const load = useCallback(async () => {
+    // Only the very first fetch blocks the page behind a spinner; every
+    // later call (from the polling clock below) refreshes the list silently
+    // so live updates don't flash the UI every few seconds.
+    if (!hasLoadedRef.current) setLoading(true);
+    try {
+      const res = await fetch('/api/notifications?limit=50', { headers: authHeaders() });
+      setItems(res.ok ? await res.json() : []);
+    } finally {
+      hasLoadedRef.current = true;
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (authLoading) return;
     if (!isAuthenticated) {
       router.push('/login');
+      return;
     }
-  }, [authLoading, isAuthenticated, router]);
+    load();
+  }, [authLoading, isAuthenticated, router, load]);
 
   // Same shared polling clock as the active-status system and the header's
   // notification bell, so this list (and the badges elsewhere) update on
   // their own - immediately, every 5s while visible, and on refocus.
-  useActiveStatusPolling(refresh);
+  useActiveStatusPolling(load);
 
   const markRead = async (id: number) => {
-    mutate((prev = []) => prev.map((n) => (n.id === id ? { ...n, is_read: 1 } : n)));
+    setItems((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: 1 } : n)));
     try {
       await fetch('/api/notifications', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ notificationId: id }),
       });
     } catch {
@@ -117,26 +124,26 @@ export default function NotificationsPage() {
   };
 
   const markAllRead = async () => {
-    mutate((prev = []) => prev.map((n) => ({ ...n, is_read: 1 })));
+    setItems((prev) => prev.map((n) => ({ ...n, is_read: 1 })));
     try {
       await fetch('/api/notifications', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ markAll: true }),
       });
     } catch {
-      refresh();
+      load();
     }
   };
 
   const removeOne = async (id: number, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    mutate((prev = []) => prev.filter((n) => n.id !== id));
+    setItems((prev) => prev.filter((n) => n.id !== id));
     try {
-      await fetch(`/api/notifications?notificationId=${id}`, { method: 'DELETE' });
+      await fetch(`/api/notifications?notificationId=${id}`, { method: 'DELETE', headers: authHeaders() });
     } catch {
-      refresh();
+      load();
     }
   };
 

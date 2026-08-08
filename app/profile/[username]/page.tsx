@@ -487,8 +487,11 @@ export default function ProfilePage() {
                       </span>
                     </li>
                   )}
+                  {profile.details?.university && (
+                    <li className="flex items-center gap-2"><GraduationCap size={16} className="oc-muted shrink-0" /> Studied at <strong>{profile.details.university}</strong></li>
+                  )}
                   {profile.details?.college && (
-                    <li className="flex items-center gap-2"><GraduationCap size={16} className="oc-muted shrink-0" /> Studied at <strong>{profile.details.college}</strong></li>
+                    <li className="flex items-center gap-2"><GraduationCap size={16} className="oc-muted shrink-0" /> College: <strong>{profile.details.college}</strong></li>
                   )}
                   {profile.details?.high_school && (
                     <li className="flex items-center gap-2"><School size={16} className="oc-muted shrink-0" /> Went to <strong>{profile.details.high_school}</strong></li>
@@ -571,7 +574,7 @@ export default function ProfilePage() {
                     {profile.familyMembers.map((m: any) => (
                       <li key={m.id} className="flex items-center gap-2">
                         <UsersIcon size={16} className="oc-muted shrink-0" />
-                        <span className="capitalize oc-muted">{m.relationship_type}:</span>{' '}
+                        <span className="capitalize oc-muted">{m.display_relationship_type || m.relationship_type}:</span>{' '}
                         {m.related_username ? (
                           <Link href={`/profile/${m.related_username}`} prefetch className="hover:underline font-medium">
                             {m.related_display_name}
