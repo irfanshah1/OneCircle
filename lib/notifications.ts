@@ -33,7 +33,9 @@ export type NotificationType =
   | 'circle_join_request'
   | 'circle_request_approved'
   | 'circle_post'
-  | 'circle_role_change';
+  | 'circle_role_change'
+  | 'family_request'
+  | 'family_accept';
 
 interface CreateNotificationInput {
   recipientId: number | null | undefined;

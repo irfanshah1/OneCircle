@@ -74,8 +74,9 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
   const [details, setDetails] = useState({
     workplace: profile.details?.workplace || '',
     job_title: profile.details?.job_title || '',
-    college: profile.details?.college || '',
     high_school: profile.details?.high_school || '',
+    college: profile.details?.college || '',
+    university: profile.details?.university || '',
     current_city: profile.details?.current_city || '',
     hometown: profile.details?.hometown || '',
     relationship_status: profile.details?.relationship_status || 'prefer_not_to_say',
@@ -97,6 +98,7 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
   });
 
   const [family, setFamily] = useState<any[]>(profile.familyMembers || []);
+  const [familyRequests, setFamilyRequests] = useState<any[]>(profile.familyRequestsIncoming || []);
   const [newFamily, setNewFamily] = useState({ relationshipType: 'sibling', displayName: '', relatedUsername: '' });
 
   const [links, setLinks] = useState<any[]>(profile.socialLinks || []);
@@ -164,6 +166,35 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
       method: 'DELETE',
       headers: authHeaders(),
     }).catch(() => {});
+  };
+
+  const respondFamilyRequest = async (memberId: number, action: 'accept' | 'reject') => {
+    try {
+      const res = await fetch(`/api/users/${profile.id}/family`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ memberId, action }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      const req = familyRequests.find((r) => r.id === memberId);
+      setFamilyRequests((rs) => rs.filter((r) => r.id !== memberId));
+      if (action === 'accept' && req) {
+        setFamily((f) => [
+          ...f,
+          {
+            id: memberId,
+            relationship_type: req.relationship_type,
+            related_username: req.requester_username,
+            related_display_name: req.requester_display_name,
+            status: 'confirmed',
+            perspective: 'reverse',
+          },
+        ]);
+      }
+    } catch (e: any) {
+      setError(e.message || 'Failed to respond to request');
+    }
   };
 
   const addSocialLink = async () => {
@@ -390,12 +421,16 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
                 <input className={inputClass} style={inputStyle} value={details.workplace} onChange={(e) => setD({ workplace: e.target.value })} />
               </div>
               <div>
-                <label className="block font-medium mb-1">College / university</label>
-                <input className={inputClass} style={inputStyle} value={details.college} onChange={(e) => setD({ college: e.target.value })} />
+                <label className="block font-medium mb-1">School</label>
+                <input className={inputClass} style={inputStyle} placeholder="e.g. Adamjee Cantonment College School" value={details.high_school} onChange={(e) => setD({ high_school: e.target.value })} />
               </div>
               <div>
-                <label className="block font-medium mb-1">High school</label>
-                <input className={inputClass} style={inputStyle} value={details.high_school} onChange={(e) => setD({ high_school: e.target.value })} />
+                <label className="block font-medium mb-1">College</label>
+                <input className={inputClass} style={inputStyle} placeholder="e.g. BAF Shaheen College Kurmitola" value={details.college} onChange={(e) => setD({ college: e.target.value })} />
+              </div>
+              <div>
+                <label className="block font-medium mb-1">University</label>
+                <input className={inputClass} style={inputStyle} placeholder="e.g. Military Institute of Science & Technology (MIST)" value={details.university} onChange={(e) => setD({ university: e.target.value })} />
               </div>
               <PrivacyRow label="Who can see work & education" value={details.work_education_privacy} onChange={(v) => setD({ work_education_privacy: v })} />
             </>
@@ -431,12 +466,28 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
 
           {tab === 'family' && (
             <>
+              {familyRequests.length > 0 && (
+                <div className="space-y-2 pb-3 mb-1 border-b" style={{ borderColor: 'var(--oc-line)' }}>
+                  <p className="font-medium">Family requests</p>
+                  {familyRequests.map((r) => (
+                    <div key={r.id} className="flex items-center justify-between px-3 py-2 rounded-lg" style={{ background: 'var(--oc-paper)' }}>
+                      <span>
+                        <strong>@{r.requester_username}</strong> added you as their <strong className="capitalize">{r.relationship_type}</strong>
+                      </span>
+                      <span className="flex items-center gap-2 shrink-0">
+                        <button onClick={() => respondFamilyRequest(r.id, 'accept')} className="oc-btn-primary px-3 py-1 text-xs">Confirm</button>
+                        <button onClick={() => respondFamilyRequest(r.id, 'reject')} className="oc-btn-ghost px-3 py-1 text-xs">Decline</button>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
               <div className="space-y-2">
                 {family.length === 0 && <p className="oc-muted">No family members added yet.</p>}
                 {family.map((m) => (
                   <div key={m.id} className="flex items-center justify-between px-3 py-2 rounded-lg" style={{ background: 'var(--oc-paper)' }}>
                     <span>
-                      <strong className="capitalize">{m.relationship_type}</strong>: {m.related_username ? `@${m.related_username}` : m.display_name}
+                      <strong className="capitalize">{m.display_relationship_type || m.relationship_type}</strong>: {m.related_username ? `@${m.related_username}` : m.display_name}
                       {m.status === 'pending' && <span className="oc-muted"> (pending confirmation)</span>}
                     </span>
                     <button onClick={() => removeFamilyMember(m.id)} className="oc-btn-ghost p-1">

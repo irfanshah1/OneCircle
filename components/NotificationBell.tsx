@@ -11,7 +11,7 @@ import { useSWRLite } from '@/hooks/useSWRLite';
 
 export interface NotificationRow {
   id: number;
-  type: 'follow' | 'reaction' | 'comment' | 'mention' | 'friend_request' | 'friend_accept' | 'message_mention' | 'story';
+  type: 'follow' | 'reaction' | 'comment' | 'mention' | 'friend_request' | 'friend_accept' | 'message_mention' | 'story' | 'family_request' | 'family_accept';
   is_read: number;
   created_at: string;
   username: string;
@@ -28,6 +28,8 @@ export const NOTIFICATION_TYPE_META: Record<NotificationRow['type'], { verb: str
   mention: { verb: 'mentioned you', Icon: AtSign, color: 'var(--oc-violet)' },
   message_mention: { verb: 'mentioned you in a message', Icon: AtSign, color: 'var(--oc-violet)' },
   story: { verb: 'shared a new story', Icon: ImageIcon, color: 'var(--oc-violet)' },
+  family_request: { verb: 'added you as a family member', Icon: Users, color: 'var(--oc-violet)' },
+  family_accept: { verb: 'confirmed your family connection', Icon: UserCheck, color: 'var(--oc-violet)' },
 };
 
 export function notificationHref(n: NotificationRow): string {
@@ -37,6 +39,8 @@ export function notificationHref(n: NotificationRow): string {
     case 'friend_accept':
     case 'follow':
     case 'story':
+    case 'family_request':
+    case 'family_accept':
       return `/profile/${n.username}`;
     case 'message_mention':
       return '/messages';
