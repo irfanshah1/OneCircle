@@ -524,7 +524,7 @@ export default function ProfilePage() {
                     <li className="flex items-center gap-2">
                       <GraduationCap size={16} className="oc-muted shrink-0" />
                       <span>
-                        Studied at <strong>{profile.details.university}</strong>
+                        {profile.details.university_current ? 'Studies at' : 'Studied at'} <strong>{profile.details.university}</strong>
                         {formatDateRange(
                           profile.details.university_start_month, profile.details.university_start_year,
                           profile.details.university_end_month, profile.details.university_end_year,
@@ -543,7 +543,7 @@ export default function ProfilePage() {
                     <li className="flex items-center gap-2">
                       <GraduationCap size={16} className="oc-muted shrink-0" />
                       <span>
-                        College: <strong>{profile.details.college}</strong>
+                        {profile.details.college_current ? 'Studies at' : 'College:'} <strong>{profile.details.college}</strong>
                         {formatDateRange(
                           profile.details.college_start_month, profile.details.college_start_year,
                           profile.details.college_end_month, profile.details.college_end_year,
@@ -562,7 +562,7 @@ export default function ProfilePage() {
                     <li className="flex items-center gap-2">
                       <School size={16} className="oc-muted shrink-0" />
                       <span>
-                        Went to <strong>{profile.details.high_school}</strong>
+                        {profile.details.high_school_current ? 'Goes to' : 'Went to'} <strong>{profile.details.high_school}</strong>
                         {formatDateRange(
                           profile.details.high_school_start_month, profile.details.high_school_start_year,
                           profile.details.high_school_end_month, profile.details.high_school_end_year,
