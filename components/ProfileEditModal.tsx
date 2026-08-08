@@ -11,7 +11,7 @@ interface Props {
   onSaved: () => void;
 }
 
-type TabKey = 'basic' | 'work' | 'places' | 'relationship' | 'family' | 'social' | 'privacy';
+type TabKey = 'basic' | 'work' | 'places' | 'relationship' | 'family' | 'contact' | 'social' | 'privacy';
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: 'basic', label: 'Basic & photos' },
@@ -19,8 +19,13 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: 'places', label: 'Places' },
   { key: 'relationship', label: 'Relationship' },
   { key: 'family', label: 'Family' },
+  { key: 'contact', label: 'Contact info' },
   { key: 'social', label: 'Social links' },
   { key: 'privacy', label: 'Privacy' },
+];
+
+const GENDER_OPTIONS = [
+  ['', 'Prefer not to say'], ['female', 'Female'], ['male', 'Male'], ['custom', 'Custom'],
 ];
 
 const RELATIONSHIP_OPTIONS = [
@@ -76,12 +81,19 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
     relationship_status: profile.details?.relationship_status || 'prefer_not_to_say',
     website: profile.details?.website || '',
     nickname: profile.details?.nickname || '',
+    pronouns: profile.details?.pronouns || '',
+    gender: profile.details?.gender || '',
+    custom_gender: profile.details?.custom_gender || '',
     birthday: profile.details?.birthday ? String(profile.details.birthday).slice(0, 10) : '',
     birth_year_visible: profile.details?.birth_year_visible ?? true,
     languages: profile.details?.languages || '',
+    contact_email: profile.details?.contact_email || '',
+    mobile_phone: profile.details?.mobile_phone || '',
     work_education_privacy: profile.details?.work_education_privacy || 'public',
     places_privacy: profile.details?.places_privacy || 'public',
     relationship_privacy: profile.details?.relationship_privacy || 'public',
+    basic_info_privacy: profile.details?.basic_info_privacy || 'public',
+    contact_info_privacy: profile.details?.contact_info_privacy || 'friends',
   });
 
   const [family, setFamily] = useState<any[]>(profile.familyMembers || []);
@@ -325,6 +337,45 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
                 <label className="block font-medium mb-1">Nickname</label>
                 <input className={inputClass} style={inputStyle} value={details.nickname} onChange={(e) => setD({ nickname: e.target.value })} />
               </div>
+              <div>
+                <label className="block font-medium mb-1">Pronouns</label>
+                <input className={inputClass} style={inputStyle} placeholder="e.g. she/her, he/him, they/them" maxLength={30} value={details.pronouns} onChange={(e) => setD({ pronouns: e.target.value })} />
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Gender</label>
+                <select className={inputClass} style={inputStyle} value={details.gender} onChange={(e) => setD({ gender: e.target.value })}>
+                  {GENDER_OPTIONS.map(([v, l]) => (
+                    <option key={v} value={v}>{l}</option>
+                  ))}
+                </select>
+                {details.gender === 'custom' && (
+                  <input
+                    className={`${inputClass} mt-2`}
+                    style={inputStyle}
+                    placeholder="Describe your gender"
+                    maxLength={60}
+                    value={details.custom_gender}
+                    onChange={(e) => setD({ custom_gender: e.target.value })}
+                  />
+                )}
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Website</label>
+                <input className={inputClass} style={inputStyle} placeholder="https://..." value={details.website} onChange={(e) => setD({ website: e.target.value })} />
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Languages</label>
+                <input className={inputClass} style={inputStyle} placeholder="e.g. Bangla, English" value={details.languages} onChange={(e) => setD({ languages: e.target.value })} />
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Birthday</label>
+                <input type="date" className={inputClass} style={inputStyle} value={details.birthday} onChange={(e) => setD({ birthday: e.target.value })} />
+                <label className="flex items-center gap-2 mt-1.5 text-xs oc-muted">
+                  <input type="checkbox" checked={details.birth_year_visible} onChange={(e) => setD({ birth_year_visible: e.target.checked })} />
+                  Show birth year on my profile
+                </label>
+              </div>
+              <PrivacyRow label="Who can see your gender, pronouns & languages" value={details.basic_info_privacy} onChange={(v) => setD({ basic_info_privacy: v })} />
             </>
           )}
 
@@ -404,6 +455,20 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
               <button onClick={addFamilyMember} className="oc-btn-ghost px-3 py-1.5 text-xs flex items-center gap-1">
                 <Plus size={14} /> Add family member
               </button>
+            </>
+          )}
+
+          {tab === 'contact' && (
+            <>
+              <div>
+                <label className="block font-medium mb-1">Contact email</label>
+                <input type="email" className={inputClass} style={inputStyle} placeholder="you@example.com" value={details.contact_email} onChange={(e) => setD({ contact_email: e.target.value })} />
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Phone number</label>
+                <input type="tel" className={inputClass} style={inputStyle} placeholder="+880 1XXXXXXXXX" value={details.mobile_phone} onChange={(e) => setD({ mobile_phone: e.target.value })} />
+              </div>
+              <PrivacyRow label="Who can see your contact info" value={details.contact_info_privacy} onChange={(v) => setD({ contact_info_privacy: v })} />
             </>
           )}
 
