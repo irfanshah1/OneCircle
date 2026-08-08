@@ -100,17 +100,32 @@ export async function PATCH(
     }
 
     const body = await request.json();
-    const memberId = parseInt(body.memberId);
     const action = body.action;
     if (!['accept', 'reject'].includes(action)) {
       return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
     }
 
-    const record = await queryOne(
-      `SELECT * FROM user_family_members WHERE id = ? AND related_user_id = ? AND status = 'pending'`,
-      [memberId, userId]
-    );
+    // Accept either the family_members row id directly, or the id of the
+    // person who sent the request (requesterId) - the notification itself
+    // only knows who the actor was, not the row id, so this lets the
+    // notification's Accept/Decline buttons work without an extra lookup.
+    let record: any = null;
+    if (body.memberId != null) {
+      const memberId = parseInt(body.memberId);
+      record = await queryOne(
+        `SELECT * FROM user_family_members WHERE id = ? AND related_user_id = ? AND status = 'pending'`,
+        [memberId, userId]
+      );
+    } else if (body.requesterId != null) {
+      const requesterId = parseInt(body.requesterId);
+      record = await queryOne(
+        `SELECT * FROM user_family_members WHERE user_id = ? AND related_user_id = ? AND status = 'pending'
+         ORDER BY id DESC LIMIT 1`,
+        [requesterId, userId]
+      );
+    }
     if (!record) return NextResponse.json({ error: 'Request not found' }, { status: 404 });
+    const memberId = record.id;
 
     if (action === 'accept') {
       // 'status' only has 'pending'/'confirmed' - there's no 'rejected' value,

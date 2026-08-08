@@ -59,7 +59,12 @@ export async function GET(
               relationship_status, website, nickname, birthday, birth_year_visible,
               gender, custom_gender, pronouns, languages, religious_views, political_views,
               contact_email, mobile_phone, work_education_privacy, places_privacy,
-              relationship_privacy, basic_info_privacy, contact_info_privacy
+              relationship_privacy, basic_info_privacy, contact_info_privacy,
+              workplace_start_month, workplace_start_year, workplace_end_month, workplace_end_year, workplace_current,
+              university_start_month, university_start_year, university_end_month, university_end_year, university_current,
+              college_start_month, college_start_year, college_end_month, college_end_year, college_current,
+              high_school_start_month, high_school_start_year, high_school_end_month, high_school_end_year, high_school_current,
+              relationship_since_month, relationship_since_year
        FROM user_profile_details WHERE user_id = ?`,
       [userId]
     );
@@ -240,7 +245,19 @@ const ALLOWED_DETAIL_FIELDS = [
   'gender', 'custom_gender', 'pronouns', 'languages', 'religious_views', 'political_views',
   'contact_email', 'mobile_phone', 'work_education_privacy', 'places_privacy',
   'relationship_privacy', 'basic_info_privacy', 'contact_info_privacy',
+  // Month/year timeline fields - see migrations/2026-08-08_profile_dates.sql
+  'workplace_start_month', 'workplace_start_year', 'workplace_end_month', 'workplace_end_year', 'workplace_current',
+  'university_start_month', 'university_start_year', 'university_end_month', 'university_end_year', 'university_current',
+  'college_start_month', 'college_start_year', 'college_end_month', 'college_end_year', 'college_current',
+  'high_school_start_month', 'high_school_start_year', 'high_school_end_month', 'high_school_end_year', 'high_school_current',
+  'relationship_since_month', 'relationship_since_year',
 ];
+
+// These are booleans/ints in the UI but the column is TINYINT - '' must
+// become 0 (not NULL) or the *_current flags below silently no-op.
+const ZERO_DEFAULT_DETAIL_FIELDS = new Set([
+  'workplace_current', 'university_current', 'college_current', 'high_school_current',
+]);
 
 export async function PUT(
   request: NextRequest,
@@ -284,7 +301,9 @@ export async function PUT(
       // gender) or DATE columns (birthday) — MySQL truncates/rejects it. Treat '' as
       // "not set" and store NULL instead, same as the old PHP site did.
       for (const key of detailFields) {
-        if (detailUpdates[key] === '') detailUpdates[key] = null;
+        if (detailUpdates[key] === '') {
+          detailUpdates[key] = ZERO_DEFAULT_DETAIL_FIELDS.has(key) ? 0 : null;
+        }
       }
 
       const existing = await queryOne('SELECT user_id FROM user_profile_details WHERE user_id = ?', [userId]);
