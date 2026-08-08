@@ -53,6 +53,14 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Selecting text inside the modal (e.g. copying a bio line) and releasing
+  // the mouse button past the edge of the dialog fires a native "click" on
+  // the backdrop even though the drag started inside - onClick alone can't
+  // tell that apart from an actual click-to-dismiss. Track where the
+  // mousedown happened and only treat it as "closed by clicking outside"
+  // when BOTH the press and the release were on the backdrop itself.
+  const mouseDownOnBackdrop = React.useRef(false);
+
   const [user, setUser] = useState({
     display_name: profile.display_name || '',
     bio: profile.bio || '',
@@ -275,7 +283,11 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background: 'rgba(0,0,0,0.5)' }}
-      onClick={onClose}
+      onMouseDown={(e) => { mouseDownOnBackdrop.current = e.target === e.currentTarget; }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && mouseDownOnBackdrop.current) onClose();
+        mouseDownOnBackdrop.current = false;
+      }}
     >
       <div
         className="w-full max-w-2xl max-h-[90vh] rounded-2xl overflow-hidden flex flex-col"
@@ -289,12 +301,13 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
           </button>
         </div>
 
-        <nav className="flex gap-1 px-4 pt-3 overflow-x-auto text-sm border-b" style={{ borderColor: 'var(--oc-line)' }}>
+        <nav className="flex flex-wrap gap-1 px-4 pt-3 text-sm border-b" style={{ borderColor: 'var(--oc-line)' }}>
           {TABS.map((t) => (
             <button
               key={t.key}
+              type="button"
               onClick={() => setTab(t.key)}
-              className={`px-3 py-2 whitespace-nowrap rounded-t-lg ${tab === t.key ? 'font-semibold' : 'oc-muted'}`}
+              className={`px-3 py-2 whitespace-nowrap rounded-t-lg shrink-0 ${tab === t.key ? 'font-semibold' : 'oc-muted'}`}
               style={tab === t.key ? { color: 'var(--oc-violet)', borderBottom: '2px solid var(--oc-violet)' } : {}}
             >
               {t.label}
