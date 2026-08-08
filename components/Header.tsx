@@ -98,7 +98,7 @@ export function Header({ user, onLogout }: HeaderProps) {
           {navLink('/feed', 'Home', Home)}
           {navLink('/friends', 'Friends', Users, pendingFriendRequests)}
           {navLink('/circles', 'Circles', Circle)}
-          <NotificationBell active={pathname === '/notifications'} onUnreadChange={setUnreadNotifications} />
+          <NotificationBell active={pathname === '/notifications'} onUnreadChange={setUnreadNotifications} userId={user?.id} />
           {navLink('/messages', 'Messages', MessageCircle)}
 
           {user && (

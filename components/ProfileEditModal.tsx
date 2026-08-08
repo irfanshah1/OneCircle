@@ -34,6 +34,15 @@ const RELATIONSHIP_OPTIONS = [
   ['divorced', 'Divorced'], ['widowed', 'Widowed'], ['prefer_not_to_say', 'Prefer not to say'],
 ];
 
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+const CURRENT_YEAR = new Date().getFullYear();
+// Wide enough for anyone alive today plus a little headroom for future-dated
+// "starting" entries (e.g. an accepted offer that begins next year).
+const YEAR_OPTIONS = Array.from({ length: CURRENT_YEAR - 1940 + 2 }, (_, i) => CURRENT_YEAR + 1 - i);
+
 const FAMILY_TYPES = ['father', 'mother', 'sibling', 'spouse', 'partner', 'child', 'cousin', 'grandparent', 'other'];
 const SOCIAL_PLATFORMS = ['instagram', 'x_twitter', 'youtube', 'linkedin', 'tiktok', 'github', 'facebook', 'website', 'other'];
 const AUDIENCE_OPTIONS = [['public', 'Public'], ['friends', 'Friends'], ['only_me', 'Only me']];
@@ -82,12 +91,34 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
   const [details, setDetails] = useState({
     workplace: profile.details?.workplace || '',
     job_title: profile.details?.job_title || '',
+    workplace_start_month: profile.details?.workplace_start_month || '',
+    workplace_start_year: profile.details?.workplace_start_year || '',
+    workplace_end_month: profile.details?.workplace_end_month || '',
+    workplace_end_year: profile.details?.workplace_end_year || '',
+    workplace_current: !!profile.details?.workplace_current,
     high_school: profile.details?.high_school || '',
+    high_school_start_month: profile.details?.high_school_start_month || '',
+    high_school_start_year: profile.details?.high_school_start_year || '',
+    high_school_end_month: profile.details?.high_school_end_month || '',
+    high_school_end_year: profile.details?.high_school_end_year || '',
+    high_school_current: !!profile.details?.high_school_current,
     college: profile.details?.college || '',
+    college_start_month: profile.details?.college_start_month || '',
+    college_start_year: profile.details?.college_start_year || '',
+    college_end_month: profile.details?.college_end_month || '',
+    college_end_year: profile.details?.college_end_year || '',
+    college_current: !!profile.details?.college_current,
     university: profile.details?.university || '',
+    university_start_month: profile.details?.university_start_month || '',
+    university_start_year: profile.details?.university_start_year || '',
+    university_end_month: profile.details?.university_end_month || '',
+    university_end_year: profile.details?.university_end_year || '',
+    university_current: !!profile.details?.university_current,
     current_city: profile.details?.current_city || '',
     hometown: profile.details?.hometown || '',
     relationship_status: profile.details?.relationship_status || 'prefer_not_to_say',
+    relationship_since_month: profile.details?.relationship_since_month || '',
+    relationship_since_year: profile.details?.relationship_since_year || '',
     website: profile.details?.website || '',
     nickname: profile.details?.nickname || '',
     pronouns: profile.details?.pronouns || '',
@@ -432,18 +463,54 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
               <div>
                 <label className="block font-medium mb-1">Workplace</label>
                 <input className={inputClass} style={inputStyle} value={details.workplace} onChange={(e) => setD({ workplace: e.target.value })} />
+                {details.workplace && (
+                  <MonthYearRange
+                    prefix="workplace"
+                    startLabel="Working from"
+                    currentLabel="I currently work here"
+                    details={details}
+                    setD={setD}
+                  />
+                )}
               </div>
               <div>
                 <label className="block font-medium mb-1">School</label>
                 <input className={inputClass} style={inputStyle} placeholder="e.g. Adamjee Cantonment College School" value={details.high_school} onChange={(e) => setD({ high_school: e.target.value })} />
+                {details.high_school && (
+                  <MonthYearRange
+                    prefix="high_school"
+                    startLabel="Studied from"
+                    currentLabel="I currently study here"
+                    details={details}
+                    setD={setD}
+                  />
+                )}
               </div>
               <div>
                 <label className="block font-medium mb-1">College</label>
                 <input className={inputClass} style={inputStyle} placeholder="e.g. BAF Shaheen College Kurmitola" value={details.college} onChange={(e) => setD({ college: e.target.value })} />
+                {details.college && (
+                  <MonthYearRange
+                    prefix="college"
+                    startLabel="Studied from"
+                    currentLabel="I currently study here"
+                    details={details}
+                    setD={setD}
+                  />
+                )}
               </div>
               <div>
                 <label className="block font-medium mb-1">University</label>
                 <input className={inputClass} style={inputStyle} placeholder="e.g. Military Institute of Science & Technology (MIST)" value={details.university} onChange={(e) => setD({ university: e.target.value })} />
+                {details.university && (
+                  <MonthYearRange
+                    prefix="university"
+                    startLabel="Studied from"
+                    currentLabel="I currently study here"
+                    details={details}
+                    setD={setD}
+                  />
+                )}
               </div>
               <PrivacyRow label="Who can see work & education" value={details.work_education_privacy} onChange={(v) => setD({ work_education_privacy: v })} />
             </>
@@ -472,6 +539,37 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
                     <option key={v} value={v}>{l}</option>
                   ))}
                 </select>
+                {['married', 'in_relationship', 'engaged', 'partner'].includes(details.relationship_status) && (
+                  <div className="mt-2">
+                    <label className="block text-xs oc-muted mb-1">
+                      {details.relationship_status === 'married' ? 'Married in' : 'Since'}
+                    </label>
+                    <div className="flex gap-2">
+                      <select
+                        className="px-2.5 py-2 rounded-lg text-sm border"
+                        style={inputStyle}
+                        value={details.relationship_since_month}
+                        onChange={(e) => setD({ relationship_since_month: e.target.value ? Number(e.target.value) : '' })}
+                      >
+                        <option value="">Month</option>
+                        {MONTH_NAMES.map((m, i) => (
+                          <option key={m} value={i + 1}>{m}</option>
+                        ))}
+                      </select>
+                      <select
+                        className="px-2.5 py-2 rounded-lg text-sm border"
+                        style={inputStyle}
+                        value={details.relationship_since_year}
+                        onChange={(e) => setD({ relationship_since_year: e.target.value ? Number(e.target.value) : '' })}
+                      >
+                        <option value="">Year</option>
+                        {YEAR_OPTIONS.map((y) => (
+                          <option key={y} value={y}>{y}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
               </div>
               <PrivacyRow label="Who can see your relationship status" value={details.relationship_privacy} onChange={(v) => setD({ relationship_privacy: v })} />
             </>
@@ -603,6 +701,102 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+// Month/year pair + "still going on" checkbox, used for work and education
+// entries so profiles can show a real range ("Jan 2022 - Present") instead
+// of just a bare place name. `prefix` matches the detail keys, e.g.
+// prefix="workplace" reads/writes workplace_start_month, workplace_end_year, etc.
+function MonthYearRange({
+  prefix,
+  startLabel,
+  currentLabel,
+  details,
+  setD,
+}: {
+  prefix: string;
+  startLabel: string;
+  currentLabel: string;
+  details: Record<string, any>;
+  setD: (patch: Record<string, any>) => void;
+}) {
+  const selectClass = 'px-2.5 py-2 rounded-lg text-sm border';
+  const selectStyle = { background: 'var(--oc-paper)', borderColor: 'var(--oc-line)', color: 'var(--oc-ink)' };
+  const isCurrent = !!details[`${prefix}_current`];
+
+  return (
+    <div className="mt-2">
+      <label className="block text-xs oc-muted mb-1">{startLabel}</label>
+      <div className="flex gap-2">
+        <select
+          className={selectClass}
+          style={selectStyle}
+          value={details[`${prefix}_start_month`]}
+          onChange={(e) => setD({ [`${prefix}_start_month`]: e.target.value ? Number(e.target.value) : '' })}
+        >
+          <option value="">Month</option>
+          {MONTH_NAMES.map((m, i) => (
+            <option key={m} value={i + 1}>{m}</option>
+          ))}
+        </select>
+        <select
+          className={selectClass}
+          style={selectStyle}
+          value={details[`${prefix}_start_year`]}
+          onChange={(e) => setD({ [`${prefix}_start_year`]: e.target.value ? Number(e.target.value) : '' })}
+        >
+          <option value="">Year</option>
+          {YEAR_OPTIONS.map((y) => (
+            <option key={y} value={y}>{y}</option>
+          ))}
+        </select>
+      </div>
+
+      <label className="flex items-center gap-2 mt-2 text-xs oc-muted">
+        <input
+          type="checkbox"
+          checked={isCurrent}
+          onChange={(e) =>
+            setD({
+              [`${prefix}_current`]: e.target.checked,
+              ...(e.target.checked ? { [`${prefix}_end_month`]: '', [`${prefix}_end_year`]: '' } : {}),
+            })
+          }
+        />
+        {currentLabel}
+      </label>
+
+      {!isCurrent && (
+        <>
+          <label className="block text-xs oc-muted mb-1 mt-2">Until</label>
+          <div className="flex gap-2">
+            <select
+              className={selectClass}
+              style={selectStyle}
+              value={details[`${prefix}_end_month`]}
+              onChange={(e) => setD({ [`${prefix}_end_month`]: e.target.value ? Number(e.target.value) : '' })}
+            >
+              <option value="">Month</option>
+              {MONTH_NAMES.map((m, i) => (
+                <option key={m} value={i + 1}>{m}</option>
+              ))}
+            </select>
+            <select
+              className={selectClass}
+              style={selectStyle}
+              value={details[`${prefix}_end_year`]}
+              onChange={(e) => setD({ [`${prefix}_end_year`]: e.target.value ? Number(e.target.value) : '' })}
+            >
+              <option value="">Year</option>
+              {YEAR_OPTIONS.map((y) => (
+                <option key={y} value={y}>{y}</option>
+              ))}
+            </select>
+          </div>
+        </>
+      )}
     </div>
   );
 }

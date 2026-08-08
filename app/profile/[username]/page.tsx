@@ -25,6 +25,28 @@ const RELATIONSHIP_LABELS: Record<string, string> = {
   prefer_not_to_say: 'Prefers not to say',
 };
 
+const MONTH_ABBR = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+// Formats a start/end month-year pair into a short human range, e.g.
+// "Jan 2022 - Present", "2015 - 2019", or just "2022" for a start-only
+// entry with no end date recorded yet.
+function formatDateRange(
+  startMonth: number | null | undefined,
+  startYear: number | null | undefined,
+  endMonth: number | null | undefined,
+  endYear: number | null | undefined,
+  current: boolean | number | null | undefined
+): string | null {
+  const fmt = (m: number | null | undefined, y: number | null | undefined) =>
+    y ? (m ? `${MONTH_ABBR[m - 1]} ${y}` : `${y}`) : null;
+  const start = fmt(startMonth, startYear);
+  if (!start) return null;
+  const end = current ? 'Present' : fmt(endMonth, endYear);
+  return end ? `${start} - ${end}` : start;
+}
+
 const PLATFORM_LABELS: Record<string, string> = {
   x_twitter: 'X (Twitter)', instagram: 'Instagram', youtube: 'YouTube', linkedin: 'LinkedIn',
   tiktok: 'TikTok', github: 'GitHub', facebook: 'Facebook', website: 'Website', other: 'Link',
@@ -484,17 +506,76 @@ export default function ProfilePage() {
                       <span>
                         {profile.details.job_title ? `${profile.details.job_title} at ` : 'Works at '}
                         <strong>{profile.details.workplace || '—'}</strong>
+                        {formatDateRange(
+                          profile.details.workplace_start_month, profile.details.workplace_start_year,
+                          profile.details.workplace_end_month, profile.details.workplace_end_year,
+                          profile.details.workplace_current
+                        ) && (
+                          <span className="oc-muted"> · {formatDateRange(
+                            profile.details.workplace_start_month, profile.details.workplace_start_year,
+                            profile.details.workplace_end_month, profile.details.workplace_end_year,
+                            profile.details.workplace_current
+                          )}</span>
+                        )}
                       </span>
                     </li>
                   )}
                   {profile.details?.university && (
-                    <li className="flex items-center gap-2"><GraduationCap size={16} className="oc-muted shrink-0" /> Studied at <strong>{profile.details.university}</strong></li>
+                    <li className="flex items-center gap-2">
+                      <GraduationCap size={16} className="oc-muted shrink-0" />
+                      <span>
+                        Studied at <strong>{profile.details.university}</strong>
+                        {formatDateRange(
+                          profile.details.university_start_month, profile.details.university_start_year,
+                          profile.details.university_end_month, profile.details.university_end_year,
+                          profile.details.university_current
+                        ) && (
+                          <span className="oc-muted"> · {formatDateRange(
+                            profile.details.university_start_month, profile.details.university_start_year,
+                            profile.details.university_end_month, profile.details.university_end_year,
+                            profile.details.university_current
+                          )}</span>
+                        )}
+                      </span>
+                    </li>
                   )}
                   {profile.details?.college && (
-                    <li className="flex items-center gap-2"><GraduationCap size={16} className="oc-muted shrink-0" /> College: <strong>{profile.details.college}</strong></li>
+                    <li className="flex items-center gap-2">
+                      <GraduationCap size={16} className="oc-muted shrink-0" />
+                      <span>
+                        College: <strong>{profile.details.college}</strong>
+                        {formatDateRange(
+                          profile.details.college_start_month, profile.details.college_start_year,
+                          profile.details.college_end_month, profile.details.college_end_year,
+                          profile.details.college_current
+                        ) && (
+                          <span className="oc-muted"> · {formatDateRange(
+                            profile.details.college_start_month, profile.details.college_start_year,
+                            profile.details.college_end_month, profile.details.college_end_year,
+                            profile.details.college_current
+                          )}</span>
+                        )}
+                      </span>
+                    </li>
                   )}
                   {profile.details?.high_school && (
-                    <li className="flex items-center gap-2"><School size={16} className="oc-muted shrink-0" /> Went to <strong>{profile.details.high_school}</strong></li>
+                    <li className="flex items-center gap-2">
+                      <School size={16} className="oc-muted shrink-0" />
+                      <span>
+                        Went to <strong>{profile.details.high_school}</strong>
+                        {formatDateRange(
+                          profile.details.high_school_start_month, profile.details.high_school_start_year,
+                          profile.details.high_school_end_month, profile.details.high_school_end_year,
+                          profile.details.high_school_current
+                        ) && (
+                          <span className="oc-muted"> · {formatDateRange(
+                            profile.details.high_school_start_month, profile.details.high_school_start_year,
+                            profile.details.high_school_end_month, profile.details.high_school_end_year,
+                            profile.details.high_school_current
+                          )}</span>
+                        )}
+                      </span>
+                    </li>
                   )}
                   {profile.details?.current_city && (
                     <li className="flex items-center gap-2"><MapPin size={16} className="oc-muted shrink-0" /> Lives in <strong>{profile.details.current_city}</strong></li>
@@ -506,6 +587,15 @@ export default function ProfilePage() {
                     <li className="flex items-center gap-2">
                       <Heart size={16} className="oc-muted shrink-0" />
                       <strong>{RELATIONSHIP_LABELS[profile.details.relationship_status] || profile.details.relationship_status}</strong>
+                      {profile.details.relationship_since_year && (
+                        <span className="oc-muted">
+                          {' '}· {profile.details.relationship_status === 'married' ? 'since ' : 'since '}
+                          {formatDateRange(
+                            profile.details.relationship_since_month, profile.details.relationship_since_year,
+                            null, null, false
+                          )}
+                        </span>
+                      )}
                     </li>
                   )}
                   {profile.details?.website && (

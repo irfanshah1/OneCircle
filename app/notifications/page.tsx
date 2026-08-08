@@ -7,7 +7,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { Header } from '@/components/Header';
 import { useActiveStatusPolling } from '@/lib/activeStatus';
 import {
-  UserPlus, UserCheck, Users, Heart, MessageCircle, AtSign, Image as ImageIcon, X,
+  UserPlus, UserCheck, Users, Heart, MessageCircle, AtSign, Image as ImageIcon, X, Check,
 } from 'lucide-react';
 import { NotificationsSkeleton, NotificationRowSkeleton } from '@/components/skeletons/NotificationsSkeleton';
 
@@ -79,6 +79,11 @@ export default function NotificationsPage() {
   const { user, logout, isAuthenticated, loading: authLoading } = useAuth();
   const [items, setItems] = useState<NotificationRow[]>([]);
   const [loading, setLoading] = useState(true);
+  // Family requests are resolved inline (Accept/Decline) rather than by
+  // navigating away, so we track the outcome locally per notification id
+  // to swap the buttons for a status line without waiting on a full reload.
+  const [familyResolved, setFamilyResolved] = useState<Record<number, 'accepted' | 'declined'>>({});
+  const [familyResponding, setFamilyResponding] = useState<number | null>(null);
 
   const hasLoadedRef = useRef(false);
 
@@ -147,6 +152,27 @@ export default function NotificationsPage() {
     }
   };
 
+  const respondFamily = async (n: NotificationRow, action: 'accept' | 'reject', e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!user) return;
+    setFamilyResponding(n.id);
+    try {
+      const res = await fetch(`/api/users/${user.id}/family`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ requesterId: n.actor_id, action }),
+      });
+      if (!res.ok) throw new Error();
+      setFamilyResolved((prev) => ({ ...prev, [n.id]: action === 'accept' ? 'accepted' : 'declined' }));
+      if (!n.is_read) markRead(n.id);
+    } catch {
+      // best-effort - leave the buttons in place so the person can retry
+    } finally {
+      setFamilyResponding(null);
+    }
+  };
+
   const unreadCount = items.filter((n) => !n.is_read).length;
 
   if (authLoading || !user) {
@@ -181,6 +207,8 @@ export default function NotificationsPage() {
             {items.map((n) => {
               const meta = TYPE_META[n.type] || TYPE_META.mention;
               const Icon = meta.Icon;
+              const isFamilyRequest = n.type === 'family_request';
+              const resolved = familyResolved[n.id];
               return (
                 <Link
                   key={n.id}
@@ -204,6 +232,31 @@ export default function NotificationsPage() {
                       <span className="font-semibold">{n.display_name}</span> {meta.verb}
                     </p>
                     <p className="text-xs oc-muted mt-0.5">{timeAgo(n.created_at)}</p>
+
+                    {isFamilyRequest && (
+                      resolved ? (
+                        <p className="text-xs mt-1.5 font-medium" style={{ color: resolved === 'accepted' ? 'var(--oc-teal)' : 'var(--oc-muted)' }}>
+                          {resolved === 'accepted' ? 'Family connection confirmed' : 'Request declined'}
+                        </p>
+                      ) : (
+                        <div className="flex items-center gap-2 mt-1.5">
+                          <button
+                            onClick={(e) => respondFamily(n, 'accept', e)}
+                            disabled={familyResponding === n.id}
+                            className="oc-btn-primary px-3 py-1 text-xs flex items-center gap-1 disabled:opacity-60"
+                          >
+                            <Check size={12} /> Accept
+                          </button>
+                          <button
+                            onClick={(e) => respondFamily(n, 'reject', e)}
+                            disabled={familyResponding === n.id}
+                            className="oc-btn-ghost px-3 py-1 text-xs disabled:opacity-60"
+                          >
+                            Decline
+                          </button>
+                        </div>
+                      )
+                    )}
                   </div>
 
                   {!n.is_read && (

@@ -4,13 +4,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  Bell, UserPlus, UserCheck, Users, Heart, MessageCircle, AtSign, Image as ImageIcon, Loader2,
+  Bell, UserPlus, UserCheck, Users, Heart, MessageCircle, AtSign, Image as ImageIcon, Loader2, Check,
 } from 'lucide-react';
 import { useActiveStatusPolling } from '@/lib/activeStatus';
 import { useSWRLite } from '@/hooks/useSWRLite';
 
 export interface NotificationRow {
   id: number;
+  actor_id: number;
   type: 'follow' | 'reaction' | 'comment' | 'mention' | 'friend_request' | 'friend_accept' | 'message_mention' | 'story' | 'family_request' | 'family_accept';
   is_read: number;
   created_at: string;
@@ -75,6 +76,9 @@ interface NotificationBellProps {
   /** 'header' (default) drops the panel down and extends left, for a
    *  top-right trigger. 'rail' pops it rightward from a left-edge trigger. */
   placement?: 'header' | 'rail';
+  /** Current logged-in user's id - needed to resolve /api/users/:id/family
+   *  when responding to a family_request straight from the dropdown. */
+  userId?: number;
 }
 
 /**
@@ -84,10 +88,12 @@ interface NotificationBellProps {
  * friend online-dots, and badge counts all in sync, dynamically, with no
  * websocket required.
  */
-export function NotificationBell({ active, onUnreadChange, placement = 'header' }: NotificationBellProps) {
+export function NotificationBell({ active, onUnreadChange, placement = 'header', userId }: NotificationBellProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const [familyResolved, setFamilyResolved] = useState<Record<number, 'accepted' | 'declined'>>({});
+  const [familyResponding, setFamilyResponding] = useState<number | null>(null);
 
   const fetchLatest = useCallback(async (): Promise<NotificationRow[]> => {
     const res = await fetch('/api/notifications?limit=8', { headers: authHeaders() });
@@ -153,6 +159,25 @@ export function NotificationBell({ active, onUnreadChange, placement = 'header' 
     router.push(notificationHref(n));
   };
 
+  const respondFamily = async (n: NotificationRow, action: 'accept' | 'reject') => {
+    if (!userId) return;
+    setFamilyResponding(n.id);
+    try {
+      const res = await fetch(`/api/users/${userId}/family`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ requesterId: n.actor_id, action }),
+      });
+      if (!res.ok) throw new Error();
+      setFamilyResolved((prev) => ({ ...prev, [n.id]: action === 'accept' ? 'accepted' : 'declined' }));
+      if (!n.is_read) markRead(n.id);
+    } catch {
+      // best-effort - buttons stay so the person can retry
+    } finally {
+      setFamilyResponding(null);
+    }
+  };
+
   return (
     <div className="relative" ref={containerRef}>
       <button
@@ -209,38 +234,65 @@ export function NotificationBell({ active, onUnreadChange, placement = 'header' 
               items.map((n) => {
                 const meta = NOTIFICATION_TYPE_META[n.type] || NOTIFICATION_TYPE_META.mention;
                 const Icon = meta.Icon;
+                const isFamilyRequest = n.type === 'family_request';
+                const resolved = familyResolved[n.id];
                 return (
-                  <button
+                  <div
                     key={n.id}
-                    type="button"
-                    onClick={() => openNotification(n)}
                     className="w-full flex items-center gap-3 px-2 py-2 rounded-lg text-left hover:bg-black/5 transition-colors"
                     style={{ background: n.is_read ? undefined : 'var(--oc-line)' }}
                   >
-                    <div
-                      className="w-10 h-10 rounded-full overflow-hidden shrink-0 relative"
-                      style={{ background: 'var(--oc-line)' }}
-                    >
-                      <img src={n.avatar_url || '/placeholder-user.svg'} alt="" className="w-full h-full object-cover" />
-                      <span
-                        className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center border-2"
-                        style={{ background: 'var(--oc-paper-raised)', borderColor: 'var(--oc-paper-raised)', color: meta.color }}
+                    <button type="button" onClick={() => openNotification(n)} className="shrink-0">
+                      <div
+                        className="w-10 h-10 rounded-full overflow-hidden relative"
+                        style={{ background: 'var(--oc-line)' }}
                       >
-                        <Icon size={11} />
-                      </span>
-                    </div>
+                        <img src={n.avatar_url || '/placeholder-user.svg'} alt="" className="w-full h-full object-cover" />
+                        <span
+                          className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center border-2"
+                          style={{ background: 'var(--oc-paper-raised)', borderColor: 'var(--oc-paper-raised)', color: meta.color }}
+                        >
+                          <Icon size={11} />
+                        </span>
+                      </div>
+                    </button>
 
-                    <div className="min-w-0 flex-1">
+                    <button type="button" onClick={() => openNotification(n)} className="min-w-0 flex-1 text-left">
                       <p className="text-sm leading-snug" style={{ color: 'var(--oc-ink)' }}>
                         <span className="font-semibold">{n.display_name}</span> {meta.verb}
                       </p>
                       <p className="text-xs oc-muted mt-0.5">{timeAgo(n.created_at)}</p>
-                    </div>
+                    </button>
 
-                    {!n.is_read && (
+                    {isFamilyRequest && (
+                      resolved ? (
+                        <span className="text-xs shrink-0 oc-muted">{resolved === 'accepted' ? 'Confirmed' : 'Declined'}</span>
+                      ) : (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => respondFamily(n, 'accept')}
+                            disabled={familyResponding === n.id}
+                            className="oc-btn-primary px-2.5 py-1 text-xs flex items-center gap-1 disabled:opacity-60"
+                          >
+                            <Check size={11} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => respondFamily(n, 'reject')}
+                            disabled={familyResponding === n.id}
+                            className="oc-btn-ghost px-2.5 py-1 text-xs disabled:opacity-60"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      )
+                    )}
+
+                    {!n.is_read && !isFamilyRequest && (
                       <span className="w-2 h-2 rounded-full shrink-0" style={{ background: 'var(--oc-violet)' }} aria-hidden="true" />
                     )}
-                  </button>
+                  </div>
                 );
               })
             )}
