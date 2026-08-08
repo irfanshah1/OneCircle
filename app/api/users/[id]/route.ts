@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 import { canViewField, canViewFullProfile, canShowFollowButton, canSendFriendRequest, canMessageUser, areFriends, getBlockScope } from '@/lib/privacy';
+import { reverseRelationshipLabel } from '@/lib/family';
 
 async function resolveUserId(idOrUsername: string): Promise<number | null> {
   if (/^\d+$/.test(idOrUsername)) return parseInt(idOrUsername, 10);
@@ -54,7 +55,7 @@ export async function GET(
     }
 
     const details = await queryOne(
-      `SELECT workplace, job_title, college, high_school, current_city, hometown,
+      `SELECT workplace, job_title, college, university, high_school, current_city, hometown,
               relationship_status, website, nickname, birthday, birth_year_visible,
               gender, custom_gender, pronouns, languages, religious_views, political_views,
               contact_email, mobile_phone, work_education_privacy, places_privacy,
@@ -69,14 +70,41 @@ export async function GET(
     )) as any[];
 
     const familyMembers = (await query(
-      `SELECT f.id, f.relationship_type, f.display_name, f.related_user_id, f.status,
+      `SELECT f.id, f.relationship_type, f.display_name, f.related_user_id, f.status, 'forward' AS perspective,
               u.username AS related_username, u.display_name AS related_display_name, u.avatar_url AS related_avatar_url
        FROM user_family_members f
        LEFT JOIN users u ON u.id = f.related_user_id
        WHERE f.user_id = ? AND (f.status = 'confirmed' OR ? = 1)
-       ORDER BY f.id ASC`,
-      [userId, isOwnProfile ? 1 : 0]
+       UNION ALL
+       -- The other side of a confirmed link: someone else added THIS
+       -- profile as their family member and it was accepted, so it must
+       -- also show up here - that's the whole point of confirming it.
+       SELECT f.id, f.relationship_type, NULL AS display_name, f.user_id AS related_user_id, f.status, 'reverse' AS perspective,
+              u.username AS related_username, u.display_name AS related_display_name, u.avatar_url AS related_avatar_url
+       FROM user_family_members f
+       JOIN users u ON u.id = f.user_id
+       WHERE f.related_user_id = ? AND f.status = 'confirmed'
+       ORDER BY id ASC`,
+      [userId, isOwnProfile ? 1 : 0, userId]
     )) as any[];
+    for (const m of familyMembers) {
+      m.display_relationship_type =
+        m.perspective === 'reverse' ? reverseRelationshipLabel(m.relationship_type) : m.relationship_type;
+    }
+
+    // Pending requests where someone else is waiting on THIS user to
+    // confirm the family link - only the owner needs to see these.
+    const familyRequestsIncoming = isOwnProfile
+      ? ((await query(
+          `SELECT f.id, f.relationship_type, u.id AS requester_id, u.username AS requester_username,
+                  u.display_name AS requester_display_name, u.avatar_url AS requester_avatar_url
+           FROM user_family_members f
+           JOIN users u ON u.id = f.user_id
+           WHERE f.related_user_id = ? AND f.status = 'pending'
+           ORDER BY f.id ASC`,
+          [userId]
+        )) as any[])
+      : [];
 
     const stats = await queryOne(
       `SELECT
@@ -172,7 +200,7 @@ export async function GET(
         gate(details.contact_info_privacy),
       ]);
       visibleDetails = { ...details };
-      if (!showWork) { visibleDetails.workplace = null; visibleDetails.job_title = null; visibleDetails.college = null; visibleDetails.high_school = null; }
+      if (!showWork) { visibleDetails.workplace = null; visibleDetails.job_title = null; visibleDetails.college = null; visibleDetails.university = null; visibleDetails.high_school = null; }
       if (!showPlaces) { visibleDetails.current_city = null; visibleDetails.hometown = null; }
       if (!showRelationship) visibleDetails.relationship_status = null;
       if (!showBasic) { visibleDetails.gender = null; visibleDetails.custom_gender = null; visibleDetails.pronouns = null; visibleDetails.languages = null; visibleDetails.religious_views = null; visibleDetails.political_views = null; if (!visibleDetails.birth_year_visible) visibleDetails.birthday = visibleDetails.birthday; }
@@ -185,6 +213,7 @@ export async function GET(
       details: visibleDetails || null,
       socialLinks,
       familyMembers,
+      familyRequestsIncoming,
       restricted,
       viewer: viewerContext,
       friendsListVisible: showFriendsList,
@@ -206,7 +235,7 @@ const ALLOWED_USER_FIELDS = [
 ];
 
 const ALLOWED_DETAIL_FIELDS = [
-  'workplace', 'job_title', 'college', 'high_school', 'current_city', 'hometown',
+  'workplace', 'job_title', 'college', 'university', 'high_school', 'current_city', 'hometown',
   'relationship_status', 'website', 'nickname', 'birthday', 'birth_year_visible',
   'gender', 'custom_gender', 'pronouns', 'languages', 'religious_views', 'political_views',
   'contact_email', 'mobile_phone', 'work_education_privacy', 'places_privacy',

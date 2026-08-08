@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
+import { createNotification } from '@/lib/notifications';
 
 async function resolveUserId(idOrUsername: string): Promise<number | null> {
   if (/^\d+$/.test(idOrUsername)) return parseInt(idOrUsername, 10);
@@ -60,6 +61,17 @@ export async function POST(
       [userId, relatedUserId, relationshipType, displayName, status]
     );
 
+    // Linking to a real account needs that account's OK before it's a real
+    // relationship - notify them so there's actually a way to find and
+    // accept the request (previously nothing ever told them it existed).
+    if (relatedUserId && status === 'pending') {
+      createNotification({
+        recipientId: relatedUserId,
+        actorId: userId,
+        type: 'family_request',
+      }).catch(() => {});
+    }
+
     return NextResponse.json(
       { id: (result as any).insertId, status, message: 'Family member added' },
       { status: 201 }
@@ -67,6 +79,56 @@ export async function POST(
   } catch (error) {
     console.error('Add family member error:', error);
     return NextResponse.json({ error: 'Failed to add family member' }, { status: 500 });
+  }
+}
+
+// PATCH /api/users/:id/family  { memberId, action: 'accept'|'reject' }
+// Only the person being linked (related_user_id) can respond - :id here is
+// that person, mirroring how friend-request responses work.
+export async function PATCH(
+  request: NextRequest,
+  props: { params: Promise<{ id: string }> }
+) {
+  const params = await props.params;
+  try {
+    const token = extractTokenFromHeader(request.headers.get('authorization') || '');
+    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const decoded = verifyToken(token);
+    const userId = await resolveUserId(params.id);
+    if (!decoded || !userId || decoded.id !== userId) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const body = await request.json();
+    const memberId = parseInt(body.memberId);
+    const action = body.action;
+    if (!['accept', 'reject'].includes(action)) {
+      return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
+    }
+
+    const record = await queryOne(
+      `SELECT * FROM user_family_members WHERE id = ? AND related_user_id = ? AND status = 'pending'`,
+      [memberId, userId]
+    );
+    if (!record) return NextResponse.json({ error: 'Request not found' }, { status: 404 });
+
+    if (action === 'accept') {
+      // 'status' only has 'pending'/'confirmed' - there's no 'rejected' value,
+      // so declining just removes the row, same as a friend-request decline.
+      await query(`UPDATE user_family_members SET status = 'confirmed' WHERE id = ?`, [memberId]);
+      createNotification({
+        recipientId: record.user_id,
+        actorId: userId,
+        type: 'family_accept',
+      }).catch(() => {});
+      return NextResponse.json({ message: 'Family connection confirmed' });
+    }
+
+    await query('DELETE FROM user_family_members WHERE id = ?', [memberId]);
+    return NextResponse.json({ message: 'Request declined' });
+  } catch (error) {
+    console.error('Respond to family request error:', error);
+    return NextResponse.json({ error: 'Failed to respond to request' }, { status: 500 });
   }
 }
 
@@ -88,7 +150,13 @@ export async function DELETE(
     const memberId = request.nextUrl.searchParams.get('memberId');
     if (!memberId) return NextResponse.json({ error: 'memberId is required' }, { status: 400 });
 
-    await query('DELETE FROM user_family_members WHERE id = ? AND user_id = ?', [memberId, userId]);
+    // Either side of a confirmed link can remove it; only the original
+    // adder can cancel while it's still pending.
+    await query(
+      `DELETE FROM user_family_members
+       WHERE id = ? AND (user_id = ? OR (related_user_id = ? AND status = 'confirmed'))`,
+      [memberId, userId, userId]
+    );
     return NextResponse.json({ message: 'Removed' });
   } catch (error) {
     console.error('Remove family member error:', error);
