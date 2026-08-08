@@ -13,11 +13,34 @@ type Tab = 'profile' | 'security';
 interface UserDetails {
   workplace: string | null;
   job_title: string | null;
+  workplace_start_month: number | null;
+  workplace_start_year: number | null;
+  workplace_end_month: number | null;
+  workplace_end_year: number | null;
+  workplace_current: boolean | number | null;
   college: string | null;
+  college_start_month: number | null;
+  college_start_year: number | null;
+  college_end_month: number | null;
+  college_end_year: number | null;
+  college_current: boolean | number | null;
+  university: string | null;
+  university_start_month: number | null;
+  university_start_year: number | null;
+  university_end_month: number | null;
+  university_end_year: number | null;
+  university_current: boolean | number | null;
   high_school: string | null;
+  high_school_start_month: number | null;
+  high_school_start_year: number | null;
+  high_school_end_month: number | null;
+  high_school_end_year: number | null;
+  high_school_current: boolean | number | null;
   current_city: string | null;
   hometown: string | null;
   relationship_status: string | null;
+  relationship_since_month: number | null;
+  relationship_since_year: number | null;
   website: string | null;
   nickname: string | null;
   birthday: string | null;
@@ -56,6 +79,105 @@ const GENDER_OPTIONS = [
   { value: 'male', label: 'Male' },
   { value: 'custom', label: 'Custom' },
 ];
+
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+const CURRENT_YEAR = new Date().getFullYear();
+const YEAR_OPTIONS = Array.from({ length: CURRENT_YEAR - 1940 + 2 }, (_, i) => CURRENT_YEAR + 1 - i);
+
+// One start/end month-year pair + "still ongoing" checkbox, shared by the
+// workplace/college/university/high-school fields below. `value` holds the
+// five underlying columns for one prefix (e.g. workplace_start_month...);
+// `onChange` receives a partial patch to merge into the parent details state.
+function DateRangeFields({
+  startLabel,
+  currentLabel,
+  value,
+  onChange,
+}: {
+  startLabel: string;
+  currentLabel: string;
+  value: {
+    start_month: number | string | null;
+    start_year: number | string | null;
+    end_month: number | string | null;
+    end_year: number | string | null;
+    current: boolean | number | null;
+  };
+  onChange: (patch: Partial<typeof value>) => void;
+}) {
+  const selectClass = 'oc-input px-2.5 py-2 rounded-lg text-sm';
+  const isCurrent = !!value.current;
+
+  return (
+    <div className="sm:col-span-2 -mt-2 pl-0.5">
+      <span className="block text-xs oc-muted mb-1">{startLabel}</span>
+      <div className="flex flex-wrap gap-2 items-center">
+        <select
+          className={selectClass}
+          value={value.start_month ?? ''}
+          onChange={(e) => onChange({ start_month: e.target.value ? Number(e.target.value) : '' } as any)}
+        >
+          <option value="">Month</option>
+          {MONTH_NAMES.map((m, i) => (
+            <option key={m} value={i + 1}>{m}</option>
+          ))}
+        </select>
+        <select
+          className={selectClass}
+          value={value.start_year ?? ''}
+          onChange={(e) => onChange({ start_year: e.target.value ? Number(e.target.value) : '' } as any)}
+        >
+          <option value="">Year</option>
+          {YEAR_OPTIONS.map((y) => (
+            <option key={y} value={y}>{y}</option>
+          ))}
+        </select>
+
+        {!isCurrent && (
+          <>
+            <span className="text-xs oc-muted">to</span>
+            <select
+              className={selectClass}
+              value={value.end_month ?? ''}
+              onChange={(e) => onChange({ end_month: e.target.value ? Number(e.target.value) : '' } as any)}
+            >
+              <option value="">Month</option>
+              {MONTH_NAMES.map((m, i) => (
+                <option key={m} value={i + 1}>{m}</option>
+              ))}
+            </select>
+            <select
+              className={selectClass}
+              value={value.end_year ?? ''}
+              onChange={(e) => onChange({ end_year: e.target.value ? Number(e.target.value) : '' } as any)}
+            >
+              <option value="">Year</option>
+              {YEAR_OPTIONS.map((y) => (
+                <option key={y} value={y}>{y}</option>
+              ))}
+            </select>
+          </>
+        )}
+      </div>
+      <label className="flex items-center gap-2 mt-1.5 text-xs oc-muted">
+        <input
+          type="checkbox"
+          checked={isCurrent}
+          onChange={(e) =>
+            onChange({
+              current: e.target.checked,
+              ...(e.target.checked ? { end_month: '', end_year: '' } : {}),
+            } as any)
+          }
+        />
+        {currentLabel}
+      </label>
+    </div>
+  );
+}
 
 function Field({
   label,
@@ -190,9 +312,28 @@ function ProfileTab({ userId, onSaved }: { userId: number; onSaved: () => void }
   const [hometown, setHometown] = useState('');
   const [workplace, setWorkplace] = useState('');
   const [jobTitle, setJobTitle] = useState('');
+  const [workplaceRange, setWorkplaceRange] = useState({
+    start_month: '' as number | string, start_year: '' as number | string,
+    end_month: '' as number | string, end_year: '' as number | string, current: false as boolean | number,
+  });
   const [college, setCollege] = useState('');
+  const [collegeRange, setCollegeRange] = useState({
+    start_month: '' as number | string, start_year: '' as number | string,
+    end_month: '' as number | string, end_year: '' as number | string, current: false as boolean | number,
+  });
+  const [university, setUniversity] = useState('');
+  const [universityRange, setUniversityRange] = useState({
+    start_month: '' as number | string, start_year: '' as number | string,
+    end_month: '' as number | string, end_year: '' as number | string, current: false as boolean | number,
+  });
   const [highSchool, setHighSchool] = useState('');
+  const [highSchoolRange, setHighSchoolRange] = useState({
+    start_month: '' as number | string, start_year: '' as number | string,
+    end_month: '' as number | string, end_year: '' as number | string, current: false as boolean | number,
+  });
   const [relationshipStatus, setRelationshipStatus] = useState('');
+  const [relationshipSinceMonth, setRelationshipSinceMonth] = useState<number | string>('');
+  const [relationshipSinceYear, setRelationshipSinceYear] = useState<number | string>('');
   const [website, setWebsite] = useState('');
   const [contactEmail, setContactEmail] = useState('');
   const [mobilePhone, setMobilePhone] = useState('');
@@ -218,9 +359,32 @@ function ProfileTab({ userId, onSaved }: { userId: number; onSaved: () => void }
         setHometown(d?.hometown || '');
         setWorkplace(d?.workplace || '');
         setJobTitle(d?.job_title || '');
+        setWorkplaceRange({
+          start_month: d?.workplace_start_month ?? '', start_year: d?.workplace_start_year ?? '',
+          end_month: d?.workplace_end_month ?? '', end_year: d?.workplace_end_year ?? '',
+          current: !!d?.workplace_current,
+        });
         setCollege(d?.college || '');
+        setCollegeRange({
+          start_month: d?.college_start_month ?? '', start_year: d?.college_start_year ?? '',
+          end_month: d?.college_end_month ?? '', end_year: d?.college_end_year ?? '',
+          current: !!d?.college_current,
+        });
+        setUniversity(d?.university || '');
+        setUniversityRange({
+          start_month: d?.university_start_month ?? '', start_year: d?.university_start_year ?? '',
+          end_month: d?.university_end_month ?? '', end_year: d?.university_end_year ?? '',
+          current: !!d?.university_current,
+        });
         setHighSchool(d?.high_school || '');
+        setHighSchoolRange({
+          start_month: d?.high_school_start_month ?? '', start_year: d?.high_school_start_year ?? '',
+          end_month: d?.high_school_end_month ?? '', end_year: d?.high_school_end_year ?? '',
+          current: !!d?.high_school_current,
+        });
         setRelationshipStatus(d?.relationship_status || '');
+        setRelationshipSinceMonth(d?.relationship_since_month ?? '');
+        setRelationshipSinceYear(d?.relationship_since_year ?? '');
         setWebsite(d?.website || '');
         setContactEmail(d?.contact_email || '');
         setMobilePhone(d?.mobile_phone || '');
@@ -255,9 +419,32 @@ function ProfileTab({ userId, onSaved }: { userId: number; onSaved: () => void }
             hometown,
             workplace,
             job_title: jobTitle,
+            workplace_start_month: workplaceRange.start_month,
+            workplace_start_year: workplaceRange.start_year,
+            workplace_end_month: workplaceRange.end_month,
+            workplace_end_year: workplaceRange.end_year,
+            workplace_current: workplaceRange.current ? 1 : 0,
             college,
+            college_start_month: collegeRange.start_month,
+            college_start_year: collegeRange.start_year,
+            college_end_month: collegeRange.end_month,
+            college_end_year: collegeRange.end_year,
+            college_current: collegeRange.current ? 1 : 0,
+            university,
+            university_start_month: universityRange.start_month,
+            university_start_year: universityRange.start_year,
+            university_end_month: universityRange.end_month,
+            university_end_year: universityRange.end_year,
+            university_current: universityRange.current ? 1 : 0,
             high_school: highSchool,
+            high_school_start_month: highSchoolRange.start_month,
+            high_school_start_year: highSchoolRange.start_year,
+            high_school_end_month: highSchoolRange.end_month,
+            high_school_end_year: highSchoolRange.end_year,
+            high_school_current: highSchoolRange.current ? 1 : 0,
             relationship_status: relationshipStatus,
+            relationship_since_month: relationshipSinceMonth,
+            relationship_since_year: relationshipSinceYear,
             website,
             contact_email: contactEmail,
             mobile_phone: mobilePhone,
@@ -377,6 +564,32 @@ function ProfileTab({ userId, onSaved }: { userId: number; onSaved: () => void }
             ))}
           </select>
         </Field>
+        {['married', 'in_relationship', 'engaged'].includes(relationshipStatus) && (
+          <Field label={relationshipStatus === 'married' ? 'Married in' : 'Since'}>
+            <div className="flex gap-2">
+              <select
+                className={`${inputClass} w-auto`}
+                value={relationshipSinceMonth}
+                onChange={(e) => setRelationshipSinceMonth(e.target.value ? Number(e.target.value) : '')}
+              >
+                <option value="">Month</option>
+                {MONTH_NAMES.map((m, i) => (
+                  <option key={m} value={i + 1}>{m}</option>
+                ))}
+              </select>
+              <select
+                className={`${inputClass} w-auto`}
+                value={relationshipSinceYear}
+                onChange={(e) => setRelationshipSinceYear(e.target.value ? Number(e.target.value) : '')}
+              >
+                <option value="">Year</option>
+                {YEAR_OPTIONS.map((y) => (
+                  <option key={y} value={y}>{y}</option>
+                ))}
+              </select>
+            </div>
+          </Field>
+        )}
       </SectionCard>
 
       <SectionCard title="Places">
@@ -388,19 +601,60 @@ function ProfileTab({ userId, onSaved }: { userId: number; onSaved: () => void }
         </Field>
       </SectionCard>
 
-      <SectionCard title="Work & education">
+      <SectionCard title="Work & education" description="Add a start (and end) date to show a timeline on your profile.">
         <Field label="Workplace">
           <input className={inputClass} value={workplace} onChange={(e) => setWorkplace(e.target.value)} />
         </Field>
         <Field label="Job title">
           <input className={inputClass} value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} />
         </Field>
+        {workplace && (
+          <DateRangeFields
+            startLabel="Working from"
+            currentLabel="I currently work here"
+            value={workplaceRange as any}
+            onChange={(patch) => setWorkplaceRange((r) => ({ ...r, ...patch }))}
+          />
+        )}
+
+        <Field label="University">
+          <input className={inputClass} value={university} onChange={(e) => setUniversity(e.target.value)} />
+        </Field>
+        <div />
+        {university && (
+          <DateRangeFields
+            startLabel="Studied from"
+            currentLabel="I currently study here"
+            value={universityRange as any}
+            onChange={(patch) => setUniversityRange((r) => ({ ...r, ...patch }))}
+          />
+        )}
+
         <Field label="College">
           <input className={inputClass} value={college} onChange={(e) => setCollege(e.target.value)} />
         </Field>
+        <div />
+        {college && (
+          <DateRangeFields
+            startLabel="Studied from"
+            currentLabel="I currently study here"
+            value={collegeRange as any}
+            onChange={(patch) => setCollegeRange((r) => ({ ...r, ...patch }))}
+          />
+        )}
+
         <Field label="High school">
           <input className={inputClass} value={highSchool} onChange={(e) => setHighSchool(e.target.value)} />
         </Field>
+        <div />
+        {highSchool && (
+          <DateRangeFields
+            startLabel="Studied from"
+            currentLabel="I currently study here"
+            value={highSchoolRange as any}
+            onChange={(patch) => setHighSchoolRange((r) => ({ ...r, ...patch }))}
+          />
+        )}
       </SectionCard>
 
       <div className="flex justify-end">
