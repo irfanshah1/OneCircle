@@ -4,6 +4,7 @@ import React, { useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { Post } from './Post';
 import { StoriesTray } from './StoriesTray';
+import { PeopleYouMayKnow } from './PeopleYouMayKnow';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
 import { RightSidebar } from './RightSidebar';
@@ -103,6 +104,10 @@ export function Feed() {
         <div className="flex-1 min-w-0 max-w-3xl mx-auto lg:mx-0">
           {/* Stories */}
           <StoriesTray user={user} />
+
+          {/* People you may know - mutual friends + shared school/college/
+              university/current city/hometown, right under Stories */}
+          <PeopleYouMayKnow />
 
           {/* Create Post */}
           <PostComposer user={user} onCreated={refresh} />
