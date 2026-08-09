@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
-import { Home, Users, Circle, MessageCircle, Search, Menu, X, ChevronDown } from 'lucide-react';
+import { Home, Users, Circle, MessageCircle, Search, ChevronDown } from 'lucide-react';
 import type { User } from '@/hooks/useAuth';
 import { AccountMenu } from './AccountMenu';
 import { NotificationBell } from './NotificationBell';
@@ -20,7 +20,6 @@ export function Header({ user, onLogout }: HeaderProps) {
   const pathname = usePathname();
   const [pendingFriendRequests, setPendingFriendRequests] = useState(0);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [searchValue, setSearchValue] = useState('');
 
@@ -54,7 +53,7 @@ export function Header({ user, onLogout }: HeaderProps) {
     <Link
       href={href}
       aria-label={badge ? `${label}, ${badge} unread` : label}
-      className="relative hidden sm:inline-flex p-2.5 rounded-full transition-colors"
+      className="relative inline-flex p-2 sm:p-2.5 rounded-full transition-colors"
       style={{ color: pathname === href ? 'var(--oc-violet)' : 'var(--oc-ink)' }}
       onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--oc-line)')}
       onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
@@ -94,7 +93,15 @@ export function Header({ user, onLogout }: HeaderProps) {
           </div>
         </form>
 
-        <nav className="ml-auto flex items-center gap-1.5" aria-label="Primary">
+        <nav className="ml-auto flex items-center gap-0.5 sm:gap-1.5" aria-label="Primary">
+          <Link
+            href="/search"
+            aria-label="Search"
+            className="md:hidden relative inline-flex p-2 rounded-full transition-colors"
+            style={{ color: pathname === '/search' ? 'var(--oc-violet)' : 'var(--oc-ink)' }}
+          >
+            <Search size={22} strokeWidth={1.8} />
+          </Link>
           {navLink('/feed', 'Home', Home)}
           {navLink('/friends', 'Friends', Users, pendingFriendRequests)}
           {navLink('/circles', 'Circles', Circle)}
@@ -121,7 +128,7 @@ export function Header({ user, onLogout }: HeaderProps) {
                     />
                   </span>
                 </span>
-                <ChevronDown size={16} style={{ color: 'var(--oc-ink-muted)' }} />
+                <ChevronDown size={16} className="hidden sm:block" style={{ color: 'var(--oc-ink-muted)' }} />
               </button>
               <AccountMenu
                 user={user}
@@ -131,51 +138,8 @@ export function Header({ user, onLogout }: HeaderProps) {
               />
             </div>
           )}
-
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen((v) => !v)}
-            className="sm:hidden p-2.5 rounded-full"
-            aria-label="Open menu"
-            aria-expanded={mobileMenuOpen}
-          >
-            {mobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
-          </button>
         </nav>
       </div>
-
-      {mobileMenuOpen && (
-        <div
-          className="sm:hidden border-t px-4 py-3 space-y-2"
-          style={{ background: 'var(--oc-paper-raised)', borderColor: 'var(--oc-line)' }}
-        >
-          <form onSubmit={handleSearch}>
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2" size={18} style={{ color: 'var(--oc-ink-muted)' }} />
-              <input
-                value={searchValue}
-                onChange={(e) => setSearchValue(e.target.value)}
-                placeholder="Search OneCircle…"
-                className="oc-input w-full pl-9 pr-4 py-2 text-sm"
-              />
-            </div>
-          </form>
-          {[
-            ['/feed', 'Home'],
-            ['/friends', `Friends${pendingFriendRequests ? ` (${pendingFriendRequests})` : ''}`],
-            ['/circles', 'Circles'],
-            ['/notifications', `Notifications${unreadNotifications ? ` (${unreadNotifications})` : ''}`],
-            ['/messages', 'Messages'],
-          ].map(([href, label]) => (
-            <Link key={href} href={href} className="oc-btn-ghost flex items-center justify-center px-3 py-2 text-sm">
-              {label}
-            </Link>
-          ))}
-          <button onClick={onLogout} className="oc-btn-ghost w-full px-3 py-2 text-sm">
-            Log out
-          </button>
-        </div>
-      )}
     </header>
   );
 }
