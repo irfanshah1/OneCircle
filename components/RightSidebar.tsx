@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 import { useActiveStatus, sortByRecentActivity, useActiveStatusPolling } from '@/lib/activeStatus';
@@ -15,15 +15,6 @@ interface PersonRow {
   avatar_url: string | null;
   last_active_at?: string | null;
   mutual_count?: number;
-}
-
-// The session cookie is attached automatically and bridged server-side by
-// middleware.ts - sending an Authorization header from localStorage's
-// leftover 'token' key (nothing writes it anymore) is what caused this
-// widget to show a *different* account's friends/requests when multiple
-// accounts had been used in the same browser.
-function authHeaders(): Record<string, string> {
-  return {};
 }
 
 function Avatar({ person, showStatus }: { person: PersonRow; showStatus?: boolean }) {
@@ -67,27 +58,22 @@ function FriendRow({ friend }: { friend: PersonRow }) {
 interface SidebarData {
   pending: PersonRow[];
   friends: PersonRow[];
-  suggestions: PersonRow[];
 }
 
 const SIDEBAR_KEY = 'rightsidebar:data';
 
 async function fetchSidebarData(): Promise<SidebarData> {
-  const [pendingRes, friendsRes, suggestionsRes] = await Promise.all([
+  const [pendingRes, friendsRes] = await Promise.all([
     fetch('/api/friends?status=pending'),
     fetch('/api/friends?status=accepted'),
-    fetch('/api/friends/suggestions?limit=5'),
   ]);
   return {
     pending: pendingRes.ok ? await pendingRes.json() : [],
     friends: friendsRes.ok ? sortByRecentActivity(await friendsRes.json()) : [],
-    suggestions: suggestionsRes.ok ? await suggestionsRes.json() : [],
   };
 }
 
 export function RightSidebar() {
-  const [sentTo, setSentTo] = useState<Set<number>>(new Set());
-
   // Cached across mounts (module-level, see useSWRLite) - so navigating
   // Feed -> Friends -> Feed paints the sidebar instantly from the last
   // fetch instead of a spinner every time, while a fresh copy loads
@@ -99,36 +85,9 @@ export function RightSidebar() {
   );
   const pending = data?.pending ?? [];
   const friends = data?.friends ?? [];
-  const suggestions = data?.suggestions ?? [];
 
   useActiveStatusPolling(refresh);
   useEffect(() => onFriendStateChanged(refresh), [refresh]);
-
-  const sendRequest = async (friendId: number) => {
-    setSentTo((prev) => new Set(prev).add(friendId));
-    try {
-      const res = await fetch('/api/friends', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders() },
-        body: JSON.stringify({ friendId }),
-      });
-      if (!res.ok) {
-        setSentTo((prev) => {
-          const next = new Set(prev);
-          next.delete(friendId);
-          return next;
-        });
-      } else {
-        refreshFriendState();
-      }
-    } catch {
-      setSentTo((prev) => {
-        const next = new Set(prev);
-        next.delete(friendId);
-        return next;
-      });
-    }
-  };
 
   const resolveRequest = async (requestId: number, action: 'accept' | 'decline') => {
     mutate((prev) => (prev ? { ...prev, pending: prev.pending.filter((p) => p.request_id !== requestId) } : prev));
@@ -213,44 +172,6 @@ export function RightSidebar() {
           )}
         </div>
 
-        {!loading && suggestions.length > 0 && (
-          <div>
-            <div className="flex items-center justify-between px-1 mb-2">
-              <h2 className="font-semibold text-sm" style={{ color: 'var(--oc-ink-muted)' }}>
-                People you may know
-              </h2>
-              <Link href="/friends" className="text-xs font-semibold" style={{ color: 'var(--oc-violet)' }}>
-                See all
-              </Link>
-            </div>
-            <div className="space-y-2">
-              {suggestions.slice(0, 4).map((s) => (
-                <div key={s.id} className="oc-card p-3">
-                  <Link href={`/profile/${s.username}`} className="flex items-center gap-2.5 mb-2.5">
-                    <Avatar person={s} />
-                    <span className="min-w-0">
-                      <span className="block font-semibold text-sm hover:underline truncate" style={{ color: 'var(--oc-ink)' }}>
-                        {s.display_name}
-                      </span>
-                      {!!s.mutual_count && (
-                        <span className="block text-xs oc-muted truncate">
-                          {s.mutual_count} mutual friend{s.mutual_count !== 1 ? 's' : ''}
-                        </span>
-                      )}
-                    </span>
-                  </Link>
-                  <button
-                    onClick={() => sendRequest(s.id)}
-                    disabled={sentTo.has(s.id)}
-                    className={sentTo.has(s.id) ? 'oc-btn-ghost w-full py-1.5 text-xs' : 'oc-btn-primary w-full py-1.5 text-xs'}
-                  >
-                    {sentTo.has(s.id) ? 'Requested' : 'Add Friend'}
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
     </aside>
   );
