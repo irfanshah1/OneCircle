@@ -28,7 +28,7 @@ export async function GET(
     const offset = (page - 1) * limit;
 
     const q = (request.nextUrl.searchParams.get('q') || '').trim();
-    let where = 'cm.circle_id = ? AND cm.status = "active"';
+    let where = "cm.circle_id = ? AND cm.status = 'active'";
     const p: any[] = [circleId];
     if (role) {
       where += ' AND cm.role = ?';
