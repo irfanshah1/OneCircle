@@ -63,7 +63,7 @@ function PersonCard({
         <Link href={`/profile/${person.username}`} className="font-semibold hover:underline block truncate" style={{ color: 'var(--oc-ink)' }}>
           {person.display_name}
         </Link>
-        {showStatus ? (
+        {showStatus && label ? (
           <p className="text-sm truncate" style={{ color: online ? 'var(--oc-teal)' : 'var(--oc-ink-muted)' }}>
             {label}
           </p>
