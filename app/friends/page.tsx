@@ -19,11 +19,25 @@ interface PersonRow {
   request_id?: number;
   last_active_at?: string | null;
   mutual_count?: number;
+  match_reasons?: string[];
 }
 
 function mutualLabel(count?: number): string | null {
   if (!count) return null;
   return `${count} mutual friend${count !== 1 ? 's' : ''}`;
+}
+
+// For suggestions, prefer a real profile-similarity reason (school/college/
+// uni/job title/workplace/city) when there is one, falling back to the
+// mutual-friend count - same precedence as the feed's PeopleYouMayKnow rail.
+function reasonLine(person: PersonRow): string | null {
+  const parts: string[] = [];
+  if (person.match_reasons && person.match_reasons.length > 0) {
+    parts.push(person.match_reasons[0]);
+  }
+  const mutual = mutualLabel(person.mutual_count);
+  if (mutual) parts.push(mutual);
+  return parts.length ? parts.join(' · ') : null;
 }
 
 // The session cookie is attached automatically and bridged server-side by
@@ -39,10 +53,12 @@ function PersonCard({
   person,
   children,
   showStatus,
+  showReasons,
 }: {
   person: PersonRow;
   children?: React.ReactNode;
   showStatus?: boolean;
+  showReasons?: boolean;
 }) {
   const { online, label } = useActiveStatus(showStatus ? person.last_active_at : null);
   return (
@@ -70,9 +86,15 @@ function PersonCard({
         ) : (
           <p className="text-sm oc-muted truncate">@{person.username}</p>
         )}
-        {mutualLabel(person.mutual_count) && (
-          <p className="text-xs oc-muted truncate">{mutualLabel(person.mutual_count)}</p>
-        )}
+        {showReasons
+          ? reasonLine(person) && (
+              <p className="text-xs oc-muted truncate" title={reasonLine(person) ?? ''}>
+                {reasonLine(person)}
+              </p>
+            )
+          : mutualLabel(person.mutual_count) && (
+              <p className="text-xs oc-muted truncate">{mutualLabel(person.mutual_count)}</p>
+            )}
       </div>
       {children}
     </div>
@@ -259,7 +281,7 @@ export default function FriendsPage() {
         ) : (
           <div className="space-y-3">
             {suggestions.map((s) => (
-              <PersonCard key={s.id} person={s}>
+              <PersonCard key={s.id} person={s} showReasons>
                 <button
                   onClick={() => sendRequest(s.id)}
                   disabled={sentTo.has(s.id)}

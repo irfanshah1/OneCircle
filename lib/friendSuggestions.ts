@@ -18,6 +18,8 @@ const SIMILARITY_FIELDS: { column: string; label: (value: string) => string }[] 
   { column: 'university', label: (v) => `Also went to ${v}` },
   { column: 'college', label: (v) => `Also went to ${v}` },
   { column: 'high_school', label: (v) => `Also went to ${v}` },
+  { column: 'job_title', label: (v) => `Also works as ${v}` },
+  { column: 'workplace', label: (v) => `Also works at ${v}` },
   { column: 'current_city', label: (v) => `Lives in ${v}` },
   { column: 'hometown', label: (v) => `From ${v}` },
 ];
@@ -26,7 +28,8 @@ const SIMILARITY_FIELDS: { column: string; label: (value: string) => string }[] 
  * "People you may know": ranked using two signals combined —
  *  1) mutual friends (friends of the viewer's friends), and
  *  2) profile similarity (shared university/college/high school,
- *     current city, or hometown, from user_profile_details) — but only
+ *     job title/workplace, current city, or hometown, from
+ *     user_profile_details) — but only
  *     when the candidate's own privacy setting for that category
  *     (work_education_privacy / places_privacy) isn't 'only_me'.
  *
@@ -56,7 +59,7 @@ export async function getFriendSuggestions(userId: number, limit = 10): Promise<
        GROUP BY candidate_id
      ),
      me AS (
-       SELECT university, college, high_school, current_city, hometown
+       SELECT university, college, high_school, job_title, workplace, current_city, hometown
        FROM user_profile_details WHERE user_id = ?
      ),
      similar AS (
@@ -64,6 +67,8 @@ export async function getFriendSuggestions(userId: number, limit = 10): Promise<
          (CASE WHEN me.university IS NOT NULL AND me.university <> '' AND upd.university = me.university THEN 1 ELSE 0 END) AS m_university,
          (CASE WHEN me.college IS NOT NULL AND me.college <> '' AND upd.college = me.college THEN 1 ELSE 0 END) AS m_college,
          (CASE WHEN me.high_school IS NOT NULL AND me.high_school <> '' AND upd.high_school = me.high_school THEN 1 ELSE 0 END) AS m_high_school,
+         (CASE WHEN me.job_title IS NOT NULL AND me.job_title <> '' AND upd.job_title = me.job_title THEN 1 ELSE 0 END) AS m_job_title,
+         (CASE WHEN me.workplace IS NOT NULL AND me.workplace <> '' AND upd.workplace = me.workplace THEN 1 ELSE 0 END) AS m_workplace,
          (CASE WHEN me.current_city IS NOT NULL AND me.current_city <> '' AND upd.current_city = me.current_city THEN 1 ELSE 0 END) AS m_current_city,
          (CASE WHEN me.hometown IS NOT NULL AND me.hometown <> '' AND upd.hometown = me.hometown THEN 1 ELSE 0 END) AS m_hometown
        FROM user_profile_details upd
@@ -75,6 +80,8 @@ export async function getFriendSuggestions(userId: number, limit = 10): Promise<
          ((CASE WHEN work_education_privacy_ok THEN m_university ELSE 0 END)
           + (CASE WHEN work_education_privacy_ok THEN m_college ELSE 0 END)
           + (CASE WHEN work_education_privacy_ok THEN m_high_school ELSE 0 END)
+          + (CASE WHEN work_education_privacy_ok THEN m_job_title ELSE 0 END)
+          + (CASE WHEN work_education_privacy_ok THEN m_workplace ELSE 0 END)
           + (CASE WHEN places_privacy_ok THEN m_current_city ELSE 0 END)
           + (CASE WHEN places_privacy_ok THEN m_hometown ELSE 0 END)) AS similarity_count
        FROM (
@@ -138,11 +145,11 @@ export async function getFriendSuggestions(userId: number, limit = 10): Promise<
     const placeholders = candidateIds.map(() => '?').join(',');
     const [meRows, candRows] = await Promise.all([
       query(
-        `SELECT university, college, high_school, current_city, hometown FROM user_profile_details WHERE user_id = ?`,
+        `SELECT university, college, high_school, job_title, workplace, current_city, hometown FROM user_profile_details WHERE user_id = ?`,
         [userId]
       ) as Promise<any[]>,
       query(
-        `SELECT upd.user_id, upd.university, upd.college, upd.high_school, upd.current_city, upd.hometown,
+        `SELECT upd.user_id, upd.university, upd.college, upd.high_school, upd.job_title, upd.workplace, upd.current_city, upd.hometown,
                 u.work_education_privacy, u.places_privacy
          FROM user_profile_details upd
          JOIN users u ON u.id = upd.user_id
@@ -151,13 +158,14 @@ export async function getFriendSuggestions(userId: number, limit = 10): Promise<
       ) as Promise<any[]>,
     ]);
     const me = meRows[0];
+    const PLACES_COLUMNS = new Set(['current_city', 'hometown']);
     if (me) {
       for (const c of candRows) {
         const reasons: string[] = [];
         const eduOk = c.work_education_privacy !== 'only_me';
         const placesOk = c.places_privacy !== 'only_me';
         for (const { column, label } of SIMILARITY_FIELDS) {
-          const isEdu = column !== 'current_city' && column !== 'hometown';
+          const isEdu = !PLACES_COLUMNS.has(column);
           if (isEdu && !eduOk) continue;
           if (!isEdu && !placesOk) continue;
           const meVal = me[column];

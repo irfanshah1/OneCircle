@@ -28,13 +28,17 @@ async function fetchSuggestions(): Promise<SuggestionRow[]> {
 // single line is most informative for the card - a real match reason if we
 // have one, else the mutual-friend count.
 function reasonLine(person: SuggestionRow): string | null {
+  // Prefer the strongest profile-similarity reason (school/college/uni/job
+  // title/workplace/city) and append the mutual-friend count when we have
+  // both, so a card can read "Also went to MIST · 3 mutual friends".
+  const parts: string[] = [];
   if (person.match_reasons && person.match_reasons.length > 0) {
-    return person.match_reasons[0];
+    parts.push(person.match_reasons[0]);
   }
   if (person.mutual_count) {
-    return `${person.mutual_count} mutual friend${person.mutual_count !== 1 ? 's' : ''}`;
+    parts.push(`${person.mutual_count} mutual friend${person.mutual_count !== 1 ? 's' : ''}`);
   }
-  return null;
+  return parts.length ? parts.join(' · ') : null;
 }
 
 export function PeopleYouMayKnow() {
