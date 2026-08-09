@@ -23,8 +23,11 @@ export function Header({ user, onLogout }: HeaderProps) {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [hamburgerMenuOpen, setHamburgerMenuOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [desktopSearchOpen, setDesktopSearchOpen] = useState(false);
   const [searchValue, setSearchValue] = useState('');
   const mobileSearchInputRef = useRef<HTMLInputElement>(null);
+  const desktopSearchInputRef = useRef<HTMLInputElement>(null);
+  const desktopSearchWrapRef = useRef<HTMLDivElement>(null);
 
   // Opening the mobile search row swaps it in for the logo/icons row, so the
   // keyboard needs to come up immediately - autoFocus alone is unreliable
@@ -32,6 +35,28 @@ export function Header({ user, onLogout }: HeaderProps) {
   useEffect(() => {
     if (mobileSearchOpen) mobileSearchInputRef.current?.focus();
   }, [mobileSearchOpen]);
+
+  useEffect(() => {
+    if (desktopSearchOpen) desktopSearchInputRef.current?.focus();
+  }, [desktopSearchOpen]);
+
+  useEffect(() => {
+    if (!desktopSearchOpen) return;
+    const handleClick = (e: MouseEvent) => {
+      if (desktopSearchWrapRef.current && !desktopSearchWrapRef.current.contains(e.target as Node)) {
+        setDesktopSearchOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDesktopSearchOpen(false);
+    };
+    document.addEventListener('mousedown', handleClick);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleClick);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [desktopSearchOpen]);
 
   const fetchBadgeCounts = useCallback(async () => {
     try {
@@ -56,25 +81,48 @@ export function Header({ user, onLogout }: HeaderProps) {
     e.preventDefault();
     if (searchValue.trim()) {
       setMobileSearchOpen(false);
+      setDesktopSearchOpen(false);
       router.push(`/search?q=${encodeURIComponent(searchValue.trim())}`);
     }
   };
 
-  const navLink = (href: string, label: string, Icon: any, badge?: number) => (
-    <Link
-      href={href}
-      aria-label={badge ? `${label}, ${badge} unread` : label}
-      className="relative hidden sm:inline-flex p-2.5 rounded-full transition-colors"
-      style={{ color: pathname === href ? 'var(--oc-violet)' : 'var(--oc-ink)' }}
-      onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--oc-line)')}
-      onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-    >
-      <Icon size={22} strokeWidth={1.8} />
-      {!!badge && badge > 0 && (
-        <span className="oc-badge absolute -top-0.5 -right-0.5">{Math.min(99, badge)}</span>
-      )}
-    </Link>
-  );
+  const centerNavBadge = (badge?: number) =>
+    !!badge && badge > 0 ? (
+      <span className="oc-badge absolute top-1.5 right-5">{Math.min(99, badge)}</span>
+    ) : null;
+
+  // Facebook-style centered nav row: large tap targets with a colored
+  // underline bar on the active tab, instead of the smaller icon buttons
+  // used elsewhere in the header.
+  const centerNavLink = (href: string, label: string, Icon: any, badge?: number) => {
+    const active = pathname === href;
+    return (
+      <Link
+        key={href}
+        href={href}
+        aria-label={badge ? `${label}, ${badge} unread` : label}
+        aria-current={active ? 'page' : undefined}
+        className="relative flex items-center justify-center w-24 h-14 rounded-lg transition-colors"
+        style={{ color: active ? 'var(--oc-violet)' : 'var(--oc-ink-muted)' }}
+        onMouseEnter={(e) => {
+          if (!active) e.currentTarget.style.background = 'var(--oc-line)';
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.background = 'transparent';
+        }}
+      >
+        <Icon size={26} strokeWidth={active ? 2.2 : 1.8} />
+        {centerNavBadge(badge)}
+        {active && (
+          <span
+            className="absolute bottom-0 left-2 right-2 h-[3px] rounded-full"
+            style={{ background: 'var(--oc-violet)' }}
+            aria-hidden="true"
+          />
+        )}
+      </Link>
+    );
+  };
 
   // Mobile tab row: full-width icon-only tabs with a bottom-border
   // indicator on the active one, matching the always-visible (no
@@ -151,33 +199,19 @@ export function Header({ user, onLogout }: HeaderProps) {
               )}
             </div>
 
-            <Link href="/feed" className="flex items-center gap-2 shrink-0" aria-label="OneCircle home">
+            {/* Mobile-only row: logo, create-post, search trigger, messages. */}
+            <Link href="/feed" className="sm:hidden flex items-center gap-2 shrink-0" aria-label="OneCircle home">
               <span className="oc-logo-mark" aria-hidden="true" />
               <span className="font-display font-semibold text-lg" style={{ color: 'var(--oc-ink)' }}>
                 OneCircle
               </span>
             </Link>
 
-            <form onSubmit={handleSearch} role="search" className="flex-1 max-w-md hidden md:block">
-              <label htmlFor="nav-search" className="sr-only">Search OneCircle</label>
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2" size={18} style={{ color: 'var(--oc-ink-muted)' }} />
-                <input
-                  id="nav-search"
-                  type="search"
-                  value={searchValue}
-                  onChange={(e) => setSearchValue(e.target.value)}
-                  placeholder="Search people, posts, circles…"
-                  className="oc-input w-full pl-9 pr-4 py-2 text-sm"
-                />
-              </div>
-            </form>
-
-            <nav className="ml-auto flex items-center gap-0.5 sm:gap-1.5" aria-label="Primary">
+            <nav className="sm:hidden ml-auto flex items-center gap-0.5" aria-label="Primary">
               <Link
                 href="/feed"
                 aria-label="Create post"
-                className="sm:hidden relative inline-flex p-2 rounded-full"
+                className="relative inline-flex p-2 rounded-full"
                 style={{ color: 'var(--oc-ink)' }}
               >
                 <Plus size={22} strokeWidth={1.8} />
@@ -186,7 +220,7 @@ export function Header({ user, onLogout }: HeaderProps) {
                 type="button"
                 onClick={() => setMobileSearchOpen(true)}
                 aria-label="Search"
-                className="md:hidden relative inline-flex p-2 rounded-full"
+                className="relative inline-flex p-2 rounded-full"
                 style={{ color: 'var(--oc-ink)' }}
               >
                 <Search size={22} strokeWidth={1.8} />
@@ -194,49 +228,124 @@ export function Header({ user, onLogout }: HeaderProps) {
               <Link
                 href="/messages"
                 aria-label="Messages"
-                className="sm:hidden relative inline-flex p-2 rounded-full"
+                className="relative inline-flex p-2 rounded-full"
                 style={{ color: pathname === '/messages' ? 'var(--oc-violet)' : 'var(--oc-ink)' }}
               >
                 <MessageCircle size={22} strokeWidth={1.8} />
               </Link>
-
-              {navLink('/feed', 'Home', Home)}
-              {navLink('/friends', 'Friends', Users, pendingFriendRequests)}
-              {navLink('/circles', 'Circles', Circle)}
-              <NotificationBell active={pathname === '/notifications'} onUnreadChange={setUnreadNotifications} userId={user?.id} />
-              {navLink('/messages', 'Messages', MessageCircle)}
-
-              {user && (
-                <div className="relative hidden sm:block">
-                  <button
-                    type="button"
-                    onClick={() => setAccountMenuOpen((v) => !v)}
-                    aria-label="Account menu"
-                    aria-expanded={accountMenuOpen}
-                    className="flex items-center gap-1 pl-0.5 pr-1.5 py-0.5 rounded-full"
-                    style={{ background: accountMenuOpen ? 'var(--oc-line)' : 'transparent' }}
-                  >
-                    <span className="oc-orbit-ring w-9 h-9">
-                      <span className="oc-orbit-inner w-full h-full flex">
-                        <img
-                          src={user.avatarUrl || '/placeholder-user.svg'}
-                          alt=""
-                          className="w-full h-full rounded-full object-cover"
-                          style={{ objectPosition: `${user.avatarPositionX ?? 50}% ${user.avatarPositionY ?? 50}%` }}
-                        />
-                      </span>
-                    </span>
-                    <ChevronDown size={16} style={{ color: 'var(--oc-ink-muted)' }} />
-                  </button>
-                  <AccountMenu
-                    user={user}
-                    open={accountMenuOpen}
-                    onClose={() => setAccountMenuOpen(false)}
-                    onLogout={onLogout}
-                  />
-                </div>
-              )}
             </nav>
+
+            {/* Desktop/tablet row: logo + circular-to-oval search on the
+                left, big Facebook-style centered nav icons in the middle,
+                filled Messenger/Notification buttons + account menu on the
+                right - a 3-column grid keeps the center icons truly
+                centered regardless of how wide the left/right content is. */}
+            <div className="hidden sm:grid sm:grid-cols-[auto_1fr_auto] sm:items-center sm:gap-3 flex-1 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <Link href="/feed" className="flex items-center gap-2 shrink-0" aria-label="OneCircle home">
+                  <span className="oc-logo-mark" aria-hidden="true" />
+                  <span className="font-display font-semibold text-lg hidden lg:inline" style={{ color: 'var(--oc-ink)' }}>
+                    OneCircle
+                  </span>
+                </Link>
+
+                <div ref={desktopSearchWrapRef} className="relative shrink-0">
+                  {desktopSearchOpen ? (
+                    <form
+                      onSubmit={handleSearch}
+                      role="search"
+                      className="flex items-center rounded-full overflow-hidden transition-all duration-200 ease-out"
+                      style={{ background: 'var(--oc-line)', width: '15rem' }}
+                    >
+                      <Search size={16} className="ml-3 shrink-0" style={{ color: 'var(--oc-ink-muted)' }} aria-hidden="true" />
+                      <label htmlFor="nav-search" className="sr-only">Search OneCircle</label>
+                      <input
+                        id="nav-search"
+                        ref={desktopSearchInputRef}
+                        type="search"
+                        value={searchValue}
+                        onChange={(e) => setSearchValue(e.target.value)}
+                        placeholder="Search OneCircle…"
+                        className="bg-transparent border-none outline-none min-w-0 flex-1 px-2 py-2 text-sm"
+                        style={{ color: 'var(--oc-ink)' }}
+                      />
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setDesktopSearchOpen(true)}
+                      aria-label="Search"
+                      className="flex items-center justify-center w-10 h-10 rounded-full transition-colors"
+                      style={{ background: 'var(--oc-line)', color: 'var(--oc-ink)' }}
+                      onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--oc-ink-muted)')}
+                      onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--oc-line)')}
+                    >
+                      <Search size={18} strokeWidth={1.8} />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <nav className="flex items-center justify-center gap-1" aria-label="Primary">
+                {centerNavLink('/feed', 'Home', Home)}
+                {centerNavLink('/friends', 'Friends', Users, pendingFriendRequests)}
+                {centerNavLink('/circles', 'Circles', Circle)}
+              </nav>
+
+              <nav className="flex items-center justify-end gap-2" aria-label="Account">
+                <Link
+                  href="/messages"
+                  aria-label="Messages"
+                  className="relative flex items-center justify-center w-10 h-10 rounded-full transition-colors"
+                  style={{
+                    background: 'var(--oc-line)',
+                    color: pathname === '/messages' ? 'var(--oc-violet)' : 'var(--oc-ink)',
+                  }}
+                  onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--oc-ink-muted)')}
+                  onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--oc-line)')}
+                >
+                  <MessageCircle size={20} strokeWidth={1.8} />
+                </Link>
+
+                <NotificationBell
+                  filled
+                  active={pathname === '/notifications'}
+                  onUnreadChange={setUnreadNotifications}
+                  userId={user?.id}
+                />
+
+                {user && (
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setAccountMenuOpen((v) => !v)}
+                      aria-label="Account menu"
+                      aria-expanded={accountMenuOpen}
+                      className="flex items-center gap-1 pl-0.5 pr-1.5 py-0.5 rounded-full"
+                      style={{ background: accountMenuOpen ? 'var(--oc-line)' : 'transparent' }}
+                    >
+                      <span className="oc-orbit-ring w-9 h-9">
+                        <span className="oc-orbit-inner w-full h-full flex">
+                          <img
+                            src={user.avatarUrl || '/placeholder-user.svg'}
+                            alt=""
+                            className="w-full h-full rounded-full object-cover"
+                            style={{ objectPosition: `${user.avatarPositionX ?? 50}% ${user.avatarPositionY ?? 50}%` }}
+                          />
+                        </span>
+                      </span>
+                      <ChevronDown size={16} style={{ color: 'var(--oc-ink-muted)' }} />
+                    </button>
+                    <AccountMenu
+                      user={user}
+                      open={accountMenuOpen}
+                      onClose={() => setAccountMenuOpen(false)}
+                      onLogout={onLogout}
+                    />
+                  </div>
+                )}
+              </nav>
+            </div>
           </>
         )}
       </div>
