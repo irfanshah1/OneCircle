@@ -1,4 +1,4 @@
-import { query } from './db';
+import { query, queryUnprepared } from './db';
 
 export interface SuggestionRow {
   id: number;
@@ -41,7 +41,7 @@ const SIMILARITY_FIELDS: { column: string; label: (value: string) => string }[] 
  * direction), admins, and accounts with friend requests turned off.
  */
 export async function getFriendSuggestions(userId: number, limit = 10): Promise<SuggestionRow[]> {
-  const rows = (await query(
+  const rows = (await queryUnprepared(
     `WITH my_friends AS (
        SELECT CASE WHEN sender_id = ? THEN recipient_id ELSE sender_id END AS friend_id
        FROM friend_requests
