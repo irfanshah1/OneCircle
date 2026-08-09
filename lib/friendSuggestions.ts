@@ -30,10 +30,11 @@ const SIMILARITY_FIELDS: { column: string; label: (value: string) => string }[] 
  *     when the candidate's own privacy setting for that category
  *     (work_education_privacy / places_privacy) isn't 'only_me'.
  *
- * A candidate needs at least one of the two signals to show up at all.
- * Mutual friends are weighted higher than a single shared attribute, and
- * candidates are excluded the same way canSendFriendRequest()/areFriends()
- * exclude them elsewhere: the viewer, existing friends, anyone with a
+ * Candidates with either signal are ranked to the top, but a candidate
+ * does NOT need either signal to show up — every other eligible user is
+ * included too (useful while the site has a small user base). Candidates
+ * are excluded the same way canSendFriendRequest()/areFriends() exclude
+ * them elsewhere: the viewer, existing friends, anyone with a
  * pending/accepted request either direction, blocked users (either
  * direction), admins, and accounts with friend requests turned off.
  */
@@ -86,18 +87,12 @@ export async function getFriendSuggestions(userId: number, limit = 10): Promise<
      ),
      similar_agg AS (
        SELECT candidate_id, similarity_count FROM similar_scored WHERE similarity_count > 0
-     ),
-     candidates AS (
-       SELECT candidate_id FROM mutual
-       UNION
-       SELECT candidate_id FROM similar_agg
      )
      SELECT candidate.id, candidate.username, candidate.display_name, candidate.avatar_url,
             candidate.last_active_at,
             COALESCE(mutual.mutual_count, 0) AS mutual_count,
             COALESCE(similar_agg.similarity_count, 0) AS similarity_count
-     FROM candidates
-     JOIN users candidate ON candidate.id = candidates.candidate_id
+     FROM users candidate
      LEFT JOIN mutual ON mutual.candidate_id = candidate.id
      LEFT JOIN similar_agg ON similar_agg.candidate_id = candidate.id
      WHERE candidate.id != ?
