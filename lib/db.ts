@@ -75,6 +75,42 @@ export async function query(sql: string, values?: any[]) {
   }
 }
 
+// Same as query(), but uses mysql2's text protocol (connection.query()) instead
+// of the prepared/binary protocol (connection.execute()) - values are escaped
+// and inlined into the SQL client-side rather than bound server-side via
+// COM_STMT_PREPARE/EXECUTE. Reach for this only when a query legitimately
+// trips up the prepared-statement path (e.g. multi-CTE queries hitting
+// "ER_WRONG_ARGUMENTS: Incorrect arguments to mysqld_stmt_execute" against
+// managed MySQL providers with flaky prepared-statement support for WITH
+// clauses) - execute() is the right default everywhere else.
+export async function queryUnprepared(sql: string, values?: any[]) {
+  if (values) {
+    const badIdx = values.findIndex((v) => v === undefined);
+    if (badIdx !== -1) {
+      console.error('Query called with undefined bind param at index', badIdx, '\nSQL:', sql, '\nvalues:', values);
+      throw new Error(`Bind parameter at index ${badIdx} is undefined. SQL: ${sql.slice(0, 120)}...`);
+    }
+  }
+  const startedAt = Date.now();
+  try {
+    const currentPool = pool || createPool();
+    if (!currentPool) {
+      throw new Error('Database pool not available');
+    }
+    const connection = await currentPool.getConnection();
+    const [results] = await connection.query(sql, values || []);
+    connection.release();
+    const ms = Date.now() - startedAt;
+    if (ms > 200) {
+      console.warn(`[slow query, unprepared] ${ms}ms :: ${sql.replace(/\s+/g, ' ').slice(0, 200)}`);
+    }
+    return results;
+  } catch (error) {
+    console.error('Database query error (unprepared):', error);
+    throw error;
+  }
+}
+
 export async function queryOne(sql: string, values?: any[]) {
   const results = await query(sql, values);
   return (results as any[])[0] || null;
