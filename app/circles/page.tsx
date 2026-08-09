@@ -94,11 +94,11 @@ export default function CirclesPage() {
       <div className="max-w-[1440px] mx-auto px-3 py-6 flex gap-6 items-start">
         {user && <Sidebar user={user} />}
         <main className="flex-1 min-w-0 max-w-4xl mx-auto lg:mx-0">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center justify-between gap-2 flex-wrap mb-4">
             <h1 className="text-2xl font-bold" style={{ color: 'var(--oc-ink)' }}>Circles</h1>
             <Link
               href="/circles/create"
-              className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg"
+              className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg whitespace-nowrap"
             >
               + Create Circle
             </Link>
@@ -118,18 +118,18 @@ export default function CirclesPage() {
             ))}
           </div>
 
-          <div className="flex gap-2 mb-6">
+          <div className="flex flex-wrap gap-2 mb-6">
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && load()}
               placeholder="Search circles..."
-              className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="flex-1 min-w-[140px] border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
             <select
               value={type}
               onChange={(e) => setType(e.target.value)}
-              className="border border-gray-200 rounded-lg px-3 py-2 text-sm"
+              className="border border-gray-200 rounded-lg px-3 py-2 text-sm flex-1 min-w-[120px] sm:flex-none sm:w-auto"
             >
               <option value="">All types</option>
               <option value="community">Community</option>
@@ -138,7 +138,7 @@ export default function CirclesPage() {
             </select>
             <button
               onClick={load}
-              className="bg-gray-900 text-white text-sm font-medium px-4 py-2 rounded-lg"
+              className="bg-gray-900 text-white text-sm font-medium px-4 py-2 rounded-lg w-full sm:w-auto"
             >
               Search
             </button>
