@@ -166,7 +166,7 @@ export async function getProfileFeed(opts: {
      FROM posts p
      JOIN users u ON p.user_id = u.id
      LEFT JOIN reactions r ON r.post_id = p.id AND r.user_id = ?
-     WHERE p.user_id = ? AND p.is_deleted = 0 ${ks.sql}
+     WHERE p.user_id = ? AND p.is_deleted = 0 AND p.circle_id IS NULL ${ks.sql}
      ORDER BY p.created_at DESC, p.id DESC
      LIMIT ${limit}`,
     [viewerId, profileUserId, ...ks.params]
