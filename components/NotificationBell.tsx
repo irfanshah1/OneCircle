@@ -79,6 +79,10 @@ interface NotificationBellProps {
   /** Current logged-in user's id - needed to resolve /api/users/:id/family
    *  when responding to a family_request straight from the dropdown. */
   userId?: number;
+  /** Facebook-style always-filled circular button (fixed 40x40, grey
+   *  background even when idle) instead of the default icon-only button
+   *  that only shows its background on hover/open. */
+  filled?: boolean;
 }
 
 /**
@@ -88,7 +92,7 @@ interface NotificationBellProps {
  * friend online-dots, and badge counts all in sync, dynamically, with no
  * websocket required.
  */
-export function NotificationBell({ active, onUnreadChange, placement = 'header', userId }: NotificationBellProps) {
+export function NotificationBell({ active, onUnreadChange, placement = 'header', userId, filled }: NotificationBellProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -186,19 +190,25 @@ export function NotificationBell({ active, onUnreadChange, placement = 'header',
         aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
         aria-expanded={open}
         aria-haspopup="true"
-        className="relative hidden sm:inline-flex p-2.5 rounded-full transition-colors"
+        className={
+          filled
+            ? 'relative hidden sm:flex items-center justify-center w-10 h-10 rounded-full transition-colors shrink-0'
+            : 'relative hidden sm:inline-flex p-2.5 rounded-full transition-colors'
+        }
         style={{
           color: active || open ? 'var(--oc-violet)' : 'var(--oc-ink)',
-          background: open ? 'var(--oc-line)' : 'transparent',
+          background: filled ? 'var(--oc-line)' : open ? 'var(--oc-line)' : 'transparent',
         }}
         onMouseEnter={(e) => {
-          if (!open) e.currentTarget.style.background = 'var(--oc-line)';
+          if (open) return;
+          e.currentTarget.style.background = filled ? 'var(--oc-ink-muted)' : 'var(--oc-line)';
         }}
         onMouseLeave={(e) => {
-          if (!open) e.currentTarget.style.background = 'transparent';
+          if (open) return;
+          e.currentTarget.style.background = filled ? 'var(--oc-line)' : 'transparent';
         }}
       >
-        <Bell size={22} strokeWidth={1.8} />
+        <Bell size={filled ? 20 : 22} strokeWidth={1.8} />
         {unreadCount > 0 && (
           <span className="oc-badge absolute -top-0.5 -right-0.5">{Math.min(99, unreadCount)}</span>
         )}
