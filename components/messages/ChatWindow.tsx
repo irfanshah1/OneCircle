@@ -9,6 +9,7 @@ import { chatFetch } from '@/lib/chatDevice';
 import { dateSeparatorLabel } from '@/lib/chatTime';
 import { useActiveStatus } from '@/lib/activeStatus';
 import { useAuth } from '@/hooks/useAuth';
+import { notifyConversationsChanged } from '@/lib/chatEvents';
 import { MessageBubble, type ChatMessage } from './MessageBubble';
 import { MessageComposer } from './MessageComposer';
 import { ForwardModal } from './ForwardModal';
@@ -308,6 +309,9 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
           : msg
       )
     );
+    // Let the sidebar know its last-message preview is now stale, instead
+    // of it sitting behind by up to a full poll cycle.
+    if (finalMessage) notifyConversationsChanged();
   }, []);
 
   const handleDismissFailed = useCallback((m: ChatMessage) => {

@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Search, Pin, BellOff } from 'lucide-react';
 import { chatFetch } from '@/lib/chatDevice';
 import { isOnline, useActiveStatusPolling } from '@/lib/activeStatus';
+import { onConversationsChanged } from '@/lib/chatEvents';
 
 export interface ConversationSummary {
   id: string;
@@ -71,6 +72,13 @@ export function ConversationList({
   }, [onlyArchived]);
 
   useActiveStatusPolling(() => load(search));
+
+  // Instant refresh the moment a message is sent from ChatWindow, rather
+  // than waiting on the next 5s poll tick - keeps the sidebar preview in
+  // lockstep with what's actually in the thread.
+  const searchRef = useRef(search);
+  searchRef.current = search;
+  useEffect(() => onConversationsChanged(() => load(searchRef.current)), [load]);
 
   useEffect(() => {
     load(search);
