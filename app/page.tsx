@@ -140,6 +140,12 @@ export default function Page() {
                 className="oc-input w-full px-4 py-2.5 text-sm"
               />
 
+              <div className="flex justify-end">
+                <Link href="/forgot-password" className="text-xs font-semibold" style={{ color: 'var(--oc-ink-muted)' }}>
+                  Forgot password?
+                </Link>
+              </div>
+
               <button
                 type="submit"
                 disabled={loading}
