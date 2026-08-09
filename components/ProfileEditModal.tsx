@@ -3,6 +3,8 @@
 import React, { useState } from 'react';
 import { X, Loader2, Trash2, Plus } from 'lucide-react';
 import { ImagePositionPicker } from './ImagePositionPicker';
+import { SearchableSelect } from './SearchableSelect';
+import { BD_SCHOOLS, BD_COLLEGES, BD_UNIVERSITIES, BD_DISTRICTS } from '../lib/bdData';
 
 interface Props {
   profile: any;
@@ -475,7 +477,14 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
               </div>
               <div>
                 <label className="block font-medium mb-1">School</label>
-                <input className={inputClass} style={inputStyle} placeholder="e.g. Adamjee Cantonment College School" value={details.high_school} onChange={(e) => setD({ high_school: e.target.value })} />
+                <SearchableSelect
+                  options={BD_SCHOOLS}
+                  inputClass={inputClass}
+                  inputStyle={inputStyle}
+                  placeholder="Search for your school"
+                  value={details.high_school}
+                  onChange={(v) => setD({ high_school: v })}
+                />
                 {details.high_school && (
                   <MonthYearRange
                     prefix="high_school"
@@ -488,7 +497,14 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
               </div>
               <div>
                 <label className="block font-medium mb-1">College</label>
-                <input className={inputClass} style={inputStyle} placeholder="e.g. BAF Shaheen College Kurmitola" value={details.college} onChange={(e) => setD({ college: e.target.value })} />
+                <SearchableSelect
+                  options={BD_COLLEGES}
+                  inputClass={inputClass}
+                  inputStyle={inputStyle}
+                  placeholder="Search for your college"
+                  value={details.college}
+                  onChange={(v) => setD({ college: v })}
+                />
                 {details.college && (
                   <MonthYearRange
                     prefix="college"
@@ -501,7 +517,14 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
               </div>
               <div>
                 <label className="block font-medium mb-1">University</label>
-                <input className={inputClass} style={inputStyle} placeholder="e.g. Military Institute of Science & Technology (MIST)" value={details.university} onChange={(e) => setD({ university: e.target.value })} />
+                <SearchableSelect
+                  options={BD_UNIVERSITIES}
+                  inputClass={inputClass}
+                  inputStyle={inputStyle}
+                  placeholder="Search for your university"
+                  value={details.university}
+                  onChange={(v) => setD({ university: v })}
+                />
                 {details.university && (
                   <MonthYearRange
                     prefix="university"
@@ -520,11 +543,25 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
             <>
               <div>
                 <label className="block font-medium mb-1">Current city</label>
-                <input className={inputClass} style={inputStyle} value={details.current_city} onChange={(e) => setD({ current_city: e.target.value })} />
+                <SearchableSelect
+                  options={BD_DISTRICTS}
+                  inputClass={inputClass}
+                  inputStyle={inputStyle}
+                  placeholder="Search for your district"
+                  value={details.current_city}
+                  onChange={(v) => setD({ current_city: v })}
+                />
               </div>
               <div>
                 <label className="block font-medium mb-1">Hometown</label>
-                <input className={inputClass} style={inputStyle} value={details.hometown} onChange={(e) => setD({ hometown: e.target.value })} />
+                <SearchableSelect
+                  options={BD_DISTRICTS}
+                  inputClass={inputClass}
+                  inputStyle={inputStyle}
+                  placeholder="Search for your district"
+                  value={details.hometown}
+                  onChange={(v) => setD({ hometown: v })}
+                />
               </div>
               <PrivacyRow label="Who can see your places" value={details.places_privacy} onChange={(v) => setD({ places_privacy: v })} />
             </>
