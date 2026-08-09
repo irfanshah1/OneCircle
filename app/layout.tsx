@@ -2,6 +2,7 @@ import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import { Suspense } from 'react'
 import { RouteProgress } from '@/components/RouteProgress'
+import { Providers } from './providers'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -55,7 +56,7 @@ export default function RootLayout({
         <Suspense fallback={null}>
           <RouteProgress />
         </Suspense>
-        {children}
+        <Providers>{children}</Providers>
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
     </html>
