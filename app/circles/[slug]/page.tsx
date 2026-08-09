@@ -4,6 +4,8 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 import { Header } from '@/components/Header';
+import { useInfiniteFeed, useLoadMoreSentinel } from '@/hooks/useInfiniteFeed';
+import { useQueryClient } from '@tanstack/react-query';
 
 type Tab = 'posts' | 'announcements' | 'members' | 'media' | 'rules' | 'about';
 
@@ -26,8 +28,32 @@ export default function CircleDetailPage() {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<Tab>('posts');
 
-  const [posts, setPosts] = useState<any[]>([]);
-  const [postsLoading, setPostsLoading] = useState(false);
+  const queryClient = useQueryClient();
+  const onlyPinned = tab === 'announcements';
+  // Same shared hook the global feed and profile timeline use - this is
+  // also the fix for a real bug where this tab silently capped out at 10
+  // posts forever (the old loadPosts() only ever fetched page 1, and
+  // nothing here ever called it again with an offset).
+  const {
+    posts,
+    isLoading: postsLoading,
+    isFetchingNextPage,
+    fetchNextPage,
+    hasNextPage,
+  } = useInfiniteFeed({
+    queryKey: ['feed', 'circle', circle?.id, onlyPinned] as const,
+    url: circle?.id ? `/api/circles/${circle.id}/posts` : '',
+    extraParams: onlyPinned ? { pinned: 'true' } : {},
+    enabled: !!circle?.id && (tab === 'posts' || tab === 'announcements'),
+  });
+  const loadMorePosts = useCallback(() => {
+    if (hasNextPage && !isFetchingNextPage) fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  const postsSentinelRef = useLoadMoreSentinel(loadMorePosts, !!hasNextPage);
+  const refreshPosts = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ['feed', 'circle', circle?.id] });
+  }, [queryClient, circle?.id]);
+
   const [composerText, setComposerText] = useState('');
   const [posting, setPosting] = useState(false);
 
@@ -53,21 +79,6 @@ export default function CircleDetailPage() {
       setLoading(false);
     }
   }, [params.slug]);
-
-  const loadPosts = useCallback(
-    async (onlyPinned = false) => {
-      if (!circle?.id) return;
-      setPostsLoading(true);
-      try {
-        const res = await fetch(`/api/circles/${circle.id}/posts${onlyPinned ? '?pinned=true' : ''}`);
-        const data = await res.json();
-        setPosts(Array.isArray(data) ? data : []);
-      } finally {
-        setPostsLoading(false);
-      }
-    },
-    [circle?.id]
-  );
 
   const loadMembers = useCallback(async () => {
     if (!circle?.id) return;
@@ -101,11 +112,12 @@ export default function CircleDetailPage() {
 
   useEffect(() => {
     if (!circle?.id) return;
-    if (tab === 'posts') loadPosts(false);
-    if (tab === 'announcements') loadPosts(true);
+    // Posts/announcements now fetch themselves via useInfiniteFeed above -
+    // it's keyed off `tab`/`onlyPinned` already, so switching tabs
+    // automatically fetches (and caches) the right list.
     if (tab === 'members') loadMembers();
     if (tab === 'media') loadMedia();
-  }, [tab, circle?.id, loadPosts, loadMembers, loadMedia]);
+  }, [tab, circle?.id, loadMembers, loadMedia]);
 
   useEffect(() => {
     loadRequests();
@@ -137,7 +149,7 @@ export default function CircleDetailPage() {
       });
       if (res.ok) {
         setComposerText('');
-        loadPosts(tab === 'announcements');
+        refreshPosts();
       }
     } finally {
       setPosting(false);
@@ -146,7 +158,7 @@ export default function CircleDetailPage() {
 
   const togglePin = async (postId: number) => {
     const res = await fetch(`/api/circles/${circle.id}/posts/${postId}/pin`, { method: 'POST' });
-    if (res.ok) loadPosts(tab === 'announcements');
+    if (res.ok) refreshPosts();
   };
 
   const handleRequest = async (userId: number, action: 'approve' | 'reject') => {
@@ -357,6 +369,10 @@ export default function CircleDetailPage() {
                         </div>
                       </div>
                     ))}
+                    <div ref={postsSentinelRef} style={{ height: 1 }} />
+                    {isFetchingNextPage && (
+                      <p className="text-center text-xs text-gray-400 py-2">Loading more…</p>
+                    )}
                   </div>
                 )}
               </div>

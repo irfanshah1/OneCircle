@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 import { useSWRLite, invalidateSWRCache } from '@/hooks/useSWRLite';
+import { useInfiniteFeed, useLoadMoreSentinel } from '@/hooks/useInfiniteFeed';
+import { useQueryClient } from '@tanstack/react-query';
 import { Header } from '@/components/Header';
 import { Post } from '@/components/Post';
 import { ProfileEditModal } from '@/components/ProfileEditModal';
@@ -141,14 +143,46 @@ export default function ProfilePage() {
 
   const { online: profileOnline, label: profileActiveLabel } = useActiveStatus(profile?.last_active_at);
 
-  const postsKey = profile?.id ? `posts:${profile.id}` : null;
-  const { data: postsData, mutate: mutatePosts, refresh: refreshPosts } = useSWRLite<any>(
-    postsKey,
-    useCallback(async () => {
-      const res = await fetch(`/api/users/${profile.id}/posts`, { headers: authHeaders() });
-      if (!res.ok) return { posts: [], restricted: false };
-      return res.json();
-    }, [profile?.id, authHeaders])
+  const queryClient = useQueryClient();
+  // Same shared cursor-pagination hook the global feed and circle feed use
+  // - this also fixes a real bug where a profile's timeline silently
+  // stopped at the first 10 posts (the old fetch never re-ran with an
+  // offset, so scrolling further just showed nothing more).
+  const {
+    posts: timelinePosts,
+    restricted,
+    isLoading: postsLoading,
+    isFetchingNextPage: postsFetchingNextPage,
+    fetchNextPage: fetchNextPostsPage,
+    hasNextPage: hasNextPostsPage,
+  } = useInfiniteFeed({
+    queryKey: ['feed', 'profile', profile?.id] as const,
+    url: profile?.id ? `/api/users/${profile.id}/posts` : '',
+    enabled: !!profile?.id,
+  });
+  const loadMoreProfilePosts = useCallback(() => {
+    if (hasNextPostsPage && !postsFetchingNextPage) fetchNextPostsPage();
+  }, [hasNextPostsPage, postsFetchingNextPage, fetchNextPostsPage]);
+  const profilePostsSentinelRef = useLoadMoreSentinel(loadMoreProfilePosts, !!hasNextPostsPage);
+  const refreshPosts = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ['feed', 'profile', profile?.id] });
+  }, [queryClient, profile?.id]);
+  const mutatePosts = useCallback(
+    (updater: (prev: any[]) => any[]) => {
+      queryClient.setQueryData(['feed', 'profile', profile?.id], (existing: any) => {
+        if (!existing) return existing;
+        const flat = existing.pages.flatMap((p: any) => p.posts);
+        const updated = updater(flat);
+        let cursor = 0;
+        const pages = existing.pages.map((p: any) => {
+          const slice = updated.slice(cursor, cursor + p.posts.length);
+          cursor += p.posts.length;
+          return { ...p, posts: slice };
+        });
+        return { ...existing, pages };
+      });
+    },
+    [queryClient, profile?.id]
   );
 
   // Photos/friends previews live in the left sidebar on every tab (Facebook
@@ -184,8 +218,7 @@ export default function ProfilePage() {
     refreshFriendsList();
   });
 
-  const posts = postsData?.posts || [];
-  const restricted = !!postsData?.restricted;
+  const posts = timelinePosts;
 
   const handleReact = async (postId: number, reactionType: string) => {
     const idx = posts.findIndex((p: any) => p.id === postId);
@@ -193,9 +226,8 @@ export default function ProfilePage() {
     const prevReaction = posts[idx].my_reaction;
     const willRemove = prevReaction === reactionType;
 
-    mutatePosts((prev: any) => ({
-      ...prev,
-      posts: prev.posts.map((p: any) =>
+    mutatePosts((prev: any[]) =>
+      prev.map((p: any) =>
         p.id === postId
           ? {
               ...p,
@@ -203,8 +235,8 @@ export default function ProfilePage() {
               likes_count: willRemove ? Math.max(0, p.likes_count - 1) : prevReaction ? p.likes_count : p.likes_count + 1,
             }
           : p
-      ),
-    }));
+      )
+    );
 
     try {
       const res = await fetch(`/api/posts/${postId}/like`, {
@@ -214,7 +246,7 @@ export default function ProfilePage() {
       });
       if (!res.ok) throw new Error('failed');
     } catch {
-      invalidateSWRCache(`posts:${profile.id}`);
+      refreshPosts();
     }
   };
 
@@ -819,7 +851,7 @@ export default function ProfilePage() {
                     <p className="font-medium mb-1">This account is private</p>
                     <p className="oc-muted text-sm">Be friends with {profile.display_name} to see their photos and posts.</p>
                   </div>
-                ) : !postsData ? (
+                ) : postsLoading ? (
                   <div className="space-y-4">
                     {[0, 1].map((i) => (
                       <div key={i} className="oc-card p-4">
@@ -840,36 +872,37 @@ export default function ProfilePage() {
                     {viewer.isOwnProfile ? "You haven't posted anything yet." : `${profile.display_name} hasn't posted anything yet.`}
                   </div>
                 ) : (
-                  posts.map((post: any) => (
-                    <Post
-                      key={post.id}
-                      id={post.id}
-                      content={post.content}
-                      mediaUrl={post.media_url}
-                      extraMedia={post.extra_media}
-                      userId={post.user_id}
-                      username={post.username}
-                      displayName={post.display_name}
-                      userAvatar={post.avatar_url}
-                      likesCount={post.likes_count || 0}
-                      commentsCount={post.comments_count || 0}
-                      shareCount={post.share_count || 0}
-                      createdAt={post.created_at}
-                      myReaction={post.my_reaction}
-                      privacy={post.privacy}
-                      isEdited={!!post.is_edited}
-                      isOwner={currentUser?.id === post.user_id}
-                      currentUserId={currentUser?.id || 0}
-                      sharedPost={post.shared_post}
-                      onReact={(type) => handleReact(post.id, type)}
-                      onDeleted={() =>
-                        mutatePosts((prev: any) => ({
-                          ...prev,
-                          posts: prev.posts.filter((p: any) => p.id !== post.id),
-                        }))
-                      }
-                    />
-                  ))
+                  <>
+                    {posts.map((post: any) => (
+                      <Post
+                        key={post.id}
+                        id={post.id}
+                        content={post.content}
+                        mediaUrl={post.media_url}
+                        extraMedia={post.extra_media}
+                        userId={post.user_id}
+                        username={post.username}
+                        displayName={post.display_name}
+                        userAvatar={post.avatar_url}
+                        likesCount={post.likes_count || 0}
+                        commentsCount={post.comments_count || 0}
+                        shareCount={post.share_count || 0}
+                        createdAt={post.created_at}
+                        myReaction={post.my_reaction}
+                        privacy={post.privacy}
+                        isEdited={!!post.is_edited}
+                        isOwner={currentUser?.id === post.user_id}
+                        currentUserId={currentUser?.id || 0}
+                        sharedPost={post.shared_post}
+                        onReact={(type) => handleReact(post.id, type)}
+                        onDeleted={() => mutatePosts((prev: any[]) => prev.filter((p: any) => p.id !== post.id))}
+                      />
+                    ))}
+                    <div ref={profilePostsSentinelRef} style={{ height: 1 }} />
+                    {postsFetchingNextPage && (
+                      <p className="text-center text-xs oc-muted py-2">Loading more…</p>
+                    )}
+                  </>
                 ))}
             </div>
           </div>
