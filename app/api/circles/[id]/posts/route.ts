@@ -3,6 +3,8 @@ import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 import { canViewCircle, canViewCirclePosts, logActivity } from '@/lib/circles';
 import { notifyMentions } from '@/lib/notifications';
+import { getCircleFeed, invalidateFeedCaches } from '@/lib/feedQueries';
+import { decodeCursor, clampLimit } from '@/lib/pagination';
 
 function getViewerId(request: NextRequest): number {
   const token = extractTokenFromHeader(request.headers.get('authorization') || '');
@@ -25,42 +27,21 @@ export async function GET(
       return NextResponse.json({ error: 'Join this circle to see its posts' }, { status: 403 });
     }
 
-    const page = Math.max(1, parseInt(request.nextUrl.searchParams.get('page') || '1'));
-    const limit = Math.min(50, parseInt(request.nextUrl.searchParams.get('limit') || '10'));
-    const offset = (page - 1) * limit;
+    const limit = clampLimit(request.nextUrl.searchParams.get('limit'));
+    const cursor = decodeCursor(request.nextUrl.searchParams.get('cursor'));
     const onlyPinned = request.nextUrl.searchParams.get('pinned') === 'true';
     const q = (request.nextUrl.searchParams.get('q') || '').trim();
 
-    const posts = (await query(
-      `SELECT p.id, p.uuid, p.user_id, p.body AS content, p.image_url AS media_url,
-              p.post_type, p.is_pinned, p.reaction_count AS likes_count,
-              p.comment_count AS comments_count, p.share_count, p.is_edited, p.created_at,
-              u.username, u.display_name, u.avatar_url,
-              r.type AS my_reaction
-       FROM posts p
-       JOIN users u ON p.user_id = u.id
-       LEFT JOIN reactions r ON r.post_id = p.id AND r.user_id = ?
-       WHERE p.circle_id = ? AND p.is_deleted = 0
-         ${onlyPinned ? 'AND p.is_pinned = 1' : ''}
-         ${q ? 'AND p.body LIKE ?' : ''}
-       ORDER BY p.is_pinned DESC, p.created_at DESC
-       LIMIT ${limit} OFFSET ${offset}`,
-      q ? [viewerId, circleId, `%${q}%`] : [viewerId, circleId]
-    )) as any[];
+    const { posts, nextCursor } = await getCircleFeed({
+      circleId,
+      viewerId,
+      cursor,
+      limit,
+      onlyPinned,
+      search: q || undefined,
+    });
 
-    if (posts.length) {
-      const ids = posts.map((p) => p.id);
-      const placeholders = ids.map(() => '?').join(',');
-      const media = (await query(
-        `SELECT post_id, media_url, media_type FROM post_media WHERE post_id IN (${placeholders}) ORDER BY position ASC`,
-        ids
-      )) as any[];
-      const byPost: Record<number, any[]> = {};
-      for (const m of media) (byPost[m.post_id] ||= []).push(m);
-      for (const p of posts) p.extra_media = byPost[p.id] || [];
-    }
-
-    return NextResponse.json(posts);
+    return NextResponse.json({ posts, items: posts, nextCursor });
   } catch (error) {
     console.error('Get circle posts error:', error);
     return NextResponse.json({ error: 'Failed to load posts' }, { status: 500 });
