@@ -45,7 +45,16 @@ export default function MessagesLayout({ children }: { children: React.ReactNode
         <PinGate>
           <div className="flex w-full h-full min-h-0">
             <div className={activeId ? 'hidden md:block w-[360px] shrink-0 h-full min-h-0' : 'w-full md:w-[360px] shrink-0 h-full min-h-0'}>
-              <ConversationList activeId={activeId} belowBranding={<NotesTray currentUserId={user.id} />} />
+              <ConversationList
+                activeId={activeId}
+                belowBranding={
+                  <NotesTray
+                    currentUserId={user.id}
+                    currentUserAvatarUrl={user.avatarUrl}
+                    currentUserAvatarPosition={{ x: user.avatarPositionX, y: user.avatarPositionY }}
+                  />
+                }
+              />
             </div>
             {activeId ? (
               <div className="flex-1 flex min-h-0 min-w-0">{children}</div>

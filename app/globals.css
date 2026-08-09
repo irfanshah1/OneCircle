@@ -415,6 +415,21 @@
 .oc-typing-dot:nth-child(2) { animation-delay: 0.15s; }
 .oc-typing-dot:nth-child(3) { animation-delay: 0.3s; }
 
+/* A message bubble appears exactly once, with a single soft fade+rise -
+   never a flash, never a re-paint "blink". Runs once on mount only,
+   whether the bubble was added optimistically or arrived from a poll. */
+@keyframes oc-msg-enter {
+  0% { opacity: 0; transform: translateY(4px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+.oc-msg-enter { animation: oc-msg-enter 180ms ease-out; }
+
+@keyframes oc-msg-pending-spin {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+.oc-msg-pending-spin { animation: oc-msg-pending-spin 1s ease-in-out infinite; }
+
 .oc-msg-actions {
   opacity: 0;
   transform: translateY(2px) scale(0.94);
