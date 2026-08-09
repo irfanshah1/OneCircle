@@ -9,6 +9,7 @@ import { ShareModal } from './ShareModal';
 import { ProfileHoverCard } from './ProfileHoverCard';
 import { ReactionsModal } from './ReactionsModal';
 import { MediaLightbox } from './MediaLightbox';
+import { OptimizedImage } from './OptimizedImage';
 
 const AUDIENCE_ICON: Record<string, React.ReactNode> = {
   public: <Globe size={12} />,
@@ -171,8 +172,8 @@ export function Post({
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-3">
           <ProfileHoverCard userId={userId} username={username}>
-            <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center overflow-hidden cursor-pointer">
-              <img src={userAvatar || '/placeholder-user.svg'} alt={displayName} className="w-10 h-10 object-cover" />
+            <div className="relative w-10 h-10 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center overflow-hidden cursor-pointer">
+              <OptimizedImage src={userAvatar} alt={displayName} className="object-cover" sizes="40px" />
             </div>
           </ProfileHoverCard>
           <div>
@@ -258,12 +259,14 @@ export function Post({
                   </ProfileHoverCard>
                   {sharedPost.content && <p className="text-sm text-gray-800 mt-1">{sharedPost.content}</p>}
                   {sharedPost.media_url && (
-                    <img
-                      src={sharedPost.media_url}
-                      alt=""
-                      className="mt-2 rounded-md w-full max-h-72 object-cover cursor-pointer"
-                      onClick={() => setLightboxIndex(0)}
-                    />
+                    <div className="relative mt-2 rounded-md w-full h-72 cursor-pointer">
+                      <OptimizedImage
+                        src={sharedPost.media_url}
+                        alt=""
+                        className="rounded-md object-cover"
+                        onClick={() => setLightboxIndex(0)}
+                      />
+                    </div>
                   )}
                 </>
               )}
@@ -271,8 +274,14 @@ export function Post({
           )}
 
           {mediaUrl && extraMedia.length === 0 && (
-            <div className="mb-4 rounded-lg overflow-hidden bg-gray-100 cursor-pointer" onClick={() => setLightboxIndex(0)}>
-              <img src={mediaUrl} alt="post media" className="w-full h-auto max-h-96 object-cover" />
+            <div
+              className="relative mb-4 rounded-lg overflow-hidden bg-gray-100 cursor-pointer h-96"
+              onClick={() => setLightboxIndex(0)}
+            >
+              {/* content-visibility lets the browser skip layout/paint work
+                  for post media far below the fold - cheap, dependency-free
+                  virtualization for the feed list (see components/Feed.tsx). */}
+              <OptimizedImage src={mediaUrl} alt="post media" className="object-cover" priority={false} />
             </div>
           )}
           {extraMedia.length > 0 && (
@@ -280,13 +289,9 @@ export function Post({
               {[mediaUrl, ...extraMedia.map((m) => m.media_url)]
                 .filter(Boolean)
                 .map((url, i) => (
-                  <img
-                    key={i}
-                    src={url as string}
-                    alt=""
-                    className="w-full h-40 object-cover bg-gray-100 cursor-pointer"
-                    onClick={() => setLightboxIndex(i)}
-                  />
+                  <div key={i} className="relative w-full h-40 bg-gray-100 cursor-pointer" onClick={() => setLightboxIndex(i)}>
+                    <OptimizedImage src={url as string} alt="" className="object-cover" sizes="300px" />
+                  </div>
                 ))}
             </div>
           )}

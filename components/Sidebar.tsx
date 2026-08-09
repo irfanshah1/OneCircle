@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Users, Clock, Bookmark, CalendarDays, Circle as CircleIcon } from 'lucide-react';
 import type { User } from '@/hooks/useAuth';
+import { OptimizedImage } from './OptimizedImage';
 
 interface SidebarProps {
   user: User;
@@ -27,11 +28,12 @@ export function Sidebar({ user }: SidebarProps) {
           className="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-black/5 transition-colors"
         >
           <span className="oc-orbit-ring w-9 h-9 shrink-0">
-            <span className="oc-orbit-inner w-full h-full flex">
-              <img
-                src={user.avatarUrl || '/placeholder-user.svg'}
+            <span className="relative oc-orbit-inner w-full h-full flex">
+              <OptimizedImage
+                src={user.avatarUrl}
                 alt=""
-                className="w-full h-full rounded-full object-cover"
+                className="rounded-full object-cover"
+                sizes="36px"
                 style={{ objectPosition: `${user.avatarPositionX ?? 50}% ${user.avatarPositionY ?? 50}%` }}
               />
             </span>

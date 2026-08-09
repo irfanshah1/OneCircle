@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { Post } from './Post';
 import { StoriesTray } from './StoriesTray';
@@ -11,34 +11,47 @@ import { RightSidebar } from './RightSidebar';
 import { FeedSkeleton } from './skeletons/FeedSkeleton';
 import { useRouter } from 'next/navigation';
 import { PostComposer } from './PostComposer';
-import { useSWRLite } from '@/hooks/useSWRLite';
+import { useInfiniteFeed, useLoadMoreSentinel } from '@/hooks/useInfiniteFeed';
+import { useQueryClient } from '@tanstack/react-query';
 
-const FEED_KEY = 'feed:page1';
+const FEED_QUERY_KEY = ['feed', 'global'] as const;
 
-async function fetchFeedPage(): Promise<any[]> {
-  const response = await fetch('/api/posts?page=1&limit=10');
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'Failed to fetch posts');
-  return Array.isArray(data) ? data : [];
-}
-
-export function Feed() {
+export function Feed({ initialPosts }: { initialPosts?: any[] } = {}) {
   const router = useRouter();
   const { user, logout, isAuthenticated, loading: authLoading } = useAuth();
+  const queryClient = useQueryClient();
 
-  // key stays null until we know we're authenticated, so this never fires
-  // (and never shows a skeleton) for a request that's about to redirect to
-  // /login anyway. Once mounted, a cached feed paints instantly on repeat
-  // visits (tab switch, back/forward) while a fresh copy loads silently
-  // behind it - only the very first load in this session blocks on
-  // FeedSkeleton.
+  // If the server component that rendered this page already fetched page 1
+  // (see app/feed/page.tsx), seed React Query's cache with it so the client
+  // never re-requests data it was just handed in the initial HTML - this is
+  // the actual payoff of doing the first fetch as a Server Component.
+  useEffect(() => {
+    if (initialPosts && initialPosts.length) {
+      queryClient.setQueryData(FEED_QUERY_KEY, (existing: any) =>
+        existing ?? { pages: [{ posts: initialPosts, nextCursor: null }], pageParams: [null] }
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const {
-    data: posts = [],
-    loading,
+    posts,
+    isLoading,
+    isFetchingNextPage,
+    fetchNextPage,
+    hasNextPage,
     error,
-    refresh,
-    mutate,
-  } = useSWRLite<any[]>(isAuthenticated ? FEED_KEY : null, fetchFeedPage, { ttlMs: 15_000 });
+    refetch,
+  } = useInfiniteFeed({
+    queryKey: FEED_QUERY_KEY,
+    url: '/api/posts',
+    enabled: isAuthenticated,
+  });
+
+  const loadMore = useCallback(() => {
+    if (hasNextPage && !isFetchingNextPage) fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  const sentinelRef = useLoadMoreSentinel(loadMore, !!hasNextPage);
 
   useEffect(() => {
     if (authLoading) return; // wait for useAuth to hydrate first
@@ -47,15 +60,34 @@ export function Feed() {
     }
   }, [authLoading, isAuthenticated, router]);
 
-  const handleReact = async (postId: number, reactionType: string) => {
-    const idx = posts.findIndex((p) => p.id === postId);
-    if (idx === -1) return;
+  const mutatePosts = useCallback(
+    (updater: (prev: any[]) => any[]) => {
+      queryClient.setQueryData(FEED_QUERY_KEY, (existing: any) => {
+        if (!existing) return existing;
+        // Apply the updater across the flattened list, then re-chunk back
+        // into pages so React Query's shape stays intact.
+        const flat = existing.pages.flatMap((p: any) => p.posts);
+        const updated = updater(flat);
+        let cursor = 0;
+        const pages = existing.pages.map((p: any) => {
+          const slice = updated.slice(cursor, cursor + p.posts.length);
+          cursor += p.posts.length;
+          return { ...p, posts: slice };
+        });
+        return { ...existing, pages };
+      });
+    },
+    [queryClient]
+  );
 
-    const prevReaction = posts[idx].my_reaction;
+  const handleReact = async (postId: number, reactionType: string) => {
+    const current = posts.find((p) => p.id === postId);
+    if (!current) return;
+
+    const prevReaction = current.my_reaction;
     const willRemove = prevReaction === reactionType;
 
-    // Optimistic update
-    mutate((prev = []) =>
+    mutatePosts((prev) =>
       prev.map((p) =>
         p.id === postId
           ? {
@@ -64,7 +96,7 @@ export function Feed() {
               likes_count: willRemove
                 ? Math.max(0, p.likes_count - 1)
                 : prevReaction
-                ? p.likes_count // switching type, count unchanged
+                ? p.likes_count
                 : p.likes_count + 1,
             }
           : p
@@ -77,11 +109,9 @@ export function Feed() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reactionType }),
       });
-
       if (!response.ok) throw new Error('failed');
     } catch {
-      // Revert on failure by refetching the feed
-      refresh();
+      refetch();
     }
   };
 
@@ -90,7 +120,11 @@ export function Feed() {
     router.push('/login');
   };
 
-  if (authLoading || (loading && posts.length === 0) || !user) {
+  const handlePostCreated = () => {
+    queryClient.invalidateQueries({ queryKey: FEED_QUERY_KEY });
+  };
+
+  if (authLoading || (isLoading && posts.length === 0) || !user) {
     return <FeedSkeleton />;
   }
 
@@ -102,24 +136,16 @@ export function Feed() {
         <Sidebar user={user} />
 
         <div className="flex-1 min-w-0 max-w-3xl mx-auto lg:mx-0">
-          {/* Stories */}
           <StoriesTray user={user} />
-
-          {/* People you may know - mutual friends + shared school/college/
-              university/current city/hometown, right under Stories */}
           <PeopleYouMayKnow />
+          <PostComposer user={user} onCreated={handlePostCreated} />
 
-          {/* Create Post */}
-          <PostComposer user={user} onCreated={refresh} />
-
-          {/* Error Message (feed load errors, not composer errors) */}
           {error && (
             <div className="oc-card mb-4 p-3 text-sm" style={{ color: 'var(--oc-danger)' }}>
-              {error}
+              {(error as Error).message}
             </div>
           )}
 
-          {/* Posts Feed */}
           {posts.length === 0 ? (
             <div className="oc-card p-8 text-center">
               <p className="oc-muted">
@@ -127,31 +153,62 @@ export function Feed() {
               </p>
             </div>
           ) : (
-            posts.map((post) => (
-              <Post
-                key={post.id}
-                id={post.id}
-                content={post.content}
-                mediaUrl={post.media_url}
-                extraMedia={post.extra_media}
-                userId={post.user_id}
-                username={post.username}
-                displayName={post.display_name}
-                userAvatar={post.avatar_url}
-                likesCount={post.likes_count || 0}
-                commentsCount={post.comments_count || 0}
-                createdAt={post.created_at}
-                myReaction={post.my_reaction}
-                privacy={post.privacy}
-                isEdited={!!post.is_edited}
-                isOwner={user?.id === post.user_id}
-                currentUserId={user?.id || 0}
-                shareCount={post.share_count || 0}
-                sharedPost={post.shared_post}
-                onReact={(type) => handleReact(post.id, type)}
-                onDeleted={() => mutate((prev = []) => prev.filter((p) => p.id !== post.id))}
-              />
-            ))
+            <>
+              {posts.map((post, i) => (
+                // `content-visibility: auto` tells the browser to skip
+                // layout/style/paint for posts that are far off-screen,
+                // and to auto-size a placeholder using `containIntrinsicSize`
+                // so scrollbar height stays stable as posts mount/unmount
+                // their internal work. This gets most of the benefit of a
+                // "virtualized" list (cheap off-screen rendering) without a
+                // windowing library, which would otherwise fight with each
+                // Post's own variable height (text + 0-4 images + comments).
+                <div
+                  key={post.id}
+                  style={
+                    i > 4
+                      ? ({
+                          contentVisibility: 'auto',
+                          containIntrinsicSize: '0 420px',
+                        } as React.CSSProperties)
+                      : undefined
+                  }
+                >
+                  <Post
+                    id={post.id}
+                    content={post.content}
+                    mediaUrl={post.media_url}
+                    extraMedia={post.extra_media}
+                    userId={post.user_id}
+                    username={post.username}
+                    displayName={post.display_name}
+                    userAvatar={post.avatar_url}
+                    likesCount={post.likes_count || 0}
+                    commentsCount={post.comments_count || 0}
+                    createdAt={post.created_at}
+                    myReaction={post.my_reaction}
+                    privacy={post.privacy}
+                    isEdited={!!post.is_edited}
+                    isOwner={user?.id === post.user_id}
+                    currentUserId={user?.id || 0}
+                    shareCount={post.share_count || 0}
+                    sharedPost={post.shared_post}
+                    onReact={(type) => handleReact(post.id, type)}
+                    onDeleted={() => mutatePosts((prev) => prev.filter((p) => p.id !== post.id))}
+                  />
+                </div>
+              ))}
+
+              {/* Infinite-scroll trigger. Fixed height so the observer has
+                  something to intersect even before more posts arrive. */}
+              <div ref={sentinelRef} style={{ height: 1 }} />
+              {isFetchingNextPage && (
+                <div className="text-center py-4 oc-muted text-sm">Loading more…</div>
+              )}
+              {!hasNextPage && posts.length > 0 && (
+                <div className="text-center py-4 oc-muted text-sm">You're all caught up</div>
+              )}
+            </>
           )}
         </div>
 
