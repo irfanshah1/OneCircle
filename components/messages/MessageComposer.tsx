@@ -11,15 +11,24 @@ interface MediaResult { id: string; previewUrl: string; url: string }
 
 export function MessageComposer({
   conversationId,
+  currentUserId,
   replyTo,
   onClearReply,
-  onSent,
+  onOptimisticAdd,
+  onReconcile,
   onTyping,
 }: {
   conversationId: string;
+  /** Needed to build the optimistic bubble (isMine/senderId) before the
+   *  server has responded. */
+  currentUserId: number;
   replyTo: ChatMessage | null;
   onClearReply: () => void;
-  onSent: (m: ChatMessage) => void;
+  /** Puts a not-yet-confirmed message on screen immediately. */
+  onOptimisticAdd: (m: ChatMessage) => void;
+  /** Swaps the optimistic message for the server's version (or marks it
+   *  failed if finalMessage is null), matched by clientId. */
+  onReconcile: (clientId: string, finalMessage: ChatMessage | null) => void;
   onTyping: () => void;
 }) {
   const [text, setText] = useState('');
@@ -87,8 +96,51 @@ export function MessageComposer({
     return () => document.removeEventListener('mousedown', onClickOutside);
   }, []);
 
+  // Every temp id is negative and strictly decreasing, so it can never
+  // collide with a real (positive, DB autoincrement) message id while a
+  // send is in flight.
+  const tempSeqRef = useRef(0);
+  const nextTempId = () => -(Date.now() * 1000 + (tempSeqRef.current = (tempSeqRef.current + 1) % 1000));
+
+  const buildOptimistic = (payload: Record<string, any>, clientId: string, tempId: number): ChatMessage => ({
+    id: tempId,
+    conversationId: 0,
+    senderId: currentUserId,
+    type: payload.type,
+    body: payload.text?.trim() || null,
+    imageUrl: payload.imageUrl || null,
+    mediaUrl: payload.mediaUrl || null,
+    mediaDurationSeconds: payload.mediaDurationSeconds || null,
+    isViewOnce: !!payload.isViewOnce,
+    allowReplay: false,
+    viewOnceOpened: false,
+    shareType: null,
+    shareRefId: null,
+    shareMeta: null,
+    isForwarded: false,
+    isDeleted: false,
+    isEdited: false,
+    isPinned: false,
+    replyTo: replyTo
+      ? { id: replyTo.id, senderId: replyTo.senderId, body: replyTo.body, type: replyTo.type, isDeleted: replyTo.isDeleted }
+      : null,
+    reactions: [],
+    isMine: true,
+    isRead: false,
+    createdAt: new Date().toISOString(),
+    media: (payload.mediaItems || []).map((it: any) => ({ url: it.url, type: it.type })),
+    pending: true,
+    clientId,
+  });
+
+  // Puts the message on screen immediately, then reconciles once the
+  // server responds - no waiting on the round trip to see it appear, and
+  // no risk of it appearing twice, since the optimistic bubble and the
+  // server-confirmed one share the same clientId and swap in place.
   const send = async (payload: Record<string, any>) => {
-    setSending(true);
+    const tempId = nextTempId();
+    const clientId = `c${tempId}`;
+    onOptimisticAdd(buildOptimistic(payload, clientId, tempId));
     try {
       const { res } = await chatFetch(`/api/conversations/${conversationId}/messages`, {
         method: 'POST',
@@ -96,46 +148,80 @@ export function MessageComposer({
         body: JSON.stringify({ replyToId: replyTo?.id, ...payload }),
       });
       if (res.ok) {
-        onSent(await res.json());
+        onReconcile(clientId, await res.json());
         onClearReply();
         setViewOnce(false);
+      } else {
+        onReconcile(clientId, null);
       }
-    } finally {
-      setSending(false);
+    } catch {
+      onReconcile(clientId, null);
     }
   };
 
   const submitText = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!text.trim() || sending) return;
-    send({ type: 'text', text });
+    const value = text.trim();
+    if (!value) return;
     setText('');
     setPanel('none');
+    send({ type: 'text', text: value });
   };
 
   const sendSticker = (sticker: MediaResult) => {
-    send({ type: 'sticker', mediaUrl: sticker.url });
     setPanel('none');
+    send({ type: 'sticker', mediaUrl: sticker.url });
   };
 
   const sendGif = (gif: MediaResult) => {
-    send({ type: 'gif', mediaUrl: gif.url });
     setPanel('none');
+    send({ type: 'gif', mediaUrl: gif.url });
   };
 
   const uploadAndSend = async (file: File, type: 'image' | 'video') => {
-    const form = new FormData();
-    form.append('file', file);
-    form.append('type', 'messages');
-    const uploadRes = await fetch('/api/upload', { method: 'POST', headers: chatHeaders(), body: form });
-    const uploadData = await uploadRes.json();
-    if (!uploadRes.ok) return;
-    send({
-      type,
-      imageUrl: type === 'image' ? uploadData.url : undefined,
-      mediaUrl: type === 'video' ? uploadData.url : undefined,
-      isViewOnce: viewOnce,
-    });
+    const tempId = nextTempId();
+    const clientId = `c${tempId}`;
+    const previewUrl = URL.createObjectURL(file);
+    onOptimisticAdd(
+      buildOptimistic(
+        { type, imageUrl: type === 'image' ? previewUrl : null, mediaUrl: type === 'video' ? previewUrl : null, isViewOnce: viewOnce },
+        clientId,
+        tempId
+      )
+    );
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      form.append('type', 'messages');
+      const uploadRes = await fetch('/api/upload', { method: 'POST', headers: chatHeaders(), body: form });
+      const uploadData = await uploadRes.json();
+      if (!uploadRes.ok) {
+        onReconcile(clientId, null);
+        return;
+      }
+      const { res } = await chatFetch(`/api/conversations/${conversationId}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          replyToId: replyTo?.id,
+          type,
+          imageUrl: type === 'image' ? uploadData.url : undefined,
+          mediaUrl: type === 'video' ? uploadData.url : undefined,
+          isViewOnce: viewOnce,
+        }),
+      });
+      if (res.ok) {
+        onReconcile(clientId, await res.json());
+        onClearReply();
+        setViewOnce(false);
+      } else {
+        onReconcile(clientId, null);
+      }
+    } catch {
+      onReconcile(clientId, null);
+    } finally {
+      URL.revokeObjectURL(previewUrl);
+    }
   };
 
   const onFilesChosen = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -145,23 +231,63 @@ export function MessageComposer({
       const f = files[0];
       await uploadAndSend(f, f.type.startsWith('video') ? 'video' : 'image');
     } else {
-      const uploaded: { url: string; type: 'image' | 'video' }[] = [];
-      for (const f of files.slice(0, 9)) {
-        const form = new FormData();
-        form.append('file', f);
-        form.append('type', 'messages');
-        const uploadRes = await fetch('/api/upload', { method: 'POST', headers: chatHeaders(), body: form });
-        const data = await uploadRes.json();
-        if (uploadRes.ok) uploaded.push({ url: data.url, type: f.type.startsWith('video') ? 'video' : 'image' });
+      const tempId = nextTempId();
+      const clientId = `c${tempId}`;
+      const chosen = files.slice(0, 9);
+      const previews = chosen.map((f) => ({
+        url: URL.createObjectURL(f),
+        type: (f.type.startsWith('video') ? 'video' : 'image') as 'image' | 'video',
+      }));
+      const [firstPreview, ...restPreview] = previews;
+      onOptimisticAdd(
+        buildOptimistic(
+          {
+            type: firstPreview.type,
+            imageUrl: firstPreview.type === 'image' ? firstPreview.url : null,
+            mediaUrl: firstPreview.type === 'video' ? firstPreview.url : null,
+            mediaItems: restPreview,
+          },
+          clientId,
+          tempId
+        )
+      );
+      try {
+        const uploaded: { url: string; type: 'image' | 'video' }[] = [];
+        for (const f of chosen) {
+          const form = new FormData();
+          form.append('file', f);
+          form.append('type', 'messages');
+          const uploadRes = await fetch('/api/upload', { method: 'POST', headers: chatHeaders(), body: form });
+          const data = await uploadRes.json();
+          if (uploadRes.ok) uploaded.push({ url: data.url, type: f.type.startsWith('video') ? 'video' : 'image' });
+        }
+        if (uploaded.length === 0) {
+          onReconcile(clientId, null);
+          return;
+        }
+        const [first, ...rest] = uploaded;
+        const { res } = await chatFetch(`/api/conversations/${conversationId}/messages`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            replyToId: replyTo?.id,
+            type: first.type,
+            imageUrl: first.type === 'image' ? first.url : undefined,
+            mediaUrl: first.type === 'video' ? first.url : undefined,
+            mediaItems: rest,
+          }),
+        });
+        if (res.ok) {
+          onReconcile(clientId, await res.json());
+          onClearReply();
+        } else {
+          onReconcile(clientId, null);
+        }
+      } catch {
+        onReconcile(clientId, null);
+      } finally {
+        previews.forEach((p) => URL.revokeObjectURL(p.url));
       }
-      if (uploaded.length === 0) return;
-      const [first, ...rest] = uploaded;
-      send({
-        type: first.type,
-        imageUrl: first.type === 'image' ? first.url : undefined,
-        mediaUrl: first.type === 'video' ? first.url : undefined,
-        mediaItems: rest,
-      });
     }
     e.target.value = '';
     setPanel('none');
@@ -176,12 +302,36 @@ export function MessageComposer({
       recorder.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
         const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
-        const form = new FormData();
-        form.append('file', new File([blob], 'voice-message.webm', { type: 'audio/webm' }));
-        form.append('type', 'messages');
-        const uploadRes = await fetch('/api/upload', { method: 'POST', headers: chatHeaders(), body: form });
-        const data = await uploadRes.json();
-        if (uploadRes.ok) send({ type: 'voice', mediaUrl: data.url });
+        const tempId = nextTempId();
+        const clientId = `c${tempId}`;
+        const previewUrl = URL.createObjectURL(blob);
+        onOptimisticAdd(buildOptimistic({ type: 'voice', mediaUrl: previewUrl }, clientId, tempId));
+        try {
+          const form = new FormData();
+          form.append('file', new File([blob], 'voice-message.webm', { type: 'audio/webm' }));
+          form.append('type', 'messages');
+          const uploadRes = await fetch('/api/upload', { method: 'POST', headers: chatHeaders(), body: form });
+          const data = await uploadRes.json();
+          if (!uploadRes.ok) {
+            onReconcile(clientId, null);
+            return;
+          }
+          const { res } = await chatFetch(`/api/conversations/${conversationId}/messages`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ replyToId: replyTo?.id, type: 'voice', mediaUrl: data.url }),
+          });
+          if (res.ok) {
+            onReconcile(clientId, await res.json());
+            onClearReply();
+          } else {
+            onReconcile(clientId, null);
+          }
+        } catch {
+          onReconcile(clientId, null);
+        } finally {
+          URL.revokeObjectURL(previewUrl);
+        }
       };
       recorder.start();
       mediaRecorderRef.current = recorder;

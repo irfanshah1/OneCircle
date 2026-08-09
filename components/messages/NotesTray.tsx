@@ -21,7 +21,19 @@ interface NoteEntry {
 
 const QUICK_PROMPTS = ['💭 Thinking of...', '🎧 Listening to...', '📍 At...', '☕ Need coffee', '📚 Studying'];
 
-export function NotesTray({ currentUserId }: { currentUserId: number }) {
+export function NotesTray({
+  currentUserId,
+  currentUserAvatarUrl,
+  currentUserAvatarPosition,
+}: {
+  currentUserId: number;
+  /** The signed-in user's own avatar, so the "Your note" slot shows their
+   *  real picture instead of the generic placeholder - the placeholder was
+   *  only ever meant as a fallback for *other* people whose avatar failed
+   *  to load, not as a stand-in for yourself. */
+  currentUserAvatarUrl?: string | null;
+  currentUserAvatarPosition?: { x?: number; y?: number };
+}) {
   const [notes, setNotes] = useState<NoteEntry[]>([]);
   const [composerOpen, setComposerOpen] = useState(false);
   const [detail, setDetail] = useState<NoteEntry | null>(null);
@@ -81,10 +93,28 @@ export function NotesTray({ currentUserId }: { currentUserId: number }) {
             <div className={mine ? 'oc-orbit-ring' : ''}>
               <div className={mine ? 'oc-orbit-inner' : ''}>
                 <div className="relative w-12 h-12 rounded-full overflow-hidden" style={{ background: 'var(--oc-line)' }}>
-                  <Image src="/placeholder-user.svg" alt="" fill className="object-cover" unoptimized />
+                  <Image
+                    src={currentUserAvatarUrl || '/placeholder-user.svg'}
+                    alt=""
+                    fill
+                    className="object-cover"
+                    unoptimized
+                    style={{
+                      objectPosition: `${currentUserAvatarPosition?.x ?? 50}% ${currentUserAvatarPosition?.y ?? 50}%`,
+                    }}
+                  />
                 </div>
               </div>
             </div>
+            {/* You're always "active now" while you're the one looking at
+                this screen, so the own-avatar slot gets the same green
+                active dot everyone else's does - Messenger shows this too.
+                Sits bottom-left so it doesn't collide with the add badge. */}
+            <span
+              className="absolute bottom-0 left-0 w-3 h-3 rounded-full"
+              style={{ background: 'var(--oc-teal)', border: '2px solid var(--oc-paper-raised)' }}
+              aria-label="Active now"
+            />
             <span
               className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center"
               style={{ background: 'var(--oc-violet)', color: '#fff', border: '2px solid var(--oc-paper-raised)' }}

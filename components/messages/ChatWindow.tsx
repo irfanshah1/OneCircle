@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
@@ -8,6 +8,7 @@ import { ArrowLeft, Pin, Info } from 'lucide-react';
 import { chatFetch } from '@/lib/chatDevice';
 import { dateSeparatorLabel } from '@/lib/chatTime';
 import { useActiveStatus } from '@/lib/activeStatus';
+import { useAuth } from '@/hooks/useAuth';
 import { MessageBubble, type ChatMessage } from './MessageBubble';
 import { MessageComposer } from './MessageComposer';
 import { ForwardModal } from './ForwardModal';
@@ -38,8 +39,21 @@ const TYPING_PING_THROTTLE_MS = 1200;
 const messagesCache = new Map<string, ChatMessage[]>();
 const detailCache = new Map<string, ConversationDetail>();
 
+// Sorts by actual send time first, id only as a tiebreaker. Real message
+// ids are small sequential DB autoincrement values, but a locally-created
+// pending message is keyed with a large negative temp id (see
+// MessageComposer's nextTempId) so it never collides with a real one -
+// sorting by plain numeric id would then shove every pending message to
+// the *front* of the list instead of the end where it was just sent.
+// Sorting by timestamp keeps it exactly where a just-sent message belongs.
+function byTimeThenId(a: ChatMessage, b: ChatMessage) {
+  const diff = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+  return diff !== 0 ? diff : a.id - b.id;
+}
+
 export function ChatWindow({ conversationId }: { conversationId: string }) {
   const router = useRouter();
+  const { user: me } = useAuth();
   const [detail, setDetail] = useState<ConversationDetail | null>(() => detailCache.get(conversationId) || null);
   const [messages, setMessages] = useState<ChatMessage[]>(() => messagesCache.get(conversationId) || []);
   const [loading, setLoading] = useState(() => !messagesCache.has(conversationId));
@@ -57,6 +71,10 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
   const lastTypingPing = useRef(0);
   const isNearBottomRef = useRef(true);
   const oldestIdRef = useRef<number | null>(null);
+  const rafCleanupRef = useRef<number | null>(null);
+  // Hidden until the chat is confirmed scrolled to the latest message, so
+  // the user never sees a half-scrolled "middle of the thread" frame.
+  const [viewReady, setViewReady] = useState(false);
 
   const loadDetail = useCallback(async () => {
     const { res } = await chatFetch(`/api/conversations/${conversationId}`);
@@ -82,7 +100,7 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
         }
         const byId = new Map(prev.map((m) => [m.id, m]));
         for (const m of latest) byId.set(m.id, m);
-        return Array.from(byId.values()).sort((a, b) => a.id - b.id);
+        return Array.from(byId.values()).sort(byTimeThenId);
       });
       chatFetch(`/api/conversations/${conversationId}/read`, {
         method: 'POST',
@@ -110,7 +128,7 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
           setMessages((prev) => {
             const byId = new Map(older.map((m) => [m.id, m]));
             for (const m of prev) byId.set(m.id, m);
-            return Array.from(byId.values()).sort((a, b) => a.id - b.id);
+            return Array.from(byId.values()).sort(byTimeThenId);
           });
           // Preserve scroll position so loading older messages doesn't
           // yank the view down to what's now the middle of the list.
@@ -154,19 +172,58 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
     };
   }, [conversationId, loadDetail, loadLatest]);
 
-  // Jump to the bottom the moment a different conversation is opened, since
-  // cached messages can already be at the same length as what loadLatest
-  // just re-fetched (no length change to key off), yet this is a whole
-  // different chat that should still open scrolled to its latest message.
-  useEffect(() => {
-    isNearBottomRef.current = true;
-    bottomRef.current?.scrollIntoView({ block: 'end' });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  // Instantly snaps the scroll container to the very bottom - a direct
+  // scrollTop assignment, not scrollIntoView, so there's no smooth-scroll
+  // animation and no chance of an ancestor element getting scrolled
+  // instead. This is what makes opening a chat land exactly on the latest
+  // message, never somewhere in the middle.
+  const snapToBottom = useCallback(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, []);
+
+  // Tracks which conversation has already had its "land on the latest
+  // message" dance completed, so re-renders of the same conversation
+  // don't redo it (and don't re-trigger the reveal fade).
+  const revealedForRef = useRef<string | null>(null);
+
+  // The instant a different conversation is opened, mark it unrevealed and
+  // force "near bottom" back on - cached messages can already be the same
+  // length as what loadLatest just re-fetched (no length change to key
+  // off), yet this is a whole different chat that should still open
+  // scrolled to its latest message rather than wherever the previous
+  // chat's scroll position happened to be.
+  useLayoutEffect(() => {
+    if (revealedForRef.current !== conversationId) {
+      isNearBottomRef.current = true;
+      setViewReady(false);
+    }
   }, [conversationId]);
 
-  useEffect(() => {
-    if (isNearBottomRef.current) bottomRef.current?.scrollIntoView({ block: 'end' });
-  }, [messages.length]);
+  // Runs before paint, so messages never visibly appear scrolled to the
+  // wrong spot first and then jump - the container is kept hidden (see
+  // viewReady below) until this confirms the bottom position, including a
+  // couple of follow-up snaps across frames to absorb layout shifts from
+  // images that finish loading late (header avatar, pinned-message bar).
+  useLayoutEffect(() => {
+    if (loading) return;
+    if (isNearBottomRef.current) snapToBottom();
+    if (revealedForRef.current === conversationId) return;
+    const raf1 = requestAnimationFrame(() => {
+      snapToBottom();
+      const raf2 = requestAnimationFrame(() => {
+        snapToBottom();
+        revealedForRef.current = conversationId;
+        setViewReady(true);
+      });
+      rafCleanupRef.current = raf2;
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      if (rafCleanupRef.current) cancelAnimationFrame(rafCleanupRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conversationId, messages, loading]);
 
   const onScroll = () => {
     const el = scrollRef.current;
@@ -226,6 +283,36 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
     setEditMessage(null);
     loadLatest();
   };
+
+  // Adds a message to the thread the instant it's submitted - before the
+  // network request has even resolved - so sending feels immediate. The
+  // composer builds the optimistic bubble (it knows the payload); this
+  // just puts it on screen and pins the scroll to it.
+  const handleOptimisticAdd = useCallback((m: ChatMessage) => {
+    isNearBottomRef.current = true;
+    setMessages((prev) => [...prev, m]);
+  }, []);
+
+  // Swaps the optimistic bubble for the server-confirmed one once the
+  // request resolves (same clientId, so React reuses the same DOM node -
+  // no remount, no re-played entrance animation, no "blink"). A null
+  // finalMessage means the send failed, so the bubble is marked failed
+  // instead of just disappearing.
+  const handleReconcile = useCallback((clientId: string, finalMessage: ChatMessage | null) => {
+    setMessages((prev) =>
+      prev.map((msg) =>
+        msg.clientId === clientId
+          ? finalMessage
+            ? { ...finalMessage, clientId }
+            : { ...msg, pending: false, failed: true }
+          : msg
+      )
+    );
+  }, []);
+
+  const handleDismissFailed = useCallback((m: ChatMessage) => {
+    setMessages((prev) => prev.filter((msg) => msg.clientId !== m.clientId));
+  }, []);
 
   const handleOpenViewOnce = async (m: ChatMessage) => {
     const { res } = await chatFetch(`/api/messages/${m.id}/view`, { method: 'POST' });
@@ -349,7 +436,12 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
         </div>
       )}
 
-      <div ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-y-auto px-3 sm:px-4 py-4 min-h-0">
+      <div
+        ref={scrollRef}
+        onScroll={onScroll}
+        className="flex-1 overflow-y-auto px-3 sm:px-4 py-4 min-h-0"
+        style={{ opacity: viewReady ? 1 : 0, transition: viewReady ? 'opacity 100ms ease' : 'none' }}
+      >
         {loadingOlder && (
           <div className="flex justify-center py-2"><div className="oc-skeleton w-5 h-5 rounded-full" /></div>
         )}
@@ -365,7 +457,7 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
           const isFirstInGroup = showSeparator || !prev || prev.senderId !== m.senderId;
           const isLastInGroup = !next || next.senderId !== m.senderId || dateSeparatorLabel(next.createdAt) !== label;
           return (
-            <React.Fragment key={m.id}>
+            <React.Fragment key={m.clientId || m.id}>
               {showSeparator && (
                 <div className="flex justify-center my-3">
                   <span className="text-[11px] oc-muted px-3 py-1 rounded-full" style={{ background: 'var(--oc-paper)', border: '1px solid var(--oc-line)' }}>
@@ -388,6 +480,7 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
                   onPin={handlePin}
                   onReact={handleReact}
                   onOpenViewOnce={handleOpenViewOnce}
+                  onDismissFailed={handleDismissFailed}
                 />
               </div>
             </React.Fragment>
@@ -398,12 +491,11 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
 
       <MessageComposer
         conversationId={conversationId}
+        currentUserId={me?.id ?? 0}
         replyTo={replyTo}
         onClearReply={() => setReplyTo(null)}
-        onSent={(m) => {
-          isNearBottomRef.current = true;
-          setMessages((prev) => [...prev, m]);
-        }}
+        onOptimisticAdd={handleOptimisticAdd}
+        onReconcile={handleReconcile}
         onTyping={onTyping}
       />
       </div>

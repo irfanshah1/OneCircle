@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import Image from 'next/image';
 import {
-  Check, CheckCheck, Pin, Reply, Forward, Copy, Trash2, Pencil, Eye, Play, MoreHorizontal, SmilePlus,
+  Check, CheckCheck, Clock, AlertCircle, Pin, Reply, Forward, Copy, Trash2, Pencil, Eye, Play, MoreHorizontal, SmilePlus,
 } from 'lucide-react';
 import { LinkifiedText } from '@/components/LinkifiedText';
 import { FormattedText } from '@/components/FormattedText';
@@ -35,6 +35,19 @@ export interface ChatMessage {
   isRead: boolean;
   createdAt: string;
   media: { url: string; type: 'image' | 'video' }[];
+  /** Set locally the instant a message is submitted, before the server has
+   *  confirmed it - lets the bubble render immediately instead of waiting
+   *  on the round trip, like every real chat app does. Cleared once the
+   *  server response replaces this entry. */
+  pending?: boolean;
+  /** Set locally if the send request errored out, so the message doesn't
+   *  just silently vanish - the user sees exactly what didn't go through. */
+  failed?: boolean;
+  /** Stable local identity that survives the temp-id -> real-id swap on
+   *  reconcile, so React keeps the same DOM node (no remount, no re-play
+   *  of the entrance animation, no "blink") when a pending message is
+   *  confirmed - only the ticks/id actually change. */
+  clientId?: string;
 }
 
 const REACTION_EMOJI = ['❤️', '😂', '😮', '😢', '👍', '👎'];
@@ -91,6 +104,7 @@ export function MessageBubble({
   onPin,
   onReact,
   onOpenViewOnce,
+  onDismissFailed,
 }: {
   message: ChatMessage;
   avatarUrl?: string | null;
@@ -102,6 +116,7 @@ export function MessageBubble({
   onPin: (m: ChatMessage) => void;
   onReact: (m: ChatMessage, emoji: string) => void;
   onOpenViewOnce: (m: ChatMessage) => void;
+  onDismissFailed?: (m: ChatMessage) => void;
 }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -167,7 +182,13 @@ export function MessageBubble({
     );
   }
 
-  const iconRow = (
+  // A message that hasn't been confirmed by the server yet doesn't have a
+  // real id - reacting, replying to, or pinning it would target a row that
+  // doesn't exist in the DB, so the action row simply isn't shown until
+  // it's confirmed (usually well under a second later).
+  const actionsDisabled = message.pending || message.failed;
+
+  const iconRow = actionsDisabled ? null : (
     <div
       className={`flex items-center gap-0.5 self-center oc-msg-actions ${moreOpen || pickerOpen || selected ? 'oc-msg-actions-open' : ''}`}
       onClick={(e) => e.stopPropagation()}
@@ -335,8 +356,22 @@ export function MessageBubble({
 
             {needsBubble && (
               <div className="flex items-center gap-1 justify-end mt-0.5">
-                <span className="text-[10px] opacity-70">{timeLabel(message.createdAt)}{message.isEdited ? ' · edited' : ''}</span>
-                {message.isMine && (message.isRead ? <CheckCheck size={12} /> : <Check size={12} />)}
+                {message.failed ? (
+                  <button
+                    type="button"
+                    className="text-[10px] flex items-center gap-1 underline decoration-dotted"
+                    style={{ color: 'var(--oc-danger, #e0245e)' }}
+                    onClick={(e) => { e.stopPropagation(); onDismissFailed?.(message); }}
+                    title="Failed to send - tap to dismiss"
+                  >
+                    <AlertCircle size={11} /> Failed to send
+                  </button>
+                ) : (
+                  <span className="text-[10px] opacity-70">{timeLabel(message.createdAt)}{message.isEdited ? ' · edited' : ''}</span>
+                )}
+                {message.isMine && !message.failed && (
+                  message.pending ? <Clock size={11} className="oc-msg-pending-spin" /> : message.isRead ? <CheckCheck size={12} /> : <Check size={12} />
+                )}
               </div>
             )}
 
@@ -354,8 +389,22 @@ export function MessageBubble({
               doesn't box these, so neither do we. */}
           {!needsBubble && (
             <div className="flex items-center gap-1 mt-1" style={{ justifyContent: message.isMine ? 'flex-end' : 'flex-start' }}>
-              <span className="text-[10px] oc-muted">{timeLabel(message.createdAt)}</span>
-              {message.isMine && (message.isRead ? <CheckCheck size={11} className="oc-muted" /> : <Check size={11} className="oc-muted" />)}
+              {message.failed ? (
+                <button
+                  type="button"
+                  className="text-[10px] flex items-center gap-1 underline decoration-dotted"
+                  style={{ color: 'var(--oc-danger, #e0245e)' }}
+                  onClick={(e) => { e.stopPropagation(); onDismissFailed?.(message); }}
+                  title="Failed to send - tap to dismiss"
+                >
+                  <AlertCircle size={11} /> Failed to send
+                </button>
+              ) : (
+                <span className="text-[10px] oc-muted">{timeLabel(message.createdAt)}</span>
+              )}
+              {message.isMine && !message.failed && (
+                message.pending ? <Clock size={11} className="oc-muted oc-msg-pending-spin" /> : message.isRead ? <CheckCheck size={11} className="oc-muted" /> : <Check size={11} className="oc-muted" />
+              )}
             </div>
           )}
 
@@ -442,8 +491,9 @@ export function MessageBubble({
 
       <div
         ref={rowRef}
-        className="relative max-w-[85%] sm:max-w-[70%] flex items-end gap-1 oc-msg-row-tap"
-        onClick={toggleSelected}
+        className="relative max-w-[85%] sm:max-w-[70%] flex items-end gap-1 oc-msg-row-tap oc-msg-enter"
+        style={{ opacity: message.pending ? 0.65 : 1, transition: 'opacity 0.15s ease' }}
+        onClick={actionsDisabled ? undefined : toggleSelected}
       >
         {message.isMine ? (
           <>
