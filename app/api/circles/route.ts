@@ -28,12 +28,12 @@ export async function GET(request: NextRequest) {
 
     if (scope === 'mine') {
       if (!viewerId) return NextResponse.json([]);
-      where += ' AND cm.user_id = ? AND cm.status = "active"';
+      where += " AND cm.user_id = ? AND cm.status = 'active'";
       params.push(viewerId);
     } else {
       // discover: public + private circles are listable; secret circles are hidden
       // unless the viewer is already an active member of them.
-      where += ' AND (c.privacy IN ("public","private") OR cm.status = "active")';
+      where += ` AND (c.privacy IN ('public','private') OR cm.status = 'active')`;
     }
 
     if (type && VALID_TYPES.includes(type)) {
