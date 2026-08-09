@@ -57,7 +57,7 @@ function FriendRow({ friend }: { friend: PersonRow }) {
           {friend.display_name}
         </span>
         <span className="block text-xs truncate" style={{ color: online ? 'var(--oc-teal)' : 'var(--oc-ink-muted)' }}>
-          {label}
+          {label || `@${friend.username}`}
         </span>
       </span>
     </Link>

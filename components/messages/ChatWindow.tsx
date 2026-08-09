@@ -323,7 +323,9 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
           </div>
           <div className="min-w-0">
             <p className="font-semibold text-sm truncate" style={{ color: 'var(--oc-ink)' }}>{title}</p>
-            <p className="text-xs truncate" style={{ color: online && !typingUsers.length ? 'var(--oc-teal)' : 'var(--oc-ink-muted)' }}>{statusText}</p>
+            {(typingUsers.length > 0 || activeLabel) && (
+              <p className="text-xs truncate" style={{ color: online && !typingUsers.length ? 'var(--oc-teal)' : 'var(--oc-ink-muted)' }}>{statusText}</p>
+            )}
           </div>
         </div>
         <div className="flex items-center gap-1 relative shrink-0">
