@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
-import { Home, Users, Circle, MessageCircle, Search, ChevronDown } from 'lucide-react';
+import { Home, Users, Circle, MessageCircle, Search, ChevronDown, Menu, ArrowLeft, Plus, UserCircle2, Bell } from 'lucide-react';
 import type { User } from '@/hooks/useAuth';
 import { AccountMenu } from './AccountMenu';
 import { NotificationBell } from './NotificationBell';
@@ -21,7 +21,17 @@ export function Header({ user, onLogout }: HeaderProps) {
   const [pendingFriendRequests, setPendingFriendRequests] = useState(0);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [hamburgerMenuOpen, setHamburgerMenuOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [searchValue, setSearchValue] = useState('');
+  const mobileSearchInputRef = useRef<HTMLInputElement>(null);
+
+  // Opening the mobile search row swaps it in for the logo/icons row, so the
+  // keyboard needs to come up immediately - autoFocus alone is unreliable
+  // right after a layout swap, so focus explicitly once the input mounts.
+  useEffect(() => {
+    if (mobileSearchOpen) mobileSearchInputRef.current?.focus();
+  }, [mobileSearchOpen]);
 
   const fetchBadgeCounts = useCallback(async () => {
     try {
@@ -45,6 +55,7 @@ export function Header({ user, onLogout }: HeaderProps) {
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchValue.trim()) {
+      setMobileSearchOpen(false);
       router.push(`/search?q=${encodeURIComponent(searchValue.trim())}`);
     }
   };
@@ -53,7 +64,7 @@ export function Header({ user, onLogout }: HeaderProps) {
     <Link
       href={href}
       aria-label={badge ? `${label}, ${badge} unread` : label}
-      className="relative inline-flex p-2 sm:p-2.5 rounded-full transition-colors"
+      className="relative hidden sm:inline-flex p-2.5 rounded-full transition-colors"
       style={{ color: pathname === href ? 'var(--oc-violet)' : 'var(--oc-ink)' }}
       onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--oc-line)')}
       onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
@@ -65,81 +76,204 @@ export function Header({ user, onLogout }: HeaderProps) {
     </Link>
   );
 
+  // Mobile tab row: full-width icon-only tabs with a bottom-border
+  // indicator on the active one, matching the always-visible (no
+  // hamburger-to-expand) bottom row.
+  const mobileTab = (href: string, label: string, Icon: any, badge?: number) => {
+    const active = pathname === href;
+    return (
+      <Link
+        href={href}
+        aria-label={badge ? `${label}, ${badge} unread` : label}
+        className="relative flex-1 flex items-center justify-center py-2.5 border-b-2"
+        style={{ borderColor: active ? 'var(--oc-violet)' : 'transparent' }}
+      >
+        <Icon size={24} strokeWidth={1.8} style={{ color: active ? 'var(--oc-violet)' : 'var(--oc-ink-muted)' }} />
+        {!!badge && badge > 0 && (
+          <span className="oc-badge absolute top-1 right-1/3">{Math.min(99, badge)}</span>
+        )}
+      </Link>
+    );
+  };
+
   return (
     <header
       className="sticky top-0 z-50 border-b"
-      style={{ background: 'var(--oc-paper-raised)', borderColor: 'var(--oc-line)', backdropFilter: 'blur(8px)' }}
+      style={{ background: 'var(--oc-paper-raised)', borderColor: 'var(--oc-line)' }}
     >
-      <div className="max-w-[1440px] mx-auto flex items-center gap-3 px-3 h-16">
-        <Link href="/feed" className="flex items-center gap-2 shrink-0" aria-label="OneCircle home">
-          <span className="oc-logo-mark" aria-hidden="true" />
-          <span className="font-display font-semibold text-lg hidden sm:inline" style={{ color: 'var(--oc-ink)' }}>
-            OneCircle
-          </span>
-        </Link>
-
-        <form onSubmit={handleSearch} role="search" className="flex-1 max-w-md hidden md:block">
-          <label htmlFor="nav-search" className="sr-only">Search OneCircle</label>
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2" size={18} style={{ color: 'var(--oc-ink-muted)' }} />
+      <div className="max-w-[1440px] mx-auto flex items-center gap-3 px-3 h-14 sm:h-16">
+        {mobileSearchOpen ? (
+          // Mobile search takes over the whole top row so the keyboard has
+          // room and the input is the very first focusable thing on screen.
+          <form onSubmit={handleSearch} role="search" className="flex-1 flex items-center gap-2 sm:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileSearchOpen(false)}
+              aria-label="Close search"
+              className="p-2 -ml-2 rounded-full shrink-0"
+              style={{ color: 'var(--oc-ink)' }}
+            >
+              <ArrowLeft size={22} />
+            </button>
+            <label htmlFor="mobile-nav-search" className="sr-only">Search OneCircle</label>
             <input
-              id="nav-search"
+              id="mobile-nav-search"
+              ref={mobileSearchInputRef}
               type="search"
+              inputMode="search"
               value={searchValue}
               onChange={(e) => setSearchValue(e.target.value)}
-              placeholder="Search people, posts, circles…"
-              className="oc-input w-full pl-9 pr-4 py-2 text-sm"
+              placeholder="Search OneCircle…"
+              className="oc-input flex-1 min-w-0 px-4 py-2 text-sm"
             />
-          </div>
-        </form>
-
-        <nav className="ml-auto flex items-center gap-0.5 sm:gap-1.5" aria-label="Primary">
-          <Link
-            href="/search"
-            aria-label="Search"
-            className="md:hidden relative inline-flex p-2 rounded-full transition-colors"
-            style={{ color: pathname === '/search' ? 'var(--oc-violet)' : 'var(--oc-ink)' }}
-          >
-            <Search size={22} strokeWidth={1.8} />
-          </Link>
-          {navLink('/feed', 'Home', Home)}
-          {navLink('/friends', 'Friends', Users, pendingFriendRequests)}
-          {navLink('/circles', 'Circles', Circle)}
-          <NotificationBell active={pathname === '/notifications'} onUnreadChange={setUnreadNotifications} userId={user?.id} />
-          {navLink('/messages', 'Messages', MessageCircle)}
-
-          {user && (
-            <div className="relative">
+          </form>
+        ) : (
+          <>
+            <div className="relative sm:hidden shrink-0">
               <button
                 type="button"
-                onClick={() => setAccountMenuOpen((v) => !v)}
-                aria-label="Account menu"
-                aria-expanded={accountMenuOpen}
-                className="flex items-center gap-1 pl-0.5 pr-1.5 py-0.5 rounded-full"
-                style={{ background: accountMenuOpen ? 'var(--oc-line)' : 'transparent' }}
+                onClick={() => setHamburgerMenuOpen((v) => !v)}
+                aria-label="Menu"
+                aria-expanded={hamburgerMenuOpen}
+                className="p-2 -ml-2 rounded-full"
+                style={{ color: 'var(--oc-ink)' }}
               >
-                <span className="oc-orbit-ring w-9 h-9">
-                  <span className="oc-orbit-inner w-full h-full flex">
-                    <img
-                      src={user.avatarUrl || '/placeholder-user.svg'}
-                      alt=""
-                      className="w-full h-full rounded-full object-cover"
-                      style={{ objectPosition: `${user.avatarPositionX ?? 50}% ${user.avatarPositionY ?? 50}%` }}
-                    />
-                  </span>
-                </span>
-                <ChevronDown size={16} className="hidden sm:block" style={{ color: 'var(--oc-ink-muted)' }} />
+                <Menu size={24} />
               </button>
-              <AccountMenu
-                user={user}
-                open={accountMenuOpen}
-                onClose={() => setAccountMenuOpen(false)}
-                onLogout={onLogout}
-              />
+              {user && (
+                <AccountMenu
+                  user={user}
+                  open={hamburgerMenuOpen}
+                  onClose={() => setHamburgerMenuOpen(false)}
+                  onLogout={onLogout}
+                  placement="menu-left"
+                />
+              )}
             </div>
+
+            <Link href="/feed" className="flex items-center gap-2 shrink-0" aria-label="OneCircle home">
+              <span className="oc-logo-mark" aria-hidden="true" />
+              <span className="font-display font-semibold text-lg" style={{ color: 'var(--oc-ink)' }}>
+                OneCircle
+              </span>
+            </Link>
+
+            <form onSubmit={handleSearch} role="search" className="flex-1 max-w-md hidden md:block">
+              <label htmlFor="nav-search" className="sr-only">Search OneCircle</label>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2" size={18} style={{ color: 'var(--oc-ink-muted)' }} />
+                <input
+                  id="nav-search"
+                  type="search"
+                  value={searchValue}
+                  onChange={(e) => setSearchValue(e.target.value)}
+                  placeholder="Search people, posts, circles…"
+                  className="oc-input w-full pl-9 pr-4 py-2 text-sm"
+                />
+              </div>
+            </form>
+
+            <nav className="ml-auto flex items-center gap-0.5 sm:gap-1.5" aria-label="Primary">
+              <Link
+                href="/feed"
+                aria-label="Create post"
+                className="sm:hidden relative inline-flex p-2 rounded-full"
+                style={{ color: 'var(--oc-ink)' }}
+              >
+                <Plus size={22} strokeWidth={1.8} />
+              </Link>
+              <button
+                type="button"
+                onClick={() => setMobileSearchOpen(true)}
+                aria-label="Search"
+                className="md:hidden relative inline-flex p-2 rounded-full"
+                style={{ color: 'var(--oc-ink)' }}
+              >
+                <Search size={22} strokeWidth={1.8} />
+              </button>
+              <Link
+                href="/messages"
+                aria-label="Messages"
+                className="sm:hidden relative inline-flex p-2 rounded-full"
+                style={{ color: pathname === '/messages' ? 'var(--oc-violet)' : 'var(--oc-ink)' }}
+              >
+                <MessageCircle size={22} strokeWidth={1.8} />
+              </Link>
+
+              {navLink('/feed', 'Home', Home)}
+              {navLink('/friends', 'Friends', Users, pendingFriendRequests)}
+              {navLink('/circles', 'Circles', Circle)}
+              <NotificationBell active={pathname === '/notifications'} onUnreadChange={setUnreadNotifications} userId={user?.id} />
+              {navLink('/messages', 'Messages', MessageCircle)}
+
+              {user && (
+                <div className="relative hidden sm:block">
+                  <button
+                    type="button"
+                    onClick={() => setAccountMenuOpen((v) => !v)}
+                    aria-label="Account menu"
+                    aria-expanded={accountMenuOpen}
+                    className="flex items-center gap-1 pl-0.5 pr-1.5 py-0.5 rounded-full"
+                    style={{ background: accountMenuOpen ? 'var(--oc-line)' : 'transparent' }}
+                  >
+                    <span className="oc-orbit-ring w-9 h-9">
+                      <span className="oc-orbit-inner w-full h-full flex">
+                        <img
+                          src={user.avatarUrl || '/placeholder-user.svg'}
+                          alt=""
+                          className="w-full h-full rounded-full object-cover"
+                          style={{ objectPosition: `${user.avatarPositionX ?? 50}% ${user.avatarPositionY ?? 50}%` }}
+                        />
+                      </span>
+                    </span>
+                    <ChevronDown size={16} style={{ color: 'var(--oc-ink-muted)' }} />
+                  </button>
+                  <AccountMenu
+                    user={user}
+                    open={accountMenuOpen}
+                    onClose={() => setAccountMenuOpen(false)}
+                    onLogout={onLogout}
+                  />
+                </div>
+              )}
+            </nav>
+          </>
+        )}
+      </div>
+
+      {/* Always-visible mobile tab row - icons only, active tab underlined,
+          no hamburger-to-expand step to reach them. */}
+      {!mobileSearchOpen && (
+        <nav
+          className="sm:hidden flex items-stretch border-t"
+          style={{ borderColor: 'var(--oc-line)' }}
+          aria-label="Sections"
+        >
+          {mobileTab('/feed', 'Home', Home)}
+          {mobileTab('/circles', 'Circles', Circle)}
+          {mobileTab('/friends', 'Friends', Users, pendingFriendRequests)}
+          {mobileTab('/notifications', 'Notifications', Bell, unreadNotifications)}
+          {user ? (
+            <Link
+              href={`/profile/${user.username}`}
+              aria-label="Profile"
+              className="relative flex-1 flex items-center justify-center py-2.5 border-b-2"
+              style={{ borderColor: pathname === `/profile/${user.username}` ? 'var(--oc-violet)' : 'transparent' }}
+            >
+              <span className="w-6 h-6 rounded-full overflow-hidden flex items-center justify-center" style={{ background: 'var(--oc-line)' }}>
+                <img
+                  src={user.avatarUrl || '/placeholder-user.svg'}
+                  alt=""
+                  className="w-full h-full object-cover"
+                  style={{ objectPosition: `${user.avatarPositionX ?? 50}% ${user.avatarPositionY ?? 50}%` }}
+                />
+              </span>
+            </Link>
+          ) : (
+            mobileTab('/login', 'Account', UserCircle2)
           )}
         </nav>
-      </div>
+      )}
     </header>
   );
 }
