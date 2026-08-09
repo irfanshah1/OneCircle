@@ -14,8 +14,10 @@ interface AccountMenuProps {
   /** Where the panel opens relative to its trigger. 'header' (default) drops
    *  down and extends left, for a trigger near the top-right of the screen;
    *  'rail' pops upward and extends right, for a trigger pinned near the
-   *  bottom-left of the viewport (e.g. the left icon rail). */
-  placement?: 'header' | 'rail';
+   *  bottom-left of the viewport (e.g. the left icon rail); 'menu-left'
+   *  drops down and extends right, for a trigger near the top-left of the
+   *  screen (e.g. the mobile hamburger button). */
+  placement?: 'header' | 'rail' | 'menu-left';
 }
 
 export function AccountMenu({ user, open, onClose, onLogout, placement = 'header' }: AccountMenuProps) {
@@ -39,7 +41,9 @@ export function AccountMenu({ user, open, onClose, onLogout, placement = 'header
   return (
     <div
       ref={ref}
-      className={`absolute w-80 oc-card p-2 z-50 shadow-lg ${placement === 'rail' ? 'left-0 bottom-full mb-2' : 'right-0 top-full mt-2'}`}
+      className={`absolute w-80 max-w-[88vw] oc-card p-2 z-50 shadow-lg ${
+        placement === 'rail' ? 'left-0 bottom-full mb-2' : placement === 'menu-left' ? 'left-0 top-full mt-2' : 'right-0 top-full mt-2'
+      }`}
       role="menu"
     >
       <Link
