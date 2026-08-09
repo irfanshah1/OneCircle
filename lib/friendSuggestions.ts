@@ -70,7 +70,9 @@ export async function getFriendSuggestions(userId: number, limit = 10): Promise<
          (CASE WHEN me.job_title IS NOT NULL AND me.job_title <> '' AND upd.job_title = me.job_title THEN 1 ELSE 0 END) AS m_job_title,
          (CASE WHEN me.workplace IS NOT NULL AND me.workplace <> '' AND upd.workplace = me.workplace THEN 1 ELSE 0 END) AS m_workplace,
          (CASE WHEN me.current_city IS NOT NULL AND me.current_city <> '' AND upd.current_city = me.current_city THEN 1 ELSE 0 END) AS m_current_city,
-         (CASE WHEN me.hometown IS NOT NULL AND me.hometown <> '' AND upd.hometown = me.hometown THEN 1 ELSE 0 END) AS m_hometown
+         (CASE WHEN me.hometown IS NOT NULL AND me.hometown <> '' AND upd.hometown = me.hometown THEN 1 ELSE 0 END) AS m_hometown,
+         (upd.work_education_privacy != 'only_me') AS work_education_privacy_ok,
+         (upd.places_privacy != 'only_me') AS places_privacy_ok
        FROM user_profile_details upd
        CROSS JOIN me
        WHERE upd.user_id != ?
@@ -84,12 +86,7 @@ export async function getFriendSuggestions(userId: number, limit = 10): Promise<
           + (CASE WHEN work_education_privacy_ok THEN m_workplace ELSE 0 END)
           + (CASE WHEN places_privacy_ok THEN m_current_city ELSE 0 END)
           + (CASE WHEN places_privacy_ok THEN m_hometown ELSE 0 END)) AS similarity_count
-       FROM (
-         SELECT s.*, (u.work_education_privacy != 'only_me') AS work_education_privacy_ok,
-                (u.places_privacy != 'only_me') AS places_privacy_ok
-         FROM similar s
-         JOIN users u ON u.id = s.candidate_id
-       ) x
+       FROM similar
      ),
      similar_agg AS (
        SELECT candidate_id, similarity_count FROM similar_scored WHERE similarity_count > 0
@@ -150,9 +147,8 @@ export async function getFriendSuggestions(userId: number, limit = 10): Promise<
       ) as Promise<any[]>,
       query(
         `SELECT upd.user_id, upd.university, upd.college, upd.high_school, upd.job_title, upd.workplace, upd.current_city, upd.hometown,
-                u.work_education_privacy, u.places_privacy
+                upd.work_education_privacy, upd.places_privacy
          FROM user_profile_details upd
-         JOIN users u ON u.id = upd.user_id
          WHERE upd.user_id IN (${placeholders})`,
         candidateIds
       ) as Promise<any[]>,
