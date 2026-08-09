@@ -18,7 +18,13 @@ function createPool() {
     database: process.env.DB_NAME || 'defaultdb',
     port: parseInt(process.env.DB_PORT || '3306'),
     waitForConnections: true,
-    connectionLimit: 5,
+    // 5 was a hard ceiling on concurrent requests: with 10 people loading
+    // the feed at once, request #6 queued behind whichever of the first 5
+    // finished first. Raised to a value that comfortably covers a single
+    // server instance's concurrency without overwhelming a small managed
+    // MySQL plan; override with DB_POOL_SIZE if your plan's connection
+    // limit is smaller.
+    connectionLimit: parseInt(process.env.DB_POOL_SIZE || '20'),
     queueLimit: 0,
   };
 
@@ -46,6 +52,7 @@ export async function query(sql: string, values?: any[]) {
       throw new Error(`Bind parameter at index ${badIdx} is undefined. SQL: ${sql.slice(0, 120)}...`);
     }
   }
+  const startedAt = Date.now();
   try {
     const currentPool = pool || createPool();
     if (!currentPool) {
@@ -54,6 +61,13 @@ export async function query(sql: string, values?: any[]) {
     const connection = await currentPool.getConnection();
     const [results] = await connection.execute(sql, values || []);
     connection.release();
+    const ms = Date.now() - startedAt;
+    if (ms > 200) {
+      // Cheap early-warning system: a query that's fine at dev-data volume
+      // can become the slowest thing on the page once a table has real
+      // rows. This doesn't replace EXPLAIN, but it tells you where to point it.
+      console.warn(`[slow query] ${ms}ms :: ${sql.replace(/\s+/g, ' ').slice(0, 200)}`);
+    }
     return results;
   } catch (error) {
     console.error('Database query error:', error);
