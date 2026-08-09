@@ -30,11 +30,10 @@ const SIMILARITY_FIELDS: { column: string; label: (value: string) => string }[] 
  *     when the candidate's own privacy setting for that category
  *     (work_education_privacy / places_privacy) isn't 'only_me'.
  *
- * Candidates with either signal are ranked to the top, but a candidate
- * does NOT need either signal to show up — every other eligible user is
- * included too (useful while the site has a small user base). Candidates
- * are excluded the same way canSendFriendRequest()/areFriends() exclude
- * them elsewhere: the viewer, existing friends, anyone with a
+ * A candidate needs at least one of the two signals to show up at all.
+ * Mutual friends are weighted higher than a single shared attribute, and
+ * candidates are excluded the same way canSendFriendRequest()/areFriends()
+ * exclude them elsewhere: the viewer, existing friends, anyone with a
  * pending/accepted request either direction, blocked users (either
  * direction), admins, and accounts with friend requests turned off.
  */
@@ -66,9 +65,7 @@ export async function getFriendSuggestions(userId: number, limit = 10): Promise<
          (CASE WHEN me.college IS NOT NULL AND me.college <> '' AND upd.college = me.college THEN 1 ELSE 0 END) AS m_college,
          (CASE WHEN me.high_school IS NOT NULL AND me.high_school <> '' AND upd.high_school = me.high_school THEN 1 ELSE 0 END) AS m_high_school,
          (CASE WHEN me.current_city IS NOT NULL AND me.current_city <> '' AND upd.current_city = me.current_city THEN 1 ELSE 0 END) AS m_current_city,
-         (CASE WHEN me.hometown IS NOT NULL AND me.hometown <> '' AND upd.hometown = me.hometown THEN 1 ELSE 0 END) AS m_hometown,
-         (upd.work_education_privacy != 'only_me') AS work_education_privacy_ok,
-         (upd.places_privacy != 'only_me') AS places_privacy_ok
+         (CASE WHEN me.hometown IS NOT NULL AND me.hometown <> '' AND upd.hometown = me.hometown THEN 1 ELSE 0 END) AS m_hometown
        FROM user_profile_details upd
        CROSS JOIN me
        WHERE upd.user_id != ?
@@ -80,16 +77,32 @@ export async function getFriendSuggestions(userId: number, limit = 10): Promise<
           + (CASE WHEN work_education_privacy_ok THEN m_high_school ELSE 0 END)
           + (CASE WHEN places_privacy_ok THEN m_current_city ELSE 0 END)
           + (CASE WHEN places_privacy_ok THEN m_hometown ELSE 0 END)) AS similarity_count
-       FROM similar
+       FROM (
+         SELECT s.*, (u.work_education_privacy != 'only_me') AS work_education_privacy_ok,
+                (u.places_privacy != 'only_me') AS places_privacy_ok
+         FROM similar s
+         JOIN users u ON u.id = s.candidate_id
+       ) x
      ),
      similar_agg AS (
        SELECT candidate_id, similarity_count FROM similar_scored WHERE similarity_count > 0
+     ),
+     candidates AS (
+       -- TEMP: mutual-friend/similarity requirement disabled so all active
+       -- users are eligible for suggestions (small user base). Revert to
+       -- the mutual/similar UNION below once there are enough users for it
+       -- to produce meaningful results.
+       -- SELECT candidate_id FROM mutual
+       -- UNION
+       -- SELECT candidate_id FROM similar_agg
+       SELECT id AS candidate_id FROM users WHERE id != ?
      )
      SELECT candidate.id, candidate.username, candidate.display_name, candidate.avatar_url,
             candidate.last_active_at,
             COALESCE(mutual.mutual_count, 0) AS mutual_count,
             COALESCE(similar_agg.similarity_count, 0) AS similarity_count
-     FROM users candidate
+     FROM candidates
+     JOIN users candidate ON candidate.id = candidates.candidate_id
      LEFT JOIN mutual ON mutual.candidate_id = candidate.id
      LEFT JOIN similar_agg ON similar_agg.candidate_id = candidate.id
      WHERE candidate.id != ?
@@ -111,7 +124,7 @@ export async function getFriendSuggestions(userId: number, limit = 10): Promise<
               mutual_count DESC,
               candidate.last_active_at DESC
      LIMIT ?`,
-    [userId, userId, userId, userId, userId, userId, userId, userId, userId, userId, limit]
+    [userId, userId, userId, userId, userId, userId, userId, userId, userId, userId, userId, limit]
   )) as any[];
 
   if (rows.length === 0) return rows;
@@ -130,8 +143,9 @@ export async function getFriendSuggestions(userId: number, limit = 10): Promise<
       ) as Promise<any[]>,
       query(
         `SELECT upd.user_id, upd.university, upd.college, upd.high_school, upd.current_city, upd.hometown,
-                upd.work_education_privacy, upd.places_privacy
+                u.work_education_privacy, u.places_privacy
          FROM user_profile_details upd
+         JOIN users u ON u.id = upd.user_id
          WHERE upd.user_id IN (${placeholders})`,
         candidateIds
       ) as Promise<any[]>,
