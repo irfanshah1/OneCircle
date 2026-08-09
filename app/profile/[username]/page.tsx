@@ -449,9 +449,11 @@ export default function ProfilePage() {
               {!!profile.is_private && <Lock size={15} className="oc-muted" aria-label="Private account" />}
             </h1>
             <p className="oc-muted text-sm">@{profile.username}</p>
-            <p className="text-sm font-medium" style={{ color: profileOnline ? 'var(--oc-teal)' : 'var(--oc-ink-muted)' }}>
-              {profileActiveLabel}
-            </p>
+            {profileActiveLabel && (
+              <p className="text-sm font-medium" style={{ color: profileOnline ? 'var(--oc-teal)' : 'var(--oc-ink-muted)' }}>
+                {profileActiveLabel}
+              </p>
+            )}
 
             <div className="flex gap-4 mt-3 text-sm">
               <span><strong>{profile.following_count}</strong> <span className="oc-muted">Following</span></span>

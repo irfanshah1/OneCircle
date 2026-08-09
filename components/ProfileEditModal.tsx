@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Loader2, Trash2, Plus } from 'lucide-react';
 import { ImagePositionPicker } from './ImagePositionPicker';
 import { SearchableSelect } from './SearchableSelect';
@@ -88,6 +88,7 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
     cover_privacy: profile.cover_privacy || 'public',
     bio_privacy: profile.bio_privacy || 'public',
     friends_list_privacy: profile.friends_list_privacy || 'public',
+    active_status_privacy: profile.active_status_privacy || 'off',
   });
 
   const [details, setDetails] = useState({
@@ -287,6 +288,7 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
             cover_privacy: user.cover_privacy,
             bio_privacy: user.bio_privacy,
             friends_list_privacy: user.friends_list_privacy,
+            active_status_privacy: user.active_status_privacy,
           },
           details: {
             ...details,
@@ -727,6 +729,14 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
               <p className="oc-muted text-xs">
                 When your account is locked, these can never be wider than "Friends" even if set to "Public".
               </p>
+
+              <div className="pt-2 border-t" style={{ borderColor: 'var(--oc-line)' }}>
+                <ActiveStatusSettings
+                  value={user.active_status_privacy}
+                  onChange={(v) => setU({ active_status_privacy: v })}
+                  authHeaders={authHeaders}
+                />
+              </div>
             </>
           )}
         </div>
@@ -833,6 +843,219 @@ function MonthYearRange({
             </select>
           </div>
         </>
+      )}
+    </div>
+  );
+}
+
+type ActiveStatusMode = 'off' | 'friends' | 'some_friends' | 'except_friends';
+
+interface SimplePerson {
+  id: number;
+  username: string;
+  display_name: string;
+  avatar_url?: string | null;
+}
+
+// "Active status" (the green online dot / "Active now" label) settings.
+// Off by default for every account - a non-friend can never see it no
+// matter what, and friends only see it once the owner explicitly turns it
+// on here. Turning it on can be narrowed further to just some friends, or
+// to all friends except a chosen few - mirrors Facebook's Active Status
+// settings screen.
+function ActiveStatusSettings({
+  value,
+  onChange,
+  authHeaders,
+}: {
+  value: ActiveStatusMode;
+  onChange: (v: ActiveStatusMode) => void;
+  authHeaders: () => Record<string, string>;
+}) {
+  const isOn = value !== 'off';
+  const mode: 'some_friends' | 'except_friends' = value === 'some_friends' ? 'some_friends' : 'except_friends';
+
+  const [friends, setFriends] = useState<SimplePerson[] | null>(null);
+  const [exceptions, setExceptions] = useState<SimplePerson[] | null>(null);
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [query, setQuery] = useState('');
+  const [pickerOpen, setPickerOpen] = useState(false);
+
+  const needsList = value === 'some_friends' || value === 'except_friends';
+
+  useEffect(() => {
+    if (!needsList) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const [fRes, eRes] = await Promise.all([
+          fetch('/api/friends', { headers: authHeaders() }),
+          fetch('/api/settings/active-status', { headers: authHeaders() }),
+        ]);
+        const fData = fRes.ok ? await fRes.json() : [];
+        const eData = eRes.ok ? await eRes.json() : { users: [] };
+        if (!cancelled) {
+          setFriends(fData);
+          setExceptions(eData.users || []);
+        }
+      } catch {
+        if (!cancelled) { setFriends([]); setExceptions([]); }
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsList]);
+
+  async function addException(person: SimplePerson) {
+    setBusyId(person.id);
+    try {
+      const res = await fetch('/api/settings/active-status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ targetId: person.id }),
+      });
+      if (res.ok) {
+        setExceptions((prev) => [...(prev || []), person].sort((a, b) => a.display_name.localeCompare(b.display_name)));
+        setQuery('');
+        setPickerOpen(false);
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function removeException(personId: number) {
+    setBusyId(personId);
+    try {
+      const res = await fetch('/api/settings/active-status', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ targetId: personId }),
+      });
+      if (res.ok) {
+        setExceptions((prev) => (prev || []).filter((p) => p.id !== personId));
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const exceptionIds = new Set((exceptions || []).map((p) => p.id));
+  const pickerResults = (friends || [])
+    .filter((f) => !exceptionIds.has(f.id))
+    .filter((f) => !query.trim() || f.display_name.toLowerCase().includes(query.trim().toLowerCase()))
+    .slice(0, 20);
+
+  return (
+    <div>
+      <label className="flex items-center justify-between gap-3">
+        <span>
+          <span className="block font-medium">Active status</span>
+          <span className="block oc-muted text-xs mt-0.5">
+            Let friends see when you're active (green dot) or how recently you were.
+            Off by default, and never visible to anyone who isn't your friend.
+          </span>
+        </span>
+        <input
+          type="checkbox"
+          checked={isOn}
+          onChange={(e) => onChange(e.target.checked ? 'friends' : 'off')}
+        />
+      </label>
+
+      {isOn && (
+        <div className="mt-3 space-y-2 pl-1">
+          <label className="flex items-center gap-2 text-sm">
+            <input type="radio" checked={value === 'friends'} onChange={() => onChange('friends')} />
+            All friends
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="radio" checked={value === 'except_friends'} onChange={() => onChange('except_friends')} />
+            All friends except…
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="radio" checked={value === 'some_friends'} onChange={() => onChange('some_friends')} />
+            Only some friends…
+          </label>
+
+          {needsList && (
+            <div className="mt-2 rounded-lg border p-3" style={{ borderColor: 'var(--oc-line)' }}>
+              <p className="text-xs oc-muted mb-2">
+                {mode === 'except_friends'
+                  ? "These friends won't see your active status:"
+                  : 'Only these friends will see your active status:'}
+              </p>
+
+              {exceptions === null ? (
+                <p className="text-xs oc-muted flex items-center gap-1.5"><Loader2 size={12} className="animate-spin" /> Loading…</p>
+              ) : exceptions.length === 0 ? (
+                <p className="text-xs oc-muted">No one added yet.</p>
+              ) : (
+                <ul className="space-y-1 mb-2">
+                  {exceptions.map((p) => (
+                    <li key={p.id} className="flex items-center justify-between gap-2 text-sm">
+                      <span className="flex items-center gap-2 min-w-0">
+                        {p.avatar_url ? (
+                          <img src={p.avatar_url} alt="" className="w-6 h-6 rounded-full object-cover shrink-0" />
+                        ) : (
+                          <span className="w-6 h-6 rounded-full shrink-0" style={{ background: 'var(--oc-line)' }} />
+                        )}
+                        <span className="truncate">{p.display_name}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeException(p.id)}
+                        disabled={busyId === p.id}
+                        className="oc-muted hover:opacity-70 shrink-0"
+                        aria-label={`Remove ${p.display_name}`}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="relative">
+                <input
+                  className="w-full px-2.5 py-1.5 rounded-lg text-sm border"
+                  style={{ background: 'var(--oc-paper)', borderColor: 'var(--oc-line)', color: 'var(--oc-ink)' }}
+                  placeholder="Add a friend by name…"
+                  value={query}
+                  onFocus={() => setPickerOpen(true)}
+                  onChange={(e) => { setQuery(e.target.value); setPickerOpen(true); }}
+                />
+                {pickerOpen && (
+                  <div
+                    className="absolute z-10 mt-1 w-full max-h-40 overflow-y-auto rounded-lg border shadow-lg"
+                    style={{ background: 'var(--oc-paper)', borderColor: 'var(--oc-line)' }}
+                  >
+                    {friends === null ? (
+                      <div className="px-3 py-2 text-xs oc-muted">Loading…</div>
+                    ) : pickerResults.length === 0 ? (
+                      <div className="px-3 py-2 text-xs oc-muted">No matches</div>
+                    ) : (
+                      pickerResults.map((p) => (
+                        <div
+                          key={p.id}
+                          onMouseDown={(e) => { e.preventDefault(); addException(p); }}
+                          className="px-3 py-2 text-sm cursor-pointer hover:opacity-80 flex items-center gap-2"
+                        >
+                          {p.avatar_url ? (
+                            <img src={p.avatar_url} alt="" className="w-5 h-5 rounded-full object-cover" />
+                          ) : (
+                            <span className="w-5 h-5 rounded-full" style={{ background: 'var(--oc-line)' }} />
+                          )}
+                          {p.display_name}
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );
