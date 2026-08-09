@@ -2,80 +2,26 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 import { notifyMentions, createNotification } from '@/lib/notifications';
-import { saveAudience, canViewPost, visibilitySqlForViewer, AudienceType } from '@/lib/audience';
+import { saveAudience, canViewPost, AudienceType } from '@/lib/audience';
+import { getGlobalFeed, invalidateFeedCaches } from '@/lib/feedQueries';
+import { decodeCursor, clampLimit } from '@/lib/pagination';
 
 const VALID_VISIBILITY: AudienceType[] = ['public', 'friends', 'only_me', 'specific', 'except'];
 
 export async function GET(request: NextRequest) {
   try {
-    const page = Math.max(1, parseInt(request.nextUrl.searchParams.get('page') || '1'));
-    const limit = Math.min(100, parseInt(request.nextUrl.searchParams.get('limit') || '10'));
-    const offset = (page - 1) * limit;
+    const limit = clampLimit(request.nextUrl.searchParams.get('limit'));
+    const cursor = decodeCursor(request.nextUrl.searchParams.get('cursor'));
 
     const token = extractTokenFromHeader(request.headers.get('authorization') || '');
     const decoded = token ? verifyToken(token) : null;
     const viewerId = decoded?.id ?? 0;
 
-    const vis = visibilitySqlForViewer(viewerId);
+    const { posts, nextCursor } = await getGlobalFeed({ viewerId, cursor, limit });
 
-    // Over-fetch a bit since 'specific'/'except' rows get filtered in JS below.
-    const posts = (await query(
-      `SELECT p.id, p.uuid, p.user_id, p.body AS content, p.image_url AS media_url,
-              p.post_type, p.visibility AS privacy, p.reaction_count AS likes_count,
-              p.comment_count AS comments_count, p.share_count, p.shared_post_id,
-              p.is_edited, p.edited_at, p.created_at,
-              u.username, u.display_name, u.avatar_url,
-              r.type AS my_reaction
-       FROM posts p
-       JOIN users u ON p.user_id = u.id
-       LEFT JOIN reactions r ON r.post_id = p.id AND r.user_id = ?
-       WHERE p.is_deleted = 0 AND p.circle_id IS NULL AND ${vis.where}
-       ORDER BY p.created_at DESC
-       LIMIT ${limit + 20} OFFSET ${offset}`,
-      [viewerId, ...vis.params]
-    )) as any[];
-
-    const visible: any[] = [];
-    for (const p of posts) {
-      if (p.privacy === 'specific' || p.privacy === 'except') {
-        if (!(await canViewPost(viewerId, p.user_id, p.id, p.privacy))) continue;
-      }
-      visible.push(p);
-      if (visible.length >= limit) break;
-    }
-
-    if (visible.length > 0) {
-      const ids = visible.map((p) => p.id);
-      const placeholders = ids.map(() => '?').join(',');
-      const media = (await query(
-        `SELECT post_id, media_url, media_type
-         FROM post_media WHERE post_id IN (${placeholders})
-         ORDER BY position ASC`,
-        ids
-      )) as any[];
-      const mediaByPost: Record<number, any[]> = {};
-      for (const m of media) (mediaByPost[m.post_id] ||= []).push(m);
-      for (const p of visible) p.extra_media = mediaByPost[p.id] || [];
-
-      const sharedIds = visible.map((p) => p.shared_post_id).filter(Boolean);
-      if (sharedIds.length) {
-        const sph = sharedIds.map(() => '?').join(',');
-        const originals = (await query(
-          `SELECT p.id, p.body AS content, p.image_url AS media_url, p.post_type,
-                  p.is_deleted, u.username, u.display_name, u.avatar_url
-           FROM posts p JOIN users u ON p.user_id = u.id
-           WHERE p.id IN (${sph})`,
-          sharedIds
-        )) as any[];
-        const byId: Record<number, any> = {};
-        originals.forEach((o) => (byId[o.id] = o));
-        for (const p of visible) {
-          if (p.shared_post_id) p.shared_post = byId[p.shared_post_id] || null;
-        }
-      }
-    }
-
-    return NextResponse.json(visible);
+    // `posts` (bare array) kept for older callers; `items`/`nextCursor` is
+    // the shape the paginated client hooks read. Same payload either way.
+    return NextResponse.json({ posts, items: posts, nextCursor });
   } catch (error: any) {
     console.error('Get posts error:', error);
     return NextResponse.json({ error: 'Failed to fetch posts' }, { status: 500 });
@@ -119,6 +65,7 @@ export async function POST(request: NextRequest) {
         [sharePostId, decoded.id, postId, shareCaption || null]
       );
       await query('UPDATE posts SET share_count = share_count + 1 WHERE id = ?', [sharePostId]);
+      invalidateFeedCaches();
 
       if (original.user_id !== decoded.id) {
         createNotification({
@@ -162,6 +109,7 @@ export async function POST(request: NextRequest) {
     }
 
     await saveAudience(postId, { visibility: privacy, userIds: audienceUserIds, listIds: audienceListIds });
+    invalidateFeedCaches();
 
     if (content) {
       notifyMentions({ text: content, actorId: decoded.id, type: 'mention', postId }).catch(() => {});
