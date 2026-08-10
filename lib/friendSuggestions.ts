@@ -1,4 +1,5 @@
 import { query, queryUnprepared } from './db';
+import { canViewField } from './privacy';
 
 export interface SuggestionRow {
   id: number;
@@ -9,6 +10,13 @@ export interface SuggestionRow {
   mutual_count: number;
   similarity_count?: number;
   match_reasons?: string[];
+}
+
+/** Raw row shape before the avatar privacy pass strips fields the viewer
+ *  isn't allowed to see - never returned to a route handler directly. */
+interface RawSuggestionRow extends SuggestionRow {
+  is_private: number;
+  avatar_privacy: 'public' | 'friends' | 'only_me' | null;
 }
 
 // Profile fields used for "similarity" matching, and the human-readable
@@ -105,7 +113,7 @@ export async function getFriendSuggestions(userId: number, limit = 10): Promise<
        SELECT id AS candidate_id FROM users WHERE id != ?
      )
      SELECT candidate.id, candidate.username, candidate.display_name, candidate.avatar_url,
-            candidate.last_active_at,
+            candidate.last_active_at, candidate.is_private, candidate.avatar_privacy,
             COALESCE(mutual.mutual_count, 0) AS mutual_count,
             COALESCE(similar_agg.similarity_count, 0) AS similarity_count
      FROM candidates
@@ -132,9 +140,22 @@ export async function getFriendSuggestions(userId: number, limit = 10): Promise<
               candidate.last_active_at DESC
      LIMIT ?`,
     [userId, userId, userId, userId, userId, userId, userId, userId, userId, userId, userId, limit]
-  )) as any[];
+  )) as RawSuggestionRow[];
 
   if (rows.length === 0) return rows;
+
+  // Same rule the profile page itself uses (canViewField): a suggestion
+  // card is still a "view" of that person's avatar, and their privacy
+  // setting doesn't stop applying just because they showed up in a list
+  // instead of on their own profile. This was the actual bug reported -
+  // a friends-only, locked avatar was rendering (and linkable/downloadable)
+  // straight out of this endpoint regardless of what the owner had set.
+  await Promise.all(
+    rows.map(async (r) => {
+      const allowed = await canViewField(userId, { id: r.id, is_private: r.is_private, avatar_privacy: r.avatar_privacy || undefined }, 'avatar');
+      if (!allowed) r.avatar_url = null;
+    })
+  );
 
   // Second pass: fetch the actual matching field values (viewer's + each
   // suggested candidate's) so we can attach readable reasons like "Also
@@ -179,7 +200,9 @@ export async function getFriendSuggestions(userId: number, limit = 10): Promise<
   for (const r of rows) {
     if (reasonsById[r.id]) r.match_reasons = reasonsById[r.id];
   }
-  return rows;
+  // Strip the raw privacy-check inputs before handing rows back to the
+  // route - they did their job above and have no reason to reach the client.
+  return rows.map(({ is_private, avatar_privacy, ...rest }) => rest);
 }
 
 /**
