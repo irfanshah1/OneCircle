@@ -60,6 +60,10 @@ function shapeMessage(m: any, viewerId: number) {
   };
 }
 
+// Private, view-scoped notices (currently just "you changed X's nickname
+// to Y") - never sent to the other participant, since the nickname itself
+// is private to the person who set it.
+
 // GET ?before=<messageId>&limit=30
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireChatAccess(request);
@@ -100,6 +104,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       WHERE m.conversation_id = ?
         ${before ? 'AND m.id < ?' : ''}
         ${me.cleared_at ? 'AND m.created_at > ?' : ''}
+        AND (m.visible_to_user_id IS NULL OR m.visible_to_user_id = ?)
         AND NOT EXISTS (SELECT 1 FROM message_deletes md WHERE md.message_id = m.id AND md.user_id = ?)
       ORDER BY m.id DESC
       LIMIT ${limit}`,
@@ -107,6 +112,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       conversationId,
       ...(before ? [before] : []),
       ...(me.cleared_at ? [me.cleared_at] : []),
+      decoded.id,
       decoded.id,
     ]
   )) as any[];
