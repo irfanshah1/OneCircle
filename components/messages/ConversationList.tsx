@@ -21,6 +21,7 @@ export interface ConversationSummary {
   id: string;
   type: 'direct' | 'group';
   title: string | null;
+  nickname: string | null;
   avatarUrl: string | null;
   isMuted: boolean;
   isArchived: boolean;
@@ -35,6 +36,10 @@ export interface ConversationSummary {
 function preview(c: ConversationSummary) {
   if (!c.lastMessage) return 'Say hi 👋';
   if (c.lastMessage.isDeleted) return 'Message deleted';
+  // Private system notices (e.g. a nickname change) are never sent by the
+  // other person - they only ever surface in your own list - so they're
+  // shown as-is, with no "You:" prefix, same as a plain status line.
+  if (c.lastMessage.type === 'system') return c.lastMessage.body || '';
   const prefix = c.lastMessage.isMine ? 'You: ' : '';
   switch (c.lastMessage.type) {
     case 'image': return `${prefix}sent a photo`;
@@ -295,7 +300,7 @@ export function ConversationList({
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1">
                       <p className="font-semibold text-sm truncate" style={{ color: 'var(--oc-ink)' }}>
-                        {c.type === 'direct' ? c.otherUser?.displayName || c.otherUser?.username : c.title}
+                        {c.type === 'direct' ? c.nickname || c.otherUser?.displayName || c.otherUser?.username : c.title}
                       </p>
                       {c.isPinned && <Pin size={11} className="oc-muted shrink-0" />}
                       {c.isMuted && <BellOff size={11} className="oc-muted shrink-0" />}

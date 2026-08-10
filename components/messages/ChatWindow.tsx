@@ -562,7 +562,13 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
           onBlock={blockFromMessenger}
           onDeleteConversation={deleteConversation}
           onThemeChange={(chatTheme) => setDetail((d) => (d ? { ...d, chatTheme } : d))}
-          onNicknameChange={(nickname) => setDetail((d) => (d ? { ...d, nickname } : d))}
+          onNicknameChange={(nickname) => {
+            setDetail((d) => (d ? { ...d, nickname } : d));
+            // The rename notice is a real (private) message the server just
+            // inserted - pull it in right away instead of waiting for the
+            // next poll tick.
+            loadLatest();
+          }}
         />
       )}
 

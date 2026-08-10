@@ -14,7 +14,7 @@ export interface ChatMessage {
   id: number;
   conversationId: number;
   senderId: number;
-  type: 'text' | 'image' | 'video' | 'voice' | 'gif' | 'sticker' | 'share' | 'link';
+  type: 'text' | 'image' | 'video' | 'voice' | 'gif' | 'sticker' | 'share' | 'link' | 'system';
   body: string | null;
   imageUrl: string | null;
   mediaUrl: string | null;
@@ -141,6 +141,22 @@ export function MessageBubble({
   }, [moreOpen, pickerOpen, selected]);
 
   const toggleSelected = () => setSelected((v) => !v);
+
+  // Private system notices (nickname changes, etc.) skip all the normal
+  // bubble chrome - no avatar, no tail, no reactions/reply/forward menu -
+  // and render like the date separators above them: a centered, muted pill.
+  if (message.type === 'system') {
+    return (
+      <div className="flex justify-center my-2">
+        <span
+          className="text-[11px] oc-muted px-3 py-1 rounded-full text-center max-w-[85%]"
+          style={{ background: 'var(--oc-paper)', border: '1px solid var(--oc-line)' }}
+        >
+          {message.body}
+        </span>
+      </div>
+    );
+  }
 
   const reactionCounts = message.reactions.reduce<Record<string, number>>((acc, r) => {
     acc[r.emoji] = (acc[r.emoji] || 0) + 1;
