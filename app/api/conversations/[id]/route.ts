@@ -17,16 +17,29 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   const conversationId = await getConversationIdByPublicId((await params).id);
   if (!conversationId) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
-  const me = await assertParticipant(conversationId, decoded.id);
-  if (!me) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
 
-  const convo = await queryOne('SELECT * FROM conversations WHERE id = ?', [conversationId]);
-  const participants = (await query(
-    `SELECT u.id, u.username, u.display_name, u.avatar_url, u.last_active_at, cp.role
-     FROM conversation_participants cp JOIN users u ON u.id = cp.user_id
-     WHERE cp.conversation_id = ? AND cp.left_at IS NULL`,
-    [conversationId]
-  )) as any[];
+  // These four don't depend on each other - only assertParticipant's
+  // result actually needs checking before the response goes out. Running
+  // them together instead of one-after-another turns what used to be four
+  // sequential DB round trips (on a route the client re-polls every 5s)
+  // into one.
+  const [me, convo, participants, pinnedMessages] = await Promise.all([
+    assertParticipant(conversationId, decoded.id),
+    queryOne('SELECT * FROM conversations WHERE id = ?', [conversationId]),
+    query(
+      `SELECT u.id, u.username, u.display_name, u.avatar_url, u.last_active_at, cp.role
+       FROM conversation_participants cp JOIN users u ON u.id = cp.user_id
+       WHERE cp.conversation_id = ? AND cp.left_at IS NULL`,
+      [conversationId]
+    ) as Promise<any[]>,
+    query(
+      `SELECT m.id, m.body, m.message_type, m.sender_id, m.pinned_at, m.pinned_by
+       FROM messages m WHERE m.conversation_id = ? AND m.pinned_at IS NOT NULL AND m.is_deleted = 0
+       ORDER BY m.pinned_at DESC`,
+      [conversationId]
+    ) as Promise<any[]>,
+  ]);
+  if (!me) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
 
   const other = convo.type === 'direct' ? participants.find((p) => p.id !== decoded.id) : null;
   const shapeUser = (u: any) => u && {
@@ -38,13 +51,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     role: u.role,
   };
   const otherShaped = shapeUser(other);
-
-  const pinnedMessages = (await query(
-    `SELECT m.id, m.body, m.message_type, m.sender_id, m.pinned_at, m.pinned_by
-     FROM messages m WHERE m.conversation_id = ? AND m.pinned_at IS NOT NULL AND m.is_deleted = 0
-     ORDER BY m.pinned_at DESC`,
-    [conversationId]
-  )) as any[];
 
   return NextResponse.json({
     id: convo.public_id,

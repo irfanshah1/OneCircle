@@ -68,17 +68,23 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   const conversationId = await getConversationIdByPublicId((await params).id);
   if (!conversationId) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
-  const me = await assertParticipant(conversationId, decoded.id);
+
+  // Independent of each other - both only need conversationId - so run
+  // together instead of one-after-another. This route is polled every
+  // ~1.2s while a chat is open, so shaving a round trip off it here
+  // matters far more than it would on a one-off request.
+  const [me, otherParticipant] = await Promise.all([
+    assertParticipant(conversationId, decoded.id),
+    queryOne(
+      `SELECT user_id, last_read_message_id FROM conversation_participants
+       WHERE conversation_id = ? AND user_id != ? AND left_at IS NULL LIMIT 1`,
+      [conversationId, decoded.id]
+    ) as Promise<any>,
+  ]);
   if (!me) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
 
   const before = parseInt(request.nextUrl.searchParams.get('before') || '0');
   const limit = Math.min(100, parseInt(request.nextUrl.searchParams.get('limit') || '30'));
-
-  const otherParticipant = (await queryOne(
-    `SELECT user_id, last_read_message_id FROM conversation_participants
-     WHERE conversation_id = ? AND user_id != ? AND left_at IS NULL LIMIT 1`,
-    [conversationId, decoded.id]
-  )) as any;
 
   const rows = (await query(
     `SELECT m.*,

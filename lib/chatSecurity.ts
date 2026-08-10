@@ -18,6 +18,44 @@ const TRUST_WINDOW_MS = 100 * 365 * 24 * 60 * 60 * 1000; // effectively forever
 const MAX_ATTEMPTS = 5;
 const LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
 
+// -----------------------------------------------------------------------
+// requireChatAccess() runs on *every* messages-surface request, including
+// the hot polling loops (typing every ~1s, message list every ~1.2s,
+// active status every 5s) - and it was doing two sequential DB round
+// trips (hasChatPin, then isDeviceTrusted) before the endpoint's actual
+// query even started. That's pure latency tax paid over and over for data
+// that essentially never changes request-to-request: whether a PIN is set
+// up, and whether this device is trusted, are both long-lived facts.
+//
+// A short in-memory TTL cache removes that tax for the overwhelming
+// majority of polling requests while keeping the two write paths that can
+// actually change these facts (setChatPin, trustDevice, revokeDeviceTrust)
+// invalidating immediately - so a freshly-set-up PIN or a freshly-trusted
+// device takes effect on the very next request, not after the TTL expires.
+// Worst case for a revoked device is it stays trusted for up to the TTL,
+// which is an acceptable trade for cutting the polling paths from 3 DB
+// round trips down to 1.
+// -----------------------------------------------------------------------
+const AUTH_FACT_CACHE_TTL_MS = 30_000;
+
+interface CacheEntry<T> { value: T; expiresAt: number }
+const pinSetCache = new Map<number, CacheEntry<boolean>>();
+const deviceTrustCache = new Map<string, CacheEntry<boolean>>(); // key: `${userId}:${deviceId}`
+
+function readCache<T>(map: Map<string | number, CacheEntry<T>>, key: string | number): T | undefined {
+  const entry = map.get(key);
+  if (!entry) return undefined;
+  if (Date.now() > entry.expiresAt) {
+    map.delete(key);
+    return undefined;
+  }
+  return entry.value;
+}
+
+function writeCache<T>(map: Map<string | number, CacheEntry<T>>, key: string | number, value: T): void {
+  map.set(key, { value, expiresAt: Date.now() + AUTH_FACT_CACHE_TTL_MS });
+}
+
 export function getClientIp(request: NextRequest): string {
   const fwd = request.headers.get('x-forwarded-for');
   if (fwd) return fwd.split(',')[0].trim();
@@ -33,8 +71,12 @@ export function getDeviceId(request: NextRequest): string | null {
 }
 
 export async function hasChatPin(userId: number): Promise<boolean> {
+  const cached = readCache(pinSetCache, userId);
+  if (cached !== undefined) return cached;
   const row = await queryOne('SELECT user_id FROM user_chat_pins WHERE user_id = ?', [userId]);
-  return !!row;
+  const result = !!row;
+  writeCache(pinSetCache, userId, result);
+  return result;
 }
 
 export async function isDeviceTrusted(
@@ -43,6 +85,9 @@ export async function isDeviceTrusted(
   ip: string
 ): Promise<boolean> {
   if (!deviceId) return false;
+  const cacheKey = `${userId}:${deviceId}`;
+  const cached = readCache(deviceTrustCache, cacheKey);
+  if (cached !== undefined) return cached;
   // Trust is keyed on (user, device) only - the request IP is recorded for
   // reference but not required to match, since it legitimately changes
   // request-to-request behind Vercel's edge network and on mobile data.
@@ -51,7 +96,9 @@ export async function isDeviceTrusted(
      WHERE user_id = ? AND device_id = ? AND trusted_until > NOW()`,
     [userId, deviceId]
   );
-  return !!row;
+  const result = !!row;
+  writeCache(deviceTrustCache, cacheKey, result);
+  return result;
 }
 
 export async function trustDevice(
@@ -68,6 +115,9 @@ export async function trustDevice(
        ip_address = VALUES(ip_address), user_agent = VALUES(user_agent)`,
     [userId, deviceId, ip, userAgent?.slice(0, 255) || null, trustedUntil]
   );
+  // This device just became trusted - the very next request must see that,
+  // not whatever "not trusted" result happened to be cached moments ago.
+  deviceTrustCache.delete(`${userId}:${deviceId}`);
 }
 
 /** Called on logout: this device must not stay trusted for the account
@@ -75,6 +125,7 @@ export async function trustDevice(
  *  anyone else on this browser) requires the PIN again. */
 export async function revokeDeviceTrust(userId: number, deviceId: string): Promise<void> {
   await query('DELETE FROM trusted_chat_devices WHERE user_id = ? AND device_id = ?', [userId, deviceId]);
+  deviceTrustCache.delete(`${userId}:${deviceId}`);
 }
 
 export async function setChatPin(userId: number, pin: string): Promise<void> {
@@ -84,6 +135,7 @@ export async function setChatPin(userId: number, pin: string): Promise<void> {
      ON DUPLICATE KEY UPDATE pin_hash = VALUES(pin_hash), failed_attempts = 0, locked_until = NULL`,
     [userId, hash]
   );
+  pinSetCache.delete(userId);
 }
 
 export interface PinCheckResult {

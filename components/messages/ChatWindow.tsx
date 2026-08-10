@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, Pin, Info } from 'lucide-react';
 import { chatFetch } from '@/lib/chatDevice';
 import { dateSeparatorLabel } from '@/lib/chatTime';
-import { useActiveStatus } from '@/lib/activeStatus';
+import { useActiveStatus, useActiveStatusPolling } from '@/lib/activeStatus';
 import { useAuth } from '@/hooks/useAuth';
 import { notifyConversationsChanged } from '@/lib/chatEvents';
 import { MessageBubble, type ChatMessage } from './MessageBubble';
@@ -28,8 +28,8 @@ interface ConversationDetail {
 }
 
 const PAGE_SIZE = 15;
-const MESSAGE_POLL_MS = 1500;
-const TYPING_POLL_MS = 1200;
+const MESSAGE_POLL_MS = 1200;
+const TYPING_POLL_MS = 900;
 const TYPING_PING_THROTTLE_MS = 1200;
 
 // Module-level, so it survives switching between chats (and back) without
@@ -153,6 +153,15 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
     if (detail) detailCache.set(conversationId, detail);
   }, [conversationId, detail]);
 
+  // Fetches who's currently typing. Pulled out of the interval below so it
+  // can also be called immediately on conversation switch and right after
+  // sending a message, instead of only ever firing on the next scheduled
+  // tick (up to TYPING_POLL_MS late, which read as sluggish).
+  const loadTyping = useCallback(async () => {
+    const { res } = await chatFetch(`/api/conversations/${conversationId}/typing`);
+    if (res.ok) setTypingUsers(await res.json());
+  }, [conversationId]);
+
   useEffect(() => {
     const cachedMessages = messagesCache.get(conversationId);
     setDetail(detailCache.get(conversationId) || null);
@@ -160,18 +169,28 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
     setLoading(!cachedMessages);
     oldestIdRef.current = cachedMessages?.[0]?.id ?? null;
     setHasMore(true);
+    // A stale "X is typing…" from the previous thread must never bleed
+    // into a freshly opened one, even for the instant before the first
+    // typing fetch resolves.
+    setTypingUsers([]);
     loadDetail();
     loadLatest();
+    loadTyping();
     const poll = setInterval(loadLatest, MESSAGE_POLL_MS);
-    const typingPoll = setInterval(async () => {
-      const { res } = await chatFetch(`/api/conversations/${conversationId}/typing`);
-      if (res.ok) setTypingUsers(await res.json());
-    }, TYPING_POLL_MS);
+    const typingPoll = setInterval(loadTyping, TYPING_POLL_MS);
     return () => {
       clearInterval(poll);
       clearInterval(typingPoll);
     };
-  }, [conversationId, loadDetail, loadLatest]);
+  }, [conversationId, loadDetail, loadLatest, loadTyping]);
+
+  // The header's "Active now" / "Active 5m ago" line and its green dot
+  // used to only refresh when loadDetail() happened to be called from an
+  // unrelated action (pin, settings change, conversation switch) - so it
+  // could sit stale for minutes. Riding the same shared polling clock the
+  // rest of the app already uses (active status, notes, badge counts)
+  // keeps it live in lockstep with everywhere else, at no extra cost.
+  useActiveStatusPolling(loadDetail);
 
   // Instantly snaps the scroll container to the very bottom - a direct
   // scrollTop assignment, not scrollIntoView, so there's no smooth-scroll
