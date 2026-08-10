@@ -385,6 +385,11 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
     await chatFetch(`/api/conversations/${conversationId}`, { method: 'DELETE' });
     setMessages([]);
     setDetailsOpen(false);
+    // The thread just dropped out of this user's inbox entirely (left_at
+    // is set), so this page is no longer reachable for them the normal
+    // way - send them back to the list rather than leaving them stranded
+    // on a now-inaccessible conversation.
+    router.push('/messages');
   };
 
   // Messenger-scope block: only messaging + commenting stop working -

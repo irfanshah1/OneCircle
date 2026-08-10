@@ -57,8 +57,16 @@ export function ConversationList({
   belowBranding?: React.ReactNode;
 }) {
   const [tab, setTab] = useState<'chats' | 'requests'>('chats');
+  // The Requests screen has two sub-views: new message requests (from
+  // non-friends) and archived chats. Archived chats used to live behind an
+  // unused standalone "onlyArchived" page nothing ever linked to; folding
+  // them into Requests puts every "chat hidden from the main list, but not
+  // deleted" thread in one findable place, mirroring where most people
+  // actually look for archived chats.
+  const [requestsSubTab, setRequestsSubTab] = useState<'new' | 'archived'>('new');
   const [items, setItems] = useState<ConversationSummary[]>([]);
   const [requestItems, setRequestItems] = useState<ConversationSummary[]>([]);
+  const [archivedItems, setArchivedItems] = useState<ConversationSummary[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -79,13 +87,18 @@ export function ConversationList({
     const requestParams = new URLSearchParams();
     if (q) requestParams.set('search', q);
     requestParams.set('filter', 'requests');
+    const archivedParams = new URLSearchParams();
+    if (q) archivedParams.set('search', q);
+    archivedParams.set('filter', 'archived');
 
-    const [inboxRes, requestsRes] = await Promise.all([
+    const [inboxRes, requestsRes, archivedRes] = await Promise.all([
       chatFetch(`/api/conversations?${params.toString()}`),
       onlyArchived ? null : chatFetch(`/api/conversations?${requestParams.toString()}`),
+      onlyArchived ? null : chatFetch(`/api/conversations?${archivedParams.toString()}`),
     ]);
     if (inboxRes.res.ok) setItems(await inboxRes.res.json());
     if (requestsRes && requestsRes.res.ok) setRequestItems(await requestsRes.res.json());
+    if (archivedRes && archivedRes.res.ok) setArchivedItems(await archivedRes.res.json());
     setLoading(false);
   }, [onlyArchived]);
 
@@ -156,7 +169,23 @@ export function ConversationList({
     setBusyId(null);
   };
 
-  const list = tab === 'requests' ? requestItems : items;
+  const unarchive = async (id: string) => {
+    setBusyId(id);
+    const { res } = await chatFetch(`/api/conversations/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ archive: false }),
+    });
+    if (res.ok) load(search);
+    setBusyId(null);
+  };
+
+  const inRequestsTab = tab === 'requests' && !onlyArchived;
+  const list = onlyArchived
+    ? items
+    : tab === 'requests'
+      ? requestsSubTab === 'archived' ? archivedItems : requestItems
+      : items;
 
   return (
     <div className="flex flex-col h-full min-h-0" style={{ borderRight: '1px solid var(--oc-line)' }}>
@@ -197,6 +226,33 @@ export function ConversationList({
             </button>
           </div>
         )}
+
+        {inRequestsTab && (
+          <div className="flex items-center gap-1 mt-3 p-0.5 rounded-full" style={{ background: 'var(--oc-paper)' }}>
+            <button
+              type="button"
+              onClick={() => setRequestsSubTab('new')}
+              className="flex-1 text-xs font-semibold py-1.5 rounded-full transition-colors"
+              style={{
+                background: requestsSubTab === 'new' ? 'var(--oc-paper-raised)' : 'transparent',
+                color: requestsSubTab === 'new' ? 'var(--oc-ink)' : 'var(--oc-ink-muted)',
+              }}
+            >
+              New requests{requestItems.length > 0 ? ` (${requestItems.length})` : ''}
+            </button>
+            <button
+              type="button"
+              onClick={() => setRequestsSubTab('archived')}
+              className="flex-1 text-xs font-semibold py-1.5 rounded-full transition-colors"
+              style={{
+                background: requestsSubTab === 'archived' ? 'var(--oc-paper-raised)' : 'transparent',
+                color: requestsSubTab === 'archived' ? 'var(--oc-ink)' : 'var(--oc-ink-muted)',
+              }}
+            >
+              Archived{archivedItems.length > 0 ? ` (${archivedItems.length})` : ''}
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="flex-1 overflow-y-auto px-2">
@@ -208,8 +264,10 @@ export function ConversationList({
           <p className="text-sm oc-muted text-center py-10 px-4">
             {onlyArchived
               ? 'No archived chats.'
-              : tab === 'requests'
-                ? 'No message requests.'
+              : inRequestsTab
+                ? requestsSubTab === 'archived'
+                  ? 'No archived chats.'
+                  : 'No message requests.'
                 : search.trim()
                   ? 'No chats match.'
                   : 'No conversations yet - visit a profile and hit Message to start one.'}
@@ -249,12 +307,12 @@ export function ConversationList({
                       {preview(c)}
                     </p>
                   </div>
-                  {(c.unreadCount > 0 || c.manuallyUnread) && tab !== 'requests' && (
+                  {(c.unreadCount > 0 || c.manuallyUnread) && !(inRequestsTab && requestsSubTab === 'new') && (
                     <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: 'var(--oc-violet)' }} />
                   )}
                 </Link>
 
-                {tab === 'requests' && (
+                {inRequestsTab && requestsSubTab === 'new' && (
                   <div className="flex gap-2 px-2.5 pb-2 -mt-1">
                     <button
                       type="button"
@@ -263,6 +321,27 @@ export function ConversationList({
                       className="oc-btn-primary text-xs px-3 py-1.5 disabled:opacity-50"
                     >
                       Accept
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === c.id}
+                      onClick={() => declineRequest(c.id)}
+                      className="oc-btn-ghost text-xs px-3 py-1.5 disabled:opacity-50"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                )}
+
+                {inRequestsTab && requestsSubTab === 'archived' && (
+                  <div className="flex gap-2 px-2.5 pb-2 -mt-1">
+                    <button
+                      type="button"
+                      disabled={busyId === c.id}
+                      onClick={() => unarchive(c.id)}
+                      className="oc-btn-primary text-xs px-3 py-1.5 disabled:opacity-50"
+                    >
+                      Unarchive
                     </button>
                     <button
                       type="button"
