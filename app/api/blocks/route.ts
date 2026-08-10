@@ -10,8 +10,11 @@ export async function GET(request: NextRequest) {
     const decoded = verifyToken(token);
     if (!decoded) return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
 
+    // scope is returned so the Settings > Blocked users list can split
+    // these into "OneCircle" (full) vs "OneChat" (message) categories -
+    // the client used to have no way to tell them apart.
     const blocked = await query(
-      `SELECT u.id, u.username, u.display_name, u.avatar_url, b.created_at AS blocked_at
+      `SELECT u.id, u.username, u.display_name, u.avatar_url, b.scope, b.created_at AS blocked_at
        FROM blocks b
        JOIN users u ON u.id = b.blocked_id
        WHERE b.blocker_id = ?
