@@ -116,6 +116,78 @@ export async function canViewField(
   return true;
 }
 
+/**
+ * Batch version of the avatar half of canViewField(), for lists of other
+ * users (comment authors, reactors, circle members, search/suggestion
+ * results, etc). A hover card or a reactor list is still a "view" of that
+ * person exactly like visiting their profile is, so the same privacy
+ * setting has to apply there too - this just does it in O(1) friend-lookup
+ * queries for the whole list instead of one areFriends() round trip per
+ * row, so it's cheap enough to use on any list endpoint.
+ *
+ * Rows must already carry `id`, `is_private`, and `avatar_privacy` (a
+ * normal JOIN against users covers this). Returns the set of ids the
+ * viewer is allowed to see the avatar of.
+ */
+export async function batchCanViewAvatar(
+  viewerId: number,
+  subjects: { id: number; is_private?: number | boolean | null; avatar_privacy?: string | null }[]
+): Promise<Set<number>> {
+  const allowed = new Set<number>();
+  const needsFriendCheck: number[] = [];
+
+  for (const s of subjects) {
+    if (s.id === viewerId) {
+      allowed.add(s.id);
+      continue;
+    }
+    let audience: Audience = (s.avatar_privacy as Audience) || 'public';
+    if (!['public', 'friends', 'only_me'].includes(audience)) audience = 'public';
+    if (isPrivate({ id: s.id, is_private: s.is_private }) && audience === 'public') audience = 'friends';
+    if (audience === 'only_me') continue;
+    if (audience === 'public') {
+      allowed.add(s.id);
+      continue;
+    }
+    needsFriendCheck.push(s.id);
+  }
+
+  if (needsFriendCheck.length > 0) {
+    const placeholders = needsFriendCheck.map(() => '?').join(',');
+    const rows = (await query(
+      `SELECT CASE WHEN sender_id = ? THEN recipient_id ELSE sender_id END AS other_id
+       FROM friend_requests
+       WHERE status = 'accepted'
+         AND ((sender_id = ? AND recipient_id IN (${placeholders}))
+           OR (recipient_id = ? AND sender_id IN (${placeholders})))`,
+      [viewerId, viewerId, ...needsFriendCheck, viewerId, ...needsFriendCheck]
+    )) as { other_id: number }[];
+    for (const r of rows) allowed.add(r.other_id);
+  }
+
+  return allowed;
+}
+
+/**
+ * Mutates `rows` in place: nulls out `avatarField` (default `avatar_url`)
+ * on any row the viewer isn't allowed to see per batchCanViewAvatar, and
+ * removes the raw `is_private`/`avatar_privacy` columns so they never
+ * reach the client (they're only needed for this check).
+ */
+export async function stripPrivateAvatars<T extends { id: number; is_private?: any; avatar_privacy?: any; [k: string]: any }>(
+  viewerId: number,
+  rows: T[],
+  avatarField: string = 'avatar_url'
+): Promise<void> {
+  if (rows.length === 0) return;
+  const allowed = await batchCanViewAvatar(viewerId, rows);
+  for (const r of rows) {
+    const row = r as Record<string, any>;
+    if (!allowed.has(row.id)) row[avatarField] = null;
+    delete row.is_private;
+    delete row.avatar_privacy;
+  }
+}
 export function canShowFollowButton(profile: PrivacyProfile): boolean {
   if ((profile.role || 'user') === 'admin') return true;
   return !!profile.accept_follow_requests && !isPrivate(profile);

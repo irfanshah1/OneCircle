@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
-import { getBlockScope } from '@/lib/privacy';
+import { getBlockScope, stripPrivateAvatars } from '@/lib/privacy';
 
 async function resolveUserId(idOrUsername: string): Promise<number | null> {
   if (/^\d+$/.test(idOrUsername)) return parseInt(idOrUsername, 10);
@@ -22,10 +22,13 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
     const viewerId = decoded?.id ?? 0;
 
     const user = await queryOne(
-      `SELECT id, username, display_name, avatar_url FROM users WHERE id = ?`,
+      `SELECT id, username, display_name, avatar_url, is_private, avatar_privacy FROM users WHERE id = ?`,
       [userId]
     );
     if (!user) return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    // A hover card is still a "view" of this person's avatar - same rule
+    // the full profile page enforces.
+    await stripPrivateAvatars(viewerId, [user]);
 
     let friendStatus: 'self' | 'friends' | 'incoming_pending' | 'outgoing_pending' | 'none' = 'none';
     let isBlocked = false;
@@ -60,7 +63,7 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
     let mutualPreview: any[] = [];
     if (viewerId && viewerId !== userId) {
       const mutuals = (await query(
-        `SELECT u.id, u.display_name, u.avatar_url FROM users u
+        `SELECT u.id, u.display_name, u.avatar_url, u.is_private, u.avatar_privacy FROM users u
          WHERE u.id IN (
            SELECT CASE WHEN sender_id = ? THEN recipient_id ELSE sender_id END
            FROM friend_requests WHERE status = 'accepted' AND (sender_id = ? OR recipient_id = ?)
@@ -72,6 +75,10 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
          LIMIT 3`,
         [viewerId, viewerId, viewerId, userId, userId, userId]
       )) as any[];
+      // These are all people the viewer is already friends with (that's
+      // what "mutual" means here), so a 'friends' audience always passes -
+      // this only ever has an effect on the rare 'only_me' avatar.
+      await stripPrivateAvatars(viewerId, mutuals);
       mutualPreview = mutuals;
 
       const countRow = await queryOne(
