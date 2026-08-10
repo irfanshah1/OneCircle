@@ -73,6 +73,9 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
   const isNearBottomRef = useRef(true);
   const oldestIdRef = useRef<number | null>(null);
   const rafCleanupRef = useRef<number | null>(null);
+  // Counts sends made from this window that are still waiting on the
+  // server. See loadLatest below for why this matters.
+  const pendingSendsRef = useRef(0);
   // Hidden until the chat is confirmed scrolled to the latest message, so
   // the user never sees a half-scrolled "middle of the thread" frame.
   const [viewReady, setViewReady] = useState(false);
@@ -100,7 +103,21 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
           return latest;
         }
         const byId = new Map(prev.map((m) => [m.id, m]));
-        for (const m of latest) byId.set(m.id, m);
+        for (const m of latest) {
+          // A send made from this window is already on screen as a pending
+          // bubble and will be swapped in directly by the composer's own
+          // reconcile call, which is always the more authoritative (and
+          // usually faster) path for a message *we* just sent. Without
+          // this guard, a poll landing in the small window before that
+          // reconcile fires would insert the same message a second time -
+          // it briefly renders twice, then "corrects" once reconcile
+          // catches up and removes the now-redundant pending bubble. This
+          // only skips messages the poll hasn't seen before (byId.has
+          // check), so it never blocks legitimate updates - read
+          // receipts, reactions, edits - to messages already in the list.
+          if (m.isMine && pendingSendsRef.current > 0 && !byId.has(m.id)) continue;
+          byId.set(m.id, m);
+        }
         return Array.from(byId.values()).sort(byTimeThenId);
       });
       chatFetch(`/api/conversations/${conversationId}/read`, {
@@ -173,6 +190,7 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
     // into a freshly opened one, even for the instant before the first
     // typing fetch resolves.
     setTypingUsers([]);
+    pendingSendsRef.current = 0;
     loadDetail();
     loadLatest();
     loadTyping();
@@ -310,6 +328,7 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
   // just puts it on screen and pins the scroll to it.
   const handleOptimisticAdd = useCallback((m: ChatMessage) => {
     isNearBottomRef.current = true;
+    pendingSendsRef.current += 1;
     setMessages((prev) => [...prev, m]);
   }, []);
 
@@ -319,6 +338,12 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
   // finalMessage means the send failed, so the bubble is marked failed
   // instead of just disappearing.
   const handleReconcile = useCallback((clientId: string, finalMessage: ChatMessage | null) => {
+    // Always decrement, even if this send's conversation was switched away
+    // from before it resolved (in which case there's no matching clientId
+    // left to update below) - otherwise the counter could get stuck above
+    // zero and permanently suppress the poll-merge fast-path for every
+    // conversation from then on.
+    pendingSendsRef.current = Math.max(0, pendingSendsRef.current - 1);
     setMessages((prev) =>
       prev.map((msg) =>
         msg.clientId === clientId
