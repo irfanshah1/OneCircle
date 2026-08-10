@@ -3,6 +3,7 @@ import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 import { canViewCircle, isAdminRole, isStaffRole, refreshMemberCount, logActivity } from '@/lib/circles';
 import { createNotification } from '@/lib/notifications';
+import { stripPrivateAvatars } from '@/lib/privacy';
 
 function getViewerId(request: NextRequest): number {
   const token = extractTokenFromHeader(request.headers.get('authorization') || '');
@@ -39,14 +40,19 @@ export async function GET(
       p.push(`%${q}%`, `%${q}%`);
     }
 
-    const members = await query(
-      `SELECT cm.user_id, cm.role, cm.joined_at, u.username, u.display_name, u.avatar_url
+    const members = (await query(
+      `SELECT cm.user_id, cm.role, cm.joined_at, u.id, u.username, u.display_name, u.avatar_url,
+              u.is_private, u.avatar_privacy
        FROM circle_members cm JOIN users u ON u.id = cm.user_id
        WHERE ${where}
        ORDER BY FIELD(cm.role,'owner','admin','moderator','member'), cm.joined_at ASC
        LIMIT ${limit} OFFSET ${offset}`,
       p
-    );
+    )) as any[];
+    // Being in the same circle doesn't imply friendship, so a member's
+    // avatar privacy setting still applies to this list exactly like it
+    // would on their profile.
+    await stripPrivateAvatars(viewerId, members);
 
     return NextResponse.json(members);
   } catch (error) {
