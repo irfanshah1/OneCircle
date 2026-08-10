@@ -40,7 +40,11 @@ export async function GET(request: NextRequest) {
         ) AS unread_count
       FROM conversation_participants cp
       JOIN conversations c ON c.id = cp.conversation_id
-      LEFT JOIN messages lm ON lm.id = (SELECT MAX(id) FROM messages WHERE conversation_id = c.id)
+      LEFT JOIN messages lm ON lm.id = (
+        SELECT MAX(id) FROM messages
+        WHERE conversation_id = c.id
+          AND (cp.cleared_at IS NULL OR created_at > cp.cleared_at)
+      )
       LEFT JOIN conversation_participants other_cp
         ON other_cp.conversation_id = c.id AND other_cp.user_id != ? AND c.type = 'direct'
       LEFT JOIN users other ON other.id = other_cp.user_id
