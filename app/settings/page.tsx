@@ -3,12 +3,12 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { User as UserIcon, ShieldCheck, Check, Loader2, Monitor, LogOut, Copy, ShieldOff, Smartphone } from 'lucide-react';
+import { User as UserIcon, ShieldCheck, Check, Loader2, Monitor, LogOut, Copy, ShieldOff, Smartphone, Ban, MessageCircleOff } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { Header } from '@/components/Header';
 import { formatLastActive } from '@/lib/activeStatus';
 
-type Tab = 'profile' | 'security';
+type Tab = 'profile' | 'security' | 'blocked';
 
 interface UserDetails {
   workplace: string | null;
@@ -251,6 +251,7 @@ export default function SettingsPage() {
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'profile', label: 'Profile & Personal Details', icon: <UserIcon size={18} /> },
     { id: 'security', label: 'Password & Security', icon: <ShieldCheck size={18} /> },
+    { id: 'blocked', label: 'Blocked Users', icon: <Ban size={18} /> },
   ];
 
   return (
@@ -287,6 +288,7 @@ export default function SettingsPage() {
           <div>
             {tab === 'profile' && <ProfileTab userId={user.id} onSaved={refreshUser} />}
             {tab === 'security' && <SecurityTab />}
+            {tab === 'blocked' && <BlockedUsersTab />}
           </div>
         </div>
       </div>
@@ -684,6 +686,178 @@ function SecurityTab() {
       <ChangePasswordSection />
       <SessionsSection />
       <TwoFactorSection />
+    </div>
+  );
+}
+
+interface BlockedUser {
+  id: number;
+  username: string;
+  display_name: string;
+  avatar_url: string | null;
+  scope: 'full' | 'message';
+  blocked_at: string;
+}
+
+// Settings > Blocked Users - lists everyone the account has blocked, split
+// into the two scopes a block can be set with (see POST /api/users/:id/block
+// and lib/privacy.ts#getBlockScope):
+//   'full'    - blocked from the Profile "..." menu. Hides the profile,
+//               posts, and messaging in both directions, and severed any
+//               friendship/follow that existed.
+//   'message' - blocked from the Messenger. Only messaging + commenting
+//               are restricted; profile/posts/reactions still work.
+// Unblocking just deletes the row (DELETE /api/users/:id/block) - it does
+// not restore a friendship that a 'full' block had severed, same as
+// Facebook/Instagram; the person would need to re-add each other.
+function BlockedUsersTab() {
+  const [blocked, setBlocked] = useState<BlockedUser[] | null>(null);
+  const [error, setError] = useState('');
+  const [busyId, setBusyId] = useState<number | null>(null);
+
+  const load = async () => {
+    try {
+      const res = await fetch('/api/blocks');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to load blocked users');
+      setBlocked(data);
+    } catch (err: any) {
+      setError(err.message || 'Failed to load blocked users');
+    }
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const handleUnblock = async (id: number) => {
+    setBusyId(id);
+    setError('');
+    try {
+      const res = await fetch(`/api/users/${id}/block`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to unblock user');
+      setBlocked((prev) => (prev ? prev.filter((u) => u.id !== id) : prev));
+    } catch (err: any) {
+      setError(err.message || 'Failed to unblock user');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const fullBlocks = blocked?.filter((u) => u.scope === 'full') || [];
+  const messageBlocks = blocked?.filter((u) => u.scope === 'message') || [];
+
+  return (
+    <div className="space-y-4">
+      {error && (
+        <div
+          className="text-sm px-3 py-2 rounded-lg"
+          style={{ background: 'rgba(230, 72, 75, 0.08)', color: 'var(--oc-danger)' }}
+        >
+          {error}
+        </div>
+      )}
+
+      <BlockListSection
+        icon={<Ban size={16} />}
+        title="OneCircle blocks"
+        description="Blocked from a profile. They can't see your profile or posts, can't message or comment, and any friendship or follow between you was removed."
+        users={fullBlocks}
+        loading={blocked === null}
+        busyId={busyId}
+        onUnblock={handleUnblock}
+        emptyText="You haven't fully blocked anyone."
+      />
+
+      <BlockListSection
+        icon={<MessageCircleOff size={16} />}
+        title="OneChat blocks"
+        description="Blocked from Messenger only. They can't message you or comment on your posts, but can still be friends and see and react to your posts."
+        users={messageBlocks}
+        loading={blocked === null}
+        busyId={busyId}
+        onUnblock={handleUnblock}
+        emptyText="You haven't blocked anyone from chat."
+      />
+    </div>
+  );
+}
+
+function BlockListSection({
+  icon,
+  title,
+  description,
+  users,
+  loading,
+  busyId,
+  onUnblock,
+  emptyText,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  description: string;
+  users: BlockedUser[];
+  loading: boolean;
+  busyId: number | null;
+  onUnblock: (id: number) => void;
+  emptyText: string;
+}) {
+  return (
+    <div className="oc-card p-5">
+      <div className="flex items-center gap-2 mb-1">
+        <span style={{ color: 'var(--oc-ink-muted)' }}>{icon}</span>
+        <h2 className="font-semibold text-base" style={{ color: 'var(--oc-ink)' }}>
+          {title}
+        </h2>
+      </div>
+      <p className="text-sm oc-muted mb-4">{description}</p>
+
+      {loading ? (
+        <p className="text-sm oc-muted">Loading…</p>
+      ) : users.length === 0 ? (
+        <p className="text-sm oc-muted">{emptyText}</p>
+      ) : (
+        <div className="space-y-2">
+          {users.map((u) => (
+            <div
+              key={u.id}
+              className="flex items-center gap-3 p-3 rounded-lg"
+              style={{ border: '1px solid var(--oc-line)' }}
+            >
+              <span
+                className="w-10 h-10 rounded-full shrink-0 overflow-hidden flex items-center justify-center"
+                style={{ background: 'var(--oc-line)', color: 'var(--oc-ink-muted)' }}
+              >
+                {u.avatar_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={u.avatar_url} alt="" className="w-full h-full object-cover" />
+                ) : (
+                  <UserIcon size={18} />
+                )}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="font-medium text-sm truncate" style={{ color: 'var(--oc-ink)' }}>
+                  {u.display_name}
+                </p>
+                <p className="text-xs oc-muted truncate">
+                  @{u.username} · Blocked{' '}
+                  {new Date(u.blocked_at).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onUnblock(u.id)}
+                disabled={busyId !== null}
+                className="oc-btn-ghost px-3 py-1.5 text-xs flex items-center gap-1.5 shrink-0"
+              >
+                {busyId === u.id ? <Loader2 size={14} className="animate-spin" /> : <ShieldOff size={14} />}
+                Unblock
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
