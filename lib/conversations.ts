@@ -111,10 +111,15 @@ export async function getOrCreateDirectConversation(
     return { id: insertId as number, publicId };
   }
 
-  await query(`UPDATE conversation_participants SET left_at = NULL WHERE conversation_id = ? AND user_id IN (?, ?)`, [
+  // Only the viewer's own row is revived here. If the viewer had fully
+  // deleted this conversation (left_at set) and is now restarting it, that
+  // must not silently un-delete the OTHER participant's copy too - they
+  // never asked to see it again. Each side's delete/restart is independent;
+  // the conversation row (and its public_id/link) is shared and never
+  // touched, which is what keeps the URL stable across a delete+restart.
+  await query(`UPDATE conversation_participants SET left_at = NULL WHERE conversation_id = ? AND user_id = ?`, [
     convo.id,
     viewerId,
-    targetId,
   ]);
   return { id: convo.id, publicId: convo.public_id };
 }
