@@ -241,6 +241,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     [messageId, conversationId, decoded.id]
   );
 
+  // If the recipient had fully "deleted" this conversation (left_at set),
+  // a new incoming message needs to bring it back into their inbox - same
+  // as any other messenger. Their cleared_at is untouched, so everything
+  // before their delete point stays hidden; only this new message (and
+  // anything after) becomes visible.
+  await query(
+    `UPDATE conversation_participants SET left_at = NULL
+     WHERE conversation_id = ? AND user_id != ? AND left_at IS NOT NULL`,
+    [conversationId, decoded.id]
+  );
+
   const participants = (await query(
     'SELECT user_id FROM conversation_participants WHERE conversation_id = ? AND left_at IS NULL',
     [conversationId]

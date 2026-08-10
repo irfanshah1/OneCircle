@@ -130,9 +130,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   return NextResponse.json({ ok: true });
 }
 
-// DELETE - "delete conversation" (account level, for me only): hides
-// everything up to now from this user's inbox/thread. The other
-// participant's copy is untouched.
+// DELETE - "delete conversation" (account level, for me only): hides the
+// thread from this user's inbox entirely and hides everything sent so far
+// from their view of the thread. The other participant's copy - and the
+// conversation row itself, including its public_id/link - is untouched,
+// so if they start messaging this person again it's the exact same
+// conversation/link, just with a clean history from this point forward.
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireChatAccess(request);
   if (auth instanceof NextResponse) return auth;
@@ -143,9 +146,14 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   const me = await assertParticipant(conversationId, decoded.id);
   if (!me) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
 
+  // left_at is what actually drops it out of every inbox query (primary,
+  // requests, archived - they all require left_at IS NULL). cleared_at is
+  // what hides the old message history if/when the thread is reopened,
+  // either by the other person messaging again or by this user restarting
+  // it themselves via getOrCreateDirectConversation().
   await query(
     `UPDATE conversation_participants
-     SET cleared_at = NOW(), is_archived = 0, is_pinned = 0, manually_unread = 0
+     SET cleared_at = NOW(), left_at = NOW(), is_archived = 0, is_pinned = 0, manually_unread = 0, is_request = 0
      WHERE conversation_id = ? AND user_id = ?`,
     [conversationId, decoded.id]
   );
