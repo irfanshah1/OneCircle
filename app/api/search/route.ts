@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
+import { canViewField } from '@/lib/privacy';
 
 // GET /api/search?q=&type=users|posts|all|quick&limit=
 //
@@ -33,7 +34,7 @@ export async function GET(request: NextRequest) {
       type === 'users' || type === 'all' || type === 'quick'
         ? await query(
             `SELECT u.id, u.username, u.display_name, u.avatar_url, u.avatar_position_x, u.avatar_position_y,
-                    u.bio, u.is_verified, u.last_active_at
+                    u.bio, u.is_verified, u.last_active_at, u.is_private, u.avatar_privacy, u.bio_privacy
              FROM users u
              WHERE u.status = 'active'
                AND u.id != ?
@@ -50,6 +51,24 @@ export async function GET(request: NextRequest) {
             [viewerId, like, like, viewerId, viewerId, startsWith, startsWith]
           )
         : [];
+
+    // A search result card is still a "view" of that person - the exact
+    // same rule the profile page enforces via canViewField applies here,
+    // so a locked/friends-only avatar or bio can't leak out just because
+    // it was found through search instead of a direct profile visit.
+    await Promise.all(
+      (users as any[]).map(async (u) => {
+        const [avatarOk, bioOk] = await Promise.all([
+          canViewField(viewerId, u, 'avatar'),
+          canViewField(viewerId, u, 'bio'),
+        ]);
+        if (!avatarOk) u.avatar_url = null;
+        if (!bioOk) u.bio = null;
+        delete u.is_private;
+        delete u.avatar_privacy;
+        delete u.bio_privacy;
+      })
+    );
 
     const posts =
       type === 'posts' || type === 'all'
