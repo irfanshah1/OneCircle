@@ -108,9 +108,28 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (body.acceptRequest === true) {
     updates.push('is_request = 0');
   }
+  let nicknameNotice: { text: string } | null = null;
   if (typeof body.nickname === 'string') {
+    const nextNickname = body.nickname.trim().slice(0, 50) || null;
+    if (nextNickname !== (me.nickname || null)) {
+      const convo = await queryOne('SELECT type FROM conversations WHERE id = ?', [conversationId]);
+      if (convo?.type === 'direct') {
+        const other = await queryOne(
+          `SELECT u.display_name, u.username FROM conversation_participants cp
+           JOIN users u ON u.id = cp.user_id
+           WHERE cp.conversation_id = ? AND cp.user_id != ? AND cp.left_at IS NULL LIMIT 1`,
+          [conversationId, decoded.id]
+        );
+        const otherName = other?.display_name || other?.username || 'them';
+        nicknameNotice = {
+          text: nextNickname
+            ? `You changed ${otherName}'s nickname to "${nextNickname}"`
+            : `You cleared ${otherName}'s nickname`,
+        };
+      }
+    }
     updates.push('nickname = ?');
-    values.push(body.nickname.trim().slice(0, 50) || null);
+    values.push(nextNickname);
   }
   if (typeof body.chatTheme === 'string') {
     updates.push('chat_theme = ?');
@@ -126,6 +145,17 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     `UPDATE conversation_participants SET ${updates.join(', ')} WHERE conversation_id = ? AND user_id = ?`,
     values
   );
+
+  // Drop a private "You changed X's nickname to Y" notice into the thread
+  // - visible_to_user_id keeps it scoped to just the person who made the
+  // change, same as the nickname itself.
+  if (nicknameNotice) {
+    await query(
+      `INSERT INTO messages (conversation_id, sender_id, body, message_type, visible_to_user_id, created_at)
+       VALUES (?, ?, ?, 'system', ?, NOW())`,
+      [conversationId, decoded.id, nicknameNotice.text, decoded.id]
+    );
+  }
 
   return NextResponse.json({ ok: true });
 }
