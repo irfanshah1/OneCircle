@@ -3,10 +3,19 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 import { Search, Pin, BellOff } from 'lucide-react';
 import { chatFetch } from '@/lib/chatDevice';
 import { isOnline, useActiveStatusPolling } from '@/lib/activeStatus';
 import { onConversationsChanged } from '@/lib/chatEvents';
+
+interface UserSearchResult {
+  id: number;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  isFriend: boolean;
+}
 
 export interface ConversationSummary {
   id: string;
@@ -53,6 +62,15 @@ export function ConversationList({
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const router = useRouter();
+
+  // "People" results for the same search box, so typing a name can start
+  // a brand new chat, not just filter existing ones - scoped through
+  // search-users, which only ever returns people privacy actually allows
+  // the viewer to message (see that route for why).
+  const [peopleResults, setPeopleResults] = useState<UserSearchResult[]>([]);
+  const [peopleLoading, setPeopleLoading] = useState(false);
+  const [startingChatWith, setStartingChatWith] = useState<number | null>(null);
 
   const load = useCallback(async (q: string) => {
     const params = new URLSearchParams();
@@ -84,6 +102,41 @@ export function ConversationList({
     load(search);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
+
+  // Debounced separately from the conversation filter above: searching
+  // existing chats is a cheap LIKE query worth running on every keystroke,
+  // but this hits message_privacy checks per candidate, so it waits for a
+  // short pause in typing instead.
+  useEffect(() => {
+    const q = search.trim();
+    if (tab !== 'chats' || !q) {
+      setPeopleResults([]);
+      setPeopleLoading(false);
+      return;
+    }
+    setPeopleLoading(true);
+    const timer = setTimeout(async () => {
+      const { res } = await chatFetch(`/api/conversations/search-users?q=${encodeURIComponent(q)}`);
+      if (res.ok) setPeopleResults(await res.json());
+      setPeopleLoading(false);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search, tab]);
+
+  const startChatWith = async (userId: number) => {
+    setStartingChatWith(userId);
+    const { res } = await chatFetch('/api/conversations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId }),
+    });
+    setStartingChatWith(null);
+    if (res.ok) {
+      const { conversationId } = await res.json();
+      setSearch('');
+      router.push(`/messages/${conversationId}`);
+    }
+  };
 
   const acceptRequest = async (id: string) => {
     setBusyId(id);
@@ -157,7 +210,9 @@ export function ConversationList({
               ? 'No archived chats.'
               : tab === 'requests'
                 ? 'No message requests.'
-                : 'No conversations yet - visit a profile and hit Message to start one.'}
+                : search.trim()
+                  ? 'No chats match.'
+                  : 'No conversations yet - visit a profile and hit Message to start one.'}
           </p>
         ) : (
           list.map((c) => {
@@ -223,6 +278,41 @@ export function ConversationList({
             );
           })
         )}
+
+        {tab === 'chats' && !onlyArchived && search.trim() && (() => {
+          const existingOtherIds = new Set(items.map((c) => c.otherUser?.id).filter(Boolean));
+          const people = peopleResults.filter((p) => !existingOtherIds.has(p.id));
+          if (!peopleLoading && people.length === 0) return null;
+          return (
+            <div className="mt-2 pt-2" style={{ borderTop: '1px solid var(--oc-line)' }}>
+              <p className="text-xs font-semibold px-2.5 pb-1 oc-muted">People</p>
+              {peopleLoading ? (
+                <div className="space-y-2 p-2">
+                  <div className="oc-skeleton h-14 rounded-xl" />
+                </div>
+              ) : (
+                people.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    disabled={startingChatWith === p.id}
+                    onClick={() => startChatWith(p.id)}
+                    className="w-full flex items-center gap-3 p-2.5 rounded-xl transition-colors text-left disabled:opacity-60"
+                    style={{ background: 'transparent' }}
+                  >
+                    <div className="relative w-12 h-12 rounded-full overflow-hidden shrink-0" style={{ background: 'var(--oc-line)' }}>
+                      <Image src={p.avatarUrl || '/placeholder-user.svg'} alt="" fill className="object-cover" unoptimized />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-sm truncate" style={{ color: 'var(--oc-ink)' }}>{p.displayName || p.username}</p>
+                      <p className="text-xs truncate oc-muted">{p.isFriend ? 'Friend' : `@${p.username}`}</p>
+                    </div>
+                  </button>
+                ))
+              )}
+            </div>
+          );
+        })()}
       </div>
     </div>
   );
