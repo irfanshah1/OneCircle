@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 1000" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#bfe9f5"/>
+      <stop offset="100%" stop-color="#eaf9ff"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e8fe0"/>
+      <stop offset="100%" stop-color="#0b4f8f"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="1000" fill="url(#sky3)"/>
+  <circle cx="480" cy="140" r="60" fill="#fff6d9"/>
+  <rect y="430" width="600" height="570" fill="url(#sea)"/>
+  <path d="M0 430 Q75 400 150 430 T300 430 T450 430 T600 430 V500 H0 Z" fill="#5fc7ff" opacity="0.6"/>
+  <path d="M0 560 Q75 530 150 560 T300 560 T450 560 T600 560 V1000 H0 Z" fill="#ffffff" opacity="0.12"/>
+  <path d="M0 700 Q75 670 150 700 T300 700 T450 700 T600 700 V1000 H0 Z" fill="#ffffff" opacity="0.1"/>
+  <path d="M0 850 Q75 820 150 850 T300 850 T450 850 T600 850 V1000 H0 Z" fill="#ffffff" opacity="0.14"/>
+</svg>
