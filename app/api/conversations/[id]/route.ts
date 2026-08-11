@@ -69,6 +69,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     // a bubble theme I picked for this thread. Never visible to them.
     nickname: me.nickname || null,
     chatTheme: me.chat_theme || null,
+    chatThemeType: me.chat_theme_type || 'color',
+    chatBackgroundUrl: me.chat_background_url || null,
     pinnedMessages,
   });
 }
@@ -132,13 +134,26 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (body.acceptRequest === true) {
     updates.push('is_request = 0');
   }
+  // undefined = nickname untouched this call; null/string = the new value,
+  // only set once we know it actually differs from what's stored.
+  let nextNickname: string | null | undefined;
   if (typeof body.nickname === 'string') {
+    const trimmed = body.nickname.trim().slice(0, 50) || null;
+    if (trimmed !== (me.nickname || null)) nextNickname = trimmed;
     updates.push('nickname = ?');
-    values.push(body.nickname.trim().slice(0, 50) || null);
+    values.push(trimmed);
   }
   if (typeof body.chatTheme === 'string') {
     updates.push('chat_theme = ?');
     values.push(body.chatTheme.slice(0, 20) || null);
+  }
+  if (typeof body.chatThemeType === 'string' && ['color', 'scenery', 'custom'].includes(body.chatThemeType)) {
+    updates.push('chat_theme_type = ?');
+    values.push(body.chatThemeType);
+  }
+  if (typeof body.chatBackgroundUrl === 'string' || body.chatBackgroundUrl === null) {
+    updates.push('chat_background_url = ?');
+    values.push(body.chatBackgroundUrl ? body.chatBackgroundUrl.slice(0, 500) : null);
   }
 
   if (updates.length === 0) {
@@ -150,6 +165,41 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     `UPDATE conversation_participants SET ${updates.join(', ')} WHERE conversation_id = ? AND user_id = ?`,
     values
   );
+
+  // A nickname only ever exists on a direct thread (it's "what I call the
+  // other person"), so a change always concerns exactly the other
+  // participant. Post it into the thread as two private, view-scoped
+  // notices - one line for the person who set it, a different line for
+  // the person it's about - instead of changing it silently.
+  if (nextNickname !== undefined) {
+    const convo = await queryOne('SELECT type FROM conversations WHERE id = ?', [conversationId]);
+    const other = await queryOne(
+      `SELECT u.id, u.username, u.display_name FROM conversation_participants cp
+       JOIN users u ON u.id = cp.user_id
+       WHERE cp.conversation_id = ? AND cp.user_id != ? AND cp.left_at IS NULL LIMIT 1`,
+      [conversationId, decoded.id]
+    );
+    if (convo?.type === 'direct' && other) {
+      const otherName = other.display_name || other.username;
+      const meRow = await queryOne('SELECT display_name, username FROM users WHERE id = ?', [decoded.id]);
+      const myName = meRow?.display_name || meRow?.username || 'Someone';
+
+      const forActor = nextNickname
+        ? `You changed ${otherName}'s nickname to "${nextNickname}"`
+        : `You removed ${otherName}'s nickname`;
+      const forTarget = nextNickname
+        ? `${myName} changed your nickname to "${nextNickname}"`
+        : `${myName} removed your nickname`;
+
+      await query(
+        `INSERT INTO messages (conversation_id, sender_id, message_type, body, visible_to_user_id, created_at) VALUES
+           (?, ?, 'system', ?, ?, NOW()),
+           (?, ?, 'system', ?, ?, NOW())`,
+        [conversationId, decoded.id, forActor, decoded.id, conversationId, decoded.id, forTarget, other.id]
+      );
+      await query(`UPDATE conversations SET last_message_at = NOW(), updated_at = NOW() WHERE id = ?`, [conversationId]);
+    }
+  }
 
   return NextResponse.json({ ok: true });
 }
