@@ -22,8 +22,8 @@ export async function GET(request: NextRequest) {
   const list = (await query(
     `SELECT
         c.id, c.public_id, c.type, c.title, c.avatar_url, c.last_message_at,
-        cp.is_muted, cp.is_archived, cp.is_pinned, cp.manually_unread, cp.is_request,
-        cp.last_read_message_id, cp.cleared_at, cp.nickname,
+        cp.is_muted, cp.muted_until, cp.is_archived, cp.is_pinned, cp.manually_unread, cp.is_request,
+        cp.last_read_message_id, cp.cleared_at,
         lm.id AS last_message_id, lm.body AS last_message_body, lm.message_type AS last_message_type,
         lm.sender_id AS last_message_sender_id, lm.is_deleted AS last_message_deleted,
         lm.created_at AS last_message_created_at,
@@ -35,18 +35,12 @@ export async function GET(request: NextRequest) {
           WHERE m2.conversation_id = c.id AND m2.is_deleted = 0
             AND m2.id > COALESCE(cp.last_read_message_id, 0)
             AND m2.sender_id != ?
-            AND (m2.visible_to_user_id IS NULL OR m2.visible_to_user_id = cp.user_id)
             AND (cp.cleared_at IS NULL OR m2.created_at > cp.cleared_at)
             AND NOT EXISTS (SELECT 1 FROM message_deletes md WHERE md.message_id = m2.id AND md.user_id = ?)
         ) AS unread_count
       FROM conversation_participants cp
       JOIN conversations c ON c.id = cp.conversation_id
-      LEFT JOIN messages lm ON lm.id = (
-        SELECT MAX(id) FROM messages
-        WHERE conversation_id = c.id
-          AND (cp.cleared_at IS NULL OR created_at > cp.cleared_at)
-          AND (visible_to_user_id IS NULL OR visible_to_user_id = cp.user_id)
-      )
+      LEFT JOIN messages lm ON lm.id = (SELECT MAX(id) FROM messages WHERE conversation_id = c.id)
       LEFT JOIN conversation_participants other_cp
         ON other_cp.conversation_id = c.id AND other_cp.user_id != ? AND c.type = 'direct'
       LEFT JOIN users other ON other.id = other_cp.user_id
@@ -65,12 +59,11 @@ export async function GET(request: NextRequest) {
       id: r.public_id,
       type: r.type,
       title: r.title,
-      // Private, per-viewer nickname for the other person - takes over the
-      // list-item title in place of their real display name, same as it
-      // already does inside the thread itself.
-      nickname: r.type === 'direct' ? r.nickname || null : null,
       avatarUrl: r.type === 'direct' ? r.other_avatar_url : r.avatar_url,
-      isMuted: !!r.is_muted,
+      // A mute with an expiry that's already passed reads as unmuted,
+      // without needing a cron job to flip is_muted back to 0.
+      isMuted: !!r.is_muted && (!r.muted_until || new Date(r.muted_until).getTime() > Date.now()),
+      mutedUntil: r.is_muted ? r.muted_until : null,
       isArchived: !!r.is_archived,
       isPinned: !!r.is_pinned,
       isRequest: !!r.is_request,
