@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { Search, Pin, BellOff } from 'lucide-react';
+import { Search, Pin, BellOff, Archive, ChevronLeft } from 'lucide-react';
 import { chatFetch } from '@/lib/chatDevice';
 import { isOnline, useActiveStatusPolling } from '@/lib/activeStatus';
 import { onConversationsChanged } from '@/lib/chatEvents';
@@ -21,9 +21,9 @@ export interface ConversationSummary {
   id: string;
   type: 'direct' | 'group';
   title: string | null;
-  nickname: string | null;
   avatarUrl: string | null;
   isMuted: boolean;
+  mutedUntil?: string | null;
   isArchived: boolean;
   isPinned: boolean;
   isRequest: boolean;
@@ -36,10 +36,6 @@ export interface ConversationSummary {
 function preview(c: ConversationSummary) {
   if (!c.lastMessage) return 'Say hi 👋';
   if (c.lastMessage.isDeleted) return 'Message deleted';
-  // Private system notices (e.g. a nickname change) are never sent by the
-  // other person - they only ever surface in your own list - so they're
-  // shown as-is, with no "You:" prefix, same as a plain status line.
-  if (c.lastMessage.type === 'system') return c.lastMessage.body || '';
   const prefix = c.lastMessage.isMine ? 'You: ' : '';
   switch (c.lastMessage.type) {
     case 'image': return `${prefix}sent a photo`;
@@ -62,13 +58,11 @@ export function ConversationList({
   belowBranding?: React.ReactNode;
 }) {
   const [tab, setTab] = useState<'chats' | 'requests'>('chats');
-  // The Requests screen has two sub-views: new message requests (from
-  // non-friends) and archived chats. Archived chats used to live behind an
-  // unused standalone "onlyArchived" page nothing ever linked to; folding
-  // them into Requests puts every "chat hidden from the main list, but not
-  // deleted" thread in one findable place, mirroring where most people
-  // actually look for archived chats.
-  const [requestsSubTab, setRequestsSubTab] = useState<'new' | 'archived'>('new');
+  // Archived chats live as a sub-section of Requests (tab === 'requests'),
+  // rather than a separate destination - toggled with requestsView instead
+  // of a route change, so it opens instantly and stays in sync with the
+  // same search box.
+  const [requestsView, setRequestsView] = useState<'requests' | 'archived'>('requests');
   const [items, setItems] = useState<ConversationSummary[]>([]);
   const [requestItems, setRequestItems] = useState<ConversationSummary[]>([]);
   const [archivedItems, setArchivedItems] = useState<ConversationSummary[]>([]);
@@ -174,6 +168,9 @@ export function ConversationList({
     setBusyId(null);
   };
 
+  const list = tab === 'requests' ? (requestsView === 'archived' ? archivedItems : requestItems) : items;
+  const showingArchived = tab === 'requests' && requestsView === 'archived';
+
   const unarchive = async (id: string) => {
     setBusyId(id);
     const { res } = await chatFetch(`/api/conversations/${id}`, {
@@ -184,13 +181,6 @@ export function ConversationList({
     if (res.ok) load(search);
     setBusyId(null);
   };
-
-  const inRequestsTab = tab === 'requests' && !onlyArchived;
-  const list = onlyArchived
-    ? items
-    : tab === 'requests'
-      ? requestsSubTab === 'archived' ? archivedItems : requestItems
-      : items;
 
   return (
     <div className="flex flex-col h-full min-h-0" style={{ borderRight: '1px solid var(--oc-line)' }}>
@@ -207,55 +197,67 @@ export function ConversationList({
         </div>
         {belowBranding}
 
-        {!onlyArchived && (
+        {!onlyArchived && tab === 'chats' && (
           <div className="flex items-center justify-between mt-1">
+            <span className="font-display font-bold text-lg" style={{ color: 'var(--oc-ink)' }}>Messages</span>
             <button
               type="button"
-              onClick={() => setTab('chats')}
-              className="font-display font-bold text-lg transition-colors"
-              style={{ color: tab === 'chats' ? 'var(--oc-ink)' : 'var(--oc-ink-muted)' }}
-            >
-              Messages
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('requests')}
+              onClick={() => { setTab('requests'); setRequestsView('requests'); }}
               className="flex items-center gap-1.5 text-sm transition-colors"
-              style={{
-                color: tab === 'requests' ? 'var(--oc-ink)' : 'var(--oc-ink-muted)',
-                fontWeight: tab === 'requests' ? 700 : 500,
-              }}
+              style={{ color: 'var(--oc-ink-muted)', fontWeight: 500 }}
             >
               Requests
               {requestItems.length > 0 && <span className="oc-badge">{requestItems.length}</span>}
+              {archivedItems.length > 0 && requestItems.length === 0 && <Archive size={13} className="oc-muted" />}
             </button>
           </div>
         )}
 
-        {inRequestsTab && (
-          <div className="flex items-center gap-1 mt-3 p-0.5 rounded-full" style={{ background: 'var(--oc-paper)' }}>
+        {/* Requests header: a back arrow to Messages, plus a Requests/Archived
+            sub-toggle so archived chats live inside this same section
+            instead of needing their own destination. */}
+        {!onlyArchived && tab === 'requests' && (
+          <div className="mt-1">
             <button
               type="button"
-              onClick={() => setRequestsSubTab('new')}
-              className="flex-1 text-xs font-semibold py-1.5 rounded-full transition-colors"
-              style={{
-                background: requestsSubTab === 'new' ? 'var(--oc-paper-raised)' : 'transparent',
-                color: requestsSubTab === 'new' ? 'var(--oc-ink)' : 'var(--oc-ink-muted)',
-              }}
+              onClick={() => setTab('chats')}
+              className="flex items-center gap-1 text-sm font-semibold mb-2.5"
+              style={{ color: 'var(--oc-ink)' }}
             >
-              New requests{requestItems.length > 0 ? ` (${requestItems.length})` : ''}
+              <ChevronLeft size={16} />
+              Messages
             </button>
-            <button
-              type="button"
-              onClick={() => setRequestsSubTab('archived')}
-              className="flex-1 text-xs font-semibold py-1.5 rounded-full transition-colors"
-              style={{
-                background: requestsSubTab === 'archived' ? 'var(--oc-paper-raised)' : 'transparent',
-                color: requestsSubTab === 'archived' ? 'var(--oc-ink)' : 'var(--oc-ink-muted)',
-              }}
-            >
-              Archived{archivedItems.length > 0 ? ` (${archivedItems.length})` : ''}
-            </button>
+            <div className="flex items-center gap-1 p-1 rounded-full" style={{ background: 'var(--oc-paper)' }}>
+              <button
+                type="button"
+                onClick={() => setRequestsView('requests')}
+                className="flex-1 flex items-center justify-center gap-1.5 text-xs py-1.5 rounded-full transition-colors"
+                style={{
+                  background: requestsView === 'requests' ? 'var(--oc-paper-raised)' : 'transparent',
+                  color: requestsView === 'requests' ? 'var(--oc-ink)' : 'var(--oc-ink-muted)',
+                  fontWeight: requestsView === 'requests' ? 700 : 500,
+                  boxShadow: requestsView === 'requests' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+                }}
+              >
+                Requests
+                {requestItems.length > 0 && <span className="oc-badge">{requestItems.length}</span>}
+              </button>
+              <button
+                type="button"
+                onClick={() => setRequestsView('archived')}
+                className="flex-1 flex items-center justify-center gap-1.5 text-xs py-1.5 rounded-full transition-colors"
+                style={{
+                  background: requestsView === 'archived' ? 'var(--oc-paper-raised)' : 'transparent',
+                  color: requestsView === 'archived' ? 'var(--oc-ink)' : 'var(--oc-ink-muted)',
+                  fontWeight: requestsView === 'archived' ? 700 : 500,
+                  boxShadow: requestsView === 'archived' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+                }}
+              >
+                <Archive size={12} />
+                Archived
+                {archivedItems.length > 0 && <span className="oc-badge">{archivedItems.length}</span>}
+              </button>
+            </div>
           </div>
         )}
       </div>
@@ -267,12 +269,10 @@ export function ConversationList({
           </div>
         ) : list.length === 0 ? (
           <p className="text-sm oc-muted text-center py-10 px-4">
-            {onlyArchived
+            {onlyArchived || showingArchived
               ? 'No archived chats.'
-              : inRequestsTab
-                ? requestsSubTab === 'archived'
-                  ? 'No archived chats.'
-                  : 'No message requests.'
+              : tab === 'requests'
+                ? 'No message requests.'
                 : search.trim()
                   ? 'No chats match.'
                   : 'No conversations yet - visit a profile and hit Message to start one.'}
@@ -300,7 +300,7 @@ export function ConversationList({
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1">
                       <p className="font-semibold text-sm truncate" style={{ color: 'var(--oc-ink)' }}>
-                        {c.type === 'direct' ? c.nickname || c.otherUser?.displayName || c.otherUser?.username : c.title}
+                        {c.type === 'direct' ? c.otherUser?.displayName || c.otherUser?.username : c.title}
                       </p>
                       {c.isPinned && <Pin size={11} className="oc-muted shrink-0" />}
                       {c.isMuted && <BellOff size={11} className="oc-muted shrink-0" />}
@@ -312,12 +312,12 @@ export function ConversationList({
                       {preview(c)}
                     </p>
                   </div>
-                  {(c.unreadCount > 0 || c.manuallyUnread) && !(inRequestsTab && requestsSubTab === 'new') && (
+                  {(c.unreadCount > 0 || c.manuallyUnread) && (tab !== 'requests' || showingArchived) && (
                     <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: 'var(--oc-violet)' }} />
                   )}
                 </Link>
 
-                {inRequestsTab && requestsSubTab === 'new' && (
+                {tab === 'requests' && requestsView === 'requests' && (
                   <div className="flex gap-2 px-2.5 pb-2 -mt-1">
                     <button
                       type="button"
@@ -338,23 +338,15 @@ export function ConversationList({
                   </div>
                 )}
 
-                {inRequestsTab && requestsSubTab === 'archived' && (
+                {showingArchived && (
                   <div className="flex gap-2 px-2.5 pb-2 -mt-1">
                     <button
                       type="button"
                       disabled={busyId === c.id}
                       onClick={() => unarchive(c.id)}
-                      className="oc-btn-primary text-xs px-3 py-1.5 disabled:opacity-50"
+                      className="oc-btn-ghost text-xs px-3 py-1.5 disabled:opacity-50 flex items-center gap-1"
                     >
-                      Unarchive
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId === c.id}
-                      onClick={() => declineRequest(c.id)}
-                      className="oc-btn-ghost text-xs px-3 py-1.5 disabled:opacity-50"
-                    >
-                      Delete
+                      <Archive size={12} /> Unarchive
                     </button>
                   </div>
                 )}

@@ -21,7 +21,7 @@ interface ConversationDetail {
   title: string | null;
   avatarUrl: string | null;
   otherUser: { id: number; username: string; displayName: string; avatarUrl: string | null; lastActiveAt: string | null } | null;
-  settings: { isMuted: boolean; isArchived: boolean; isPinned: boolean };
+  settings: { isMuted: boolean; mutedUntil?: string | null; isArchived: boolean; isPinned: boolean };
   nickname: string | null;
   chatTheme: string | null;
   pinnedMessages: { id: number; body: string | null; message_type: string }[];
@@ -371,7 +371,7 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
     }
   };
 
-  const updateSettings = async (patch: Record<string, boolean>) => {
+  const updateSettings = async (patch: Record<string, boolean | number | string>) => {
     await chatFetch(`/api/conversations/${conversationId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -385,11 +385,6 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
     await chatFetch(`/api/conversations/${conversationId}`, { method: 'DELETE' });
     setMessages([]);
     setDetailsOpen(false);
-    // The thread just dropped out of this user's inbox entirely (left_at
-    // is set), so this page is no longer reachable for them the normal
-    // way - send them back to the list rather than leaving them stranded
-    // on a now-inaccessible conversation.
-    router.push('/messages');
   };
 
   // Messenger-scope block: only messaging + commenting stop working -
@@ -562,13 +557,7 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
           onBlock={blockFromMessenger}
           onDeleteConversation={deleteConversation}
           onThemeChange={(chatTheme) => setDetail((d) => (d ? { ...d, chatTheme } : d))}
-          onNicknameChange={(nickname) => {
-            setDetail((d) => (d ? { ...d, nickname } : d));
-            // The rename notice is a real (private) message the server just
-            // inserted - pull it in right away instead of waiting for the
-            // next poll tick.
-            loadLatest();
-          }}
+          onNicknameChange={(nickname) => setDetail((d) => (d ? { ...d, nickname } : d))}
         />
       )}
 
