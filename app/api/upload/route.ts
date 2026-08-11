@@ -4,7 +4,7 @@ import { writeFile, mkdir } from 'fs/promises';
 import path from 'path';
 import crypto from 'crypto';
 
-const ALLOWED_TYPES = ['posts', 'stories', 'avatars', 'covers', 'messages'];
+const ALLOWED_TYPES = ['posts', 'stories', 'avatars', 'covers', 'messages', 'chat-backgrounds'];
 const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 // Voice messages and video attachments are only accepted for the
 // 'messages' upload type - keeps avatars/covers/posts image-only.
