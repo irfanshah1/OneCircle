@@ -494,17 +494,20 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
         style={{ opacity: viewReady ? 1 : 0, transition: viewReady ? 'opacity 100ms ease' : 'none' }}
       >
         {backgroundUrl && (
-          // Scenery/custom picture sits fixed behind the scrolling
-          // messages, with a paper-tinted scrim so bubbles and text stay
-          // readable over it - key'd on the url so switching pictures (or
-          // conversations) never shows the previous background for a
-          // frame while the new one loads in.
+          // Scenery/custom picture sits behind the scrolling messages -
+          // rendered as the first child with a plain absolute position
+          // (no negative z-index) so it can't ever get clipped behind an
+          // ancestor's own stacking context; every later sibling (the
+          // messages) naturally paints on top of it in DOM order. A very
+          // light scrim keeps text/timestamps readable without hiding the
+          // picture - key'd on the url so switching pictures (or
+          // conversations) never shows the previous one for a frame.
           <div
             key={backgroundUrl}
-            className="absolute inset-0 -z-10 bg-cover bg-center"
+            className="absolute inset-0 bg-cover bg-center pointer-events-none"
             style={{ backgroundImage: `url(${backgroundUrl})` }}
           >
-            <div className="absolute inset-0" style={{ background: 'var(--oc-paper-raised)', opacity: 0.72 }} />
+            <div className="absolute inset-0" style={{ background: 'var(--oc-paper-raised)', opacity: 0.18 }} />
           </div>
         )}
         {loadingOlder && (
