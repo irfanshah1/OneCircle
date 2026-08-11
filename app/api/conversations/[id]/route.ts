@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { requireChatAccess } from '@/lib/chatSecurity';
-import { getConversationIdByPublicId } from '@/lib/conversations';
+import { getConversationIdByPublicId, applySharedChatTheme, applyChatNickname } from '@/lib/conversations';
 
 async function assertParticipant(conversationId: number, userId: number) {
   return queryOne(
@@ -52,10 +52,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   };
   const otherShaped = shapeUser(other);
 
+  // Nicknames: each participant row holds "this user's nickname in the
+  // chat" - settable by either side - and both are visible to both
+  // participants (unlike the old "private label I gave you" model).
+  const otherRow = convo.type === 'direct' ? await assertParticipant(conversationId, other?.id) : null;
+
   return NextResponse.json({
     id: convo.public_id,
     type: convo.type,
-    title: convo.type === 'direct' ? otherShaped?.displayName : convo.title,
+    title: convo.type === 'direct' ? (otherRow?.nickname || otherShaped?.displayName) : convo.title,
     avatarUrl: convo.type === 'direct' ? otherShaped?.avatarUrl : convo.avatar_url,
     otherUser: otherShaped,
     participants: participants.map(shapeUser),
@@ -65,12 +70,19 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       isArchived: !!me.is_archived,
       isPinned: !!me.is_pinned,
     },
-    // Private, per-viewer only - a nickname I set for the other person and
-    // a bubble theme I picked for this thread. Never visible to them.
-    nickname: me.nickname || null,
-    chatTheme: me.chat_theme || null,
-    chatThemeType: me.chat_theme_type || 'color',
-    chatBackgroundUrl: me.chat_background_url || null,
+    // My own nickname in this chat, and the other participant's - both
+    // visible to both people, both editable by either person.
+    myNickname: me.nickname || null,
+    otherNickname: otherRow?.nickname || null,
+    // Kept for backward compatibility with older clients: what shows next
+    // to the other person's name is now their own nickname, if they (or I)
+    // set one for them.
+    nickname: otherRow?.nickname || null,
+    // Theme is shared for the whole conversation now - whoever changes it
+    // changes it for both sides.
+    chatTheme: convo.chat_theme || null,
+    chatThemeType: convo.chat_theme_type || 'color',
+    chatBackgroundUrl: convo.chat_background_url || null,
     pinnedMessages,
   });
 }
@@ -134,71 +146,62 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (body.acceptRequest === true) {
     updates.push('is_request = 0');
   }
-  // undefined = nickname untouched this call; null/string = the new value,
-  // only set once we know it actually differs from what's stored.
-  let nextNickname: string | null | undefined;
-  if (typeof body.nickname === 'string') {
-    const trimmed = body.nickname.trim().slice(0, 50) || null;
-    if (trimmed !== (me.nickname || null)) nextNickname = trimmed;
-    updates.push('nickname = ?');
-    values.push(trimmed);
-  }
-  if (typeof body.chatTheme === 'string') {
-    updates.push('chat_theme = ?');
-    values.push(body.chatTheme.slice(0, 20) || null);
-  }
-  if (typeof body.chatThemeType === 'string' && ['color', 'scenery', 'custom'].includes(body.chatThemeType)) {
-    updates.push('chat_theme_type = ?');
-    values.push(body.chatThemeType);
-  }
-  if (typeof body.chatBackgroundUrl === 'string' || body.chatBackgroundUrl === null) {
-    updates.push('chat_background_url = ?');
-    values.push(body.chatBackgroundUrl ? body.chatBackgroundUrl.slice(0, 500) : null);
-  }
-
-  if (updates.length === 0) {
-    return NextResponse.json({ error: 'No valid fields to update' }, { status: 400 });
-  }
-
-  values.push(conversationId, decoded.id);
-  await query(
-    `UPDATE conversation_participants SET ${updates.join(', ')} WHERE conversation_id = ? AND user_id = ?`,
-    values
-  );
-
-  // A nickname only ever exists on a direct thread (it's "what I call the
-  // other person"), so a change always concerns exactly the other
-  // participant. Post it into the thread as two private, view-scoped
-  // notices - one line for the person who set it, a different line for
-  // the person it's about - instead of changing it silently.
-  if (nextNickname !== undefined) {
-    const convo = await queryOne('SELECT type FROM conversations WHERE id = ?', [conversationId]);
-    const other = await queryOne(
-      `SELECT u.id, u.username, u.display_name FROM conversation_participants cp
-       JOIN users u ON u.id = cp.user_id
-       WHERE cp.conversation_id = ? AND cp.user_id != ? AND cp.left_at IS NULL LIMIT 1`,
-      [conversationId, decoded.id]
+  if (updates.length > 0) {
+    values.push(conversationId, decoded.id);
+    await query(
+      `UPDATE conversation_participants SET ${updates.join(', ')} WHERE conversation_id = ? AND user_id = ?`,
+      values
     );
-    if (convo?.type === 'direct' && other) {
-      const otherName = other.display_name || other.username;
-      const meRow = await queryOne('SELECT display_name, username FROM users WHERE id = ?', [decoded.id]);
-      const myName = meRow?.display_name || meRow?.username || 'Someone';
+  }
 
-      const forActor = nextNickname
-        ? `You changed ${otherName}'s nickname to "${nextNickname}"`
-        : `You removed ${otherName}'s nickname`;
-      const forTarget = nextNickname
-        ? `${myName} changed your nickname to "${nextNickname}"`
-        : `${myName} removed your nickname`;
-
-      await query(
-        `INSERT INTO messages (conversation_id, sender_id, message_type, body, visible_to_user_id, created_at) VALUES
-           (?, ?, 'system', ?, ?, NOW()),
-           (?, ?, 'system', ?, ?, NOW())`,
-        [conversationId, decoded.id, forActor, decoded.id, conversationId, decoded.id, forTarget, other.id]
+  // Nickname: `nicknameFor` picks whose nickname is being changed - 'me'
+  // (default) for the actor's own nickname, or 'other' for the other
+  // participant's. Either participant may set either one; both sides get
+  // notified either way.
+  let nicknameHandled = false;
+  if (typeof body.nickname === 'string' || body.nickname === null) {
+    nicknameHandled = true;
+    const convo = await queryOne('SELECT type FROM conversations WHERE id = ?', [conversationId]);
+    if (convo?.type === 'direct') {
+      const other = await queryOne(
+        `SELECT user_id FROM conversation_participants WHERE conversation_id = ? AND user_id != ? AND left_at IS NULL LIMIT 1`,
+        [conversationId, decoded.id]
       );
-      await query(`UPDATE conversations SET last_message_at = NOW(), updated_at = NOW() WHERE id = ?`, [conversationId]);
+      if (other) {
+        const targetUserId = body.nicknameFor === 'other' ? other.user_id : decoded.id;
+        const trimmed = typeof body.nickname === 'string' ? body.nickname.trim().slice(0, 50) || null : null;
+        await applyChatNickname(conversationId, decoded.id, targetUserId, trimmed);
+      }
     }
+  }
+
+  // Theme is shared across the whole conversation now - either participant
+  // can change it, and the change (and the notice about it) applies to
+  // both sides.
+  const themeTouched =
+    typeof body.chatTheme === 'string' ||
+    body.chatTheme === null ||
+    typeof body.chatThemeType === 'string' ||
+    typeof body.chatBackgroundUrl === 'string' ||
+    body.chatBackgroundUrl === null;
+  if (themeTouched) {
+    const convo = await queryOne('SELECT type FROM conversations WHERE id = ?', [conversationId]);
+    if (convo?.type === 'direct') {
+      await applySharedChatTheme(conversationId, decoded.id, {
+        chatTheme: typeof body.chatTheme === 'string' ? body.chatTheme || null : body.chatTheme === null ? null : undefined,
+        chatThemeType: ['color', 'scenery', 'custom'].includes(body.chatThemeType) ? body.chatThemeType : undefined,
+        chatBackgroundUrl:
+          typeof body.chatBackgroundUrl === 'string'
+            ? body.chatBackgroundUrl || null
+            : body.chatBackgroundUrl === null
+              ? null
+              : undefined,
+      });
+    }
+  }
+
+  if (updates.length === 0 && !nicknameHandled && !themeTouched) {
+    return NextResponse.json({ error: 'No valid fields to update' }, { status: 400 });
   }
 
   return NextResponse.json({ ok: true });

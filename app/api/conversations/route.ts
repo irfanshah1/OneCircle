@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
     `SELECT
         c.id, c.public_id, c.type, c.title, c.avatar_url, c.last_message_at,
         cp.is_muted, cp.muted_until, cp.is_archived, cp.is_pinned, cp.manually_unread, cp.is_request,
-        cp.last_read_message_id, cp.cleared_at, cp.nickname,
+        cp.last_read_message_id, cp.cleared_at, other_cp.nickname AS other_nickname,
         lm.id AS last_message_id, lm.body AS last_message_body, lm.message_type AS last_message_type,
         lm.sender_id AS last_message_sender_id, lm.is_deleted AS last_message_deleted,
         lm.created_at AS last_message_created_at,
@@ -68,9 +68,10 @@ export async function GET(request: NextRequest) {
       id: r.public_id,
       type: r.type,
       title: r.title,
-      // The nickname I set for the other person, if any - takes over from
-      // their display name everywhere in my own inbox (only I see this).
-      nickname: r.nickname || null,
+      // The other person's own nickname in this chat, if either of us set
+      // one for them - takes over from their display name in the inbox.
+      // Nicknames are shared/visible to both participants now.
+      nickname: r.other_nickname || null,
       avatarUrl: r.type === 'direct' ? r.other_avatar_url : r.avatar_url,
       // A mute with an expiry that's already passed reads as unmuted,
       // without needing a cron job to flip is_muted back to 0.
