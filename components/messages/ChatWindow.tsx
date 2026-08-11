@@ -24,6 +24,8 @@ interface ConversationDetail {
   settings: { isMuted: boolean; mutedUntil?: string | null; isArchived: boolean; isPinned: boolean };
   nickname: string | null;
   chatTheme: string | null;
+  chatThemeType: 'color' | 'scenery' | 'custom';
+  chatBackgroundUrl: string | null;
   pinnedMessages: { id: number; body: string | null; message_type: string }[];
 }
 
@@ -419,7 +421,8 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
 
   const title = detail.nickname || (detail.type === 'direct' ? detail.otherUser?.displayName || detail.otherUser?.username : detail.title);
   const avatar = (detail.type === 'direct' ? detail.otherUser?.avatarUrl : detail.avatarUrl) || '/placeholder-user.svg';
-  const activeTheme = detail.chatTheme ? CHAT_THEMES.find((t) => t.id === detail.chatTheme) : null;
+  const activeTheme = detail.chatThemeType === 'color' && detail.chatTheme ? CHAT_THEMES.find((t) => t.id === detail.chatTheme) : null;
+  const backgroundUrl = detail.chatThemeType !== 'color' ? detail.chatBackgroundUrl : null;
 
   const statusText =
     typingUsers.length > 0 ? (
@@ -487,9 +490,23 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
       <div
         ref={scrollRef}
         onScroll={onScroll}
-        className="flex-1 overflow-y-auto px-3 sm:px-4 py-4 min-h-0"
+        className="flex-1 overflow-y-auto px-3 sm:px-4 py-4 min-h-0 relative"
         style={{ opacity: viewReady ? 1 : 0, transition: viewReady ? 'opacity 100ms ease' : 'none' }}
       >
+        {backgroundUrl && (
+          // Scenery/custom picture sits fixed behind the scrolling
+          // messages, with a paper-tinted scrim so bubbles and text stay
+          // readable over it - key'd on the url so switching pictures (or
+          // conversations) never shows the previous background for a
+          // frame while the new one loads in.
+          <div
+            key={backgroundUrl}
+            className="absolute inset-0 -z-10 bg-cover bg-center"
+            style={{ backgroundImage: `url(${backgroundUrl})` }}
+          >
+            <div className="absolute inset-0" style={{ background: 'var(--oc-paper-raised)', opacity: 0.72 }} />
+          </div>
+        )}
         {loadingOlder && (
           <div className="flex justify-center py-2"><div className="oc-skeleton w-5 h-5 rounded-full" /></div>
         )}
@@ -556,8 +573,16 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
           onUpdateSettings={updateSettings}
           onBlock={blockFromMessenger}
           onDeleteConversation={deleteConversation}
-          onThemeChange={(chatTheme) => setDetail((d) => (d ? { ...d, chatTheme } : d))}
-          onNicknameChange={(nickname) => setDetail((d) => (d ? { ...d, nickname } : d))}
+          onThemeChange={(patch) => setDetail((d) => (d ? { ...d, ...patch } : d))}
+          onNicknameChange={(nickname) => {
+            setDetail((d) => (d ? { ...d, nickname } : d));
+            // The nickname change just posted a system notice into the
+            // thread server-side - pull it in right away instead of
+            // waiting for the next poll tick, and let the sidebar refresh
+            // its preview/title too.
+            loadLatest();
+            notifyConversationsChanged();
+          }}
         />
       )}
 

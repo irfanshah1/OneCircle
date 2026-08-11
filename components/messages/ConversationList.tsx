@@ -21,6 +21,9 @@ export interface ConversationSummary {
   id: string;
   type: 'direct' | 'group';
   title: string | null;
+  // A nickname I've set for the other person - overrides their display
+  // name in this list (only I ever see it).
+  nickname: string | null;
   avatarUrl: string | null;
   isMuted: boolean;
   mutedUntil?: string | null;
@@ -300,7 +303,7 @@ export function ConversationList({
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1">
                       <p className="font-semibold text-sm truncate" style={{ color: 'var(--oc-ink)' }}>
-                        {c.type === 'direct' ? c.otherUser?.displayName || c.otherUser?.username : c.title}
+                        {c.type === 'direct' ? c.nickname || c.otherUser?.displayName || c.otherUser?.username : c.title}
                       </p>
                       {c.isPinned && <Pin size={11} className="oc-muted shrink-0" />}
                       {c.isMuted && <BellOff size={11} className="oc-muted shrink-0" />}

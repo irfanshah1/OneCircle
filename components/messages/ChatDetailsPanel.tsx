@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
 import {
-  X, Search, Bell, BellOff, Pin, Archive, ArchiveRestore, Trash2, Ban, Image as ImageIcon, Mic, Pencil, Check, Palette, Clock, Infinity as InfinityIcon, ChevronRight,
+  X, Search, Bell, BellOff, Pin, Archive, ArchiveRestore, Trash2, Ban, Image as ImageIcon, Mic, Pencil, Check, Palette, Clock, Infinity as InfinityIcon, ChevronRight, Link as LinkIcon,
 } from 'lucide-react';
 import { chatFetch } from '@/lib/chatDevice';
 
@@ -59,6 +59,26 @@ function Row({ icon, label, danger, onClick }: { icon: React.ReactNode; label: R
   );
 }
 
+export interface SceneryTheme {
+  id: string;
+  label: string;
+  url: string;
+}
+
+// Built-in scenery pictures - just a background image, no bubble-color
+// change, so any of the six colours above can still be layered on top.
+export const SCENERY_THEMES: SceneryTheme[] = [
+  { id: 'dusk-mountains', label: 'Dusk', url: '/chat-scenery/dusk-mountains.svg' },
+  { id: 'night-sky', label: 'Night sky', url: '/chat-scenery/night-sky.svg' },
+  { id: 'ocean-waves', label: 'Ocean', url: '/chat-scenery/ocean-waves.svg' },
+  { id: 'forest-mist', label: 'Forest', url: '/chat-scenery/forest-mist.svg' },
+  { id: 'desert-dunes', label: 'Desert', url: '/chat-scenery/desert-dunes.svg' },
+  { id: 'city-lights', label: 'City', url: '/chat-scenery/city-lights.svg' },
+];
+
+type ThemeMode = 'color' | 'scenery' | 'custom';
+type MediaKind = 'media' | 'files' | 'links';
+
 interface DetailShape {
   id: string;
   type: 'direct' | 'group';
@@ -68,6 +88,8 @@ interface DetailShape {
   settings: { isMuted: boolean; mutedUntil?: string | null; isArchived: boolean; isPinned: boolean };
   nickname: string | null;
   chatTheme: string | null;
+  chatThemeType: ThemeMode;
+  chatBackgroundUrl: string | null;
 }
 
 export function ChatDetailsPanel({
@@ -86,21 +108,35 @@ export function ChatDetailsPanel({
   onUpdateSettings: (patch: Record<string, boolean | number | string>) => void;
   onBlock: () => void;
   onDeleteConversation: () => void;
-  onThemeChange: (themeId: string | null) => void;
+  onThemeChange: (patch: { chatTheme: string | null; chatThemeType: ThemeMode; chatBackgroundUrl: string | null }) => void;
   onNicknameChange: (nickname: string | null) => void;
 }) {
   const [tab, setTab] = useState<'main' | 'search' | 'media' | 'nickname' | 'theme' | 'mute'>('main');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<any[]>([]);
-  const [mediaKind, setMediaKind] = useState<'media' | 'files'>('media');
+  const [mediaKind, setMediaKind] = useState<MediaKind>('media');
   const [mediaItems, setMediaItems] = useState<any[]>([]);
+  // Tracks which (conversation, kind) request is currently in flight so a
+  // slow response for a tab/conversation the user has already left behind
+  // can never land and overwrite what's on screen with someone else's
+  // media - this is what used to cause the few seconds of "wrong chat's
+  // pictures/voice notes/links" glitch.
+  const mediaRequestRef = React.useRef(0);
+  const [mediaLoading, setMediaLoading] = useState(true);
   const [nicknameInput, setNicknameInput] = useState(detail.nickname || '');
   const [muteHours, setMuteHours] = useState(8);
   const [muteDays, setMuteDays] = useState(7);
+  const [themeMode, setThemeMode] = useState<ThemeMode>(detail.chatThemeType || 'color');
+  const [uploadingBg, setUploadingBg] = useState(false);
+  const bgFileInputRef = React.useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setNicknameInput(detail.nickname || '');
   }, [detail.nickname]);
+
+  useEffect(() => {
+    setThemeMode(detail.chatThemeType || 'color');
+  }, [detail.chatThemeType, conversationId]);
 
   const runSearch = async (q: string) => {
     setSearchQuery(q);
@@ -108,10 +144,21 @@ export function ChatDetailsPanel({
     if (res.ok) setSearchResults(await res.json());
   };
 
+  // Resets the drawer to empty (never to the previous kind's or previous
+  // conversation's items) the instant the tab, kind, or conversation
+  // changes, then tags the fetch with a request id. Only the response
+  // whose id still matches the latest one is allowed to write to state -
+  // any response for a kind/conversation the user has since navigated
+  // away from is silently dropped instead of flashing on screen.
   useEffect(() => {
     if (tab !== 'media') return;
+    const requestId = ++mediaRequestRef.current;
+    setMediaItems([]);
+    setMediaLoading(true);
     chatFetch(`/api/conversations/${conversationId}/media?kind=${mediaKind}`).then(async ({ res }) => {
+      if (mediaRequestRef.current !== requestId) return; // stale - a newer tab/kind/chat has since been opened
       if (res.ok) setMediaItems(await res.json());
+      setMediaLoading(false);
     });
   }, [tab, mediaKind, conversationId]);
 
@@ -125,14 +172,63 @@ export function ChatDetailsPanel({
     setTab('main');
   };
 
-  const pickTheme = async (themeId: string) => {
-    const next = detail.chatTheme === themeId ? '' : themeId;
+  const pickColor = async (themeId: string) => {
+    const next = detail.chatTheme === themeId && detail.chatThemeType === 'color' ? '' : themeId;
     await chatFetch(`/api/conversations/${conversationId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chatTheme: next }),
+      body: JSON.stringify({ chatTheme: next, chatThemeType: 'color', chatBackgroundUrl: null }),
     });
-    onThemeChange(next || null);
+    onThemeChange({ chatTheme: next || null, chatThemeType: 'color', chatBackgroundUrl: null });
+  };
+
+  const pickScenery = async (scenery: SceneryTheme) => {
+    const isSelected = detail.chatThemeType === 'scenery' && detail.chatBackgroundUrl === scenery.url;
+    const next = isSelected ? null : scenery;
+    await chatFetch(`/api/conversations/${conversationId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chatTheme: next ? next.id : '',
+        chatThemeType: next ? 'scenery' : 'color',
+        chatBackgroundUrl: next ? next.url : null,
+      }),
+    });
+    onThemeChange({
+      chatTheme: next ? next.id : null,
+      chatThemeType: next ? 'scenery' : 'color',
+      chatBackgroundUrl: next ? next.url : null,
+    });
+  };
+
+  const uploadCustomBackground = async (file: File) => {
+    setUploadingBg(true);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      form.append('type', 'chat-backgrounds');
+      const res = await fetch('/api/upload', { method: 'POST', body: form });
+      if (!res.ok) return;
+      const { url } = await res.json();
+      await chatFetch(`/api/conversations/${conversationId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chatTheme: '', chatThemeType: 'custom', chatBackgroundUrl: url }),
+      });
+      onThemeChange({ chatTheme: null, chatThemeType: 'custom', chatBackgroundUrl: url });
+    } finally {
+      setUploadingBg(false);
+    }
+  };
+
+  const clearBackground = async () => {
+    await chatFetch(`/api/conversations/${conversationId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chatTheme: '', chatThemeType: 'color', chatBackgroundUrl: null }),
+    });
+    onThemeChange({ chatTheme: null, chatThemeType: 'color', chatBackgroundUrl: null });
+    setThemeMode('color');
   };
 
   const muteFor = (opts: { unit: 'hours' | 'days' } | { unit: 'forever' }) => {
@@ -254,7 +350,9 @@ export function ChatDetailsPanel({
         <>
           <Header title="Nickname" />
           <div className="p-4">
-            <p className="text-xs oc-muted mb-3">Only you will see this nickname.</p>
+            <p className="text-xs oc-muted mb-3">
+              This changes what you call {displayName} - they'll see a note in the chat when you set or change it.
+            </p>
             <input
               autoFocus
               value={nicknameInput}
@@ -271,12 +369,114 @@ export function ChatDetailsPanel({
       {tab === 'theme' && (
         <>
           <Header title="Theme" />
-          <div className="p-4 grid grid-cols-3 gap-4">
-            {CHAT_THEMES.map((t) => (
-              <ThemeSwatch key={t.id} theme={t} selected={detail.chatTheme === t.id} onClick={() => pickTheme(t.id)} />
+          <div className="flex gap-1 px-3 pt-2">
+            {(['color', 'scenery', 'custom'] as ThemeMode[]).map((m) => (
+              <button
+                key={m}
+                type="button"
+                className="flex-1 text-xs py-1.5 rounded-full capitalize"
+                style={{ background: themeMode === m ? 'var(--oc-violet)' : 'var(--oc-paper)', color: themeMode === m ? '#fff' : 'var(--oc-ink)' }}
+                onClick={() => setThemeMode(m)}
+              >
+                {m === 'color' ? 'Colour' : m}
+              </button>
             ))}
           </div>
-          <p className="text-xs oc-muted px-4">Changes the bubble color for this chat, just for you.</p>
+
+          {themeMode === 'color' && (
+            <>
+              <div className="p-4 grid grid-cols-3 gap-4">
+                {CHAT_THEMES.map((t) => (
+                  <ThemeSwatch
+                    key={t.id}
+                    theme={t}
+                    selected={detail.chatThemeType === 'color' && detail.chatTheme === t.id}
+                    onClick={() => pickColor(t.id)}
+                  />
+                ))}
+              </div>
+              <p className="text-xs oc-muted px-4">Changes the bubble colour for this chat, just for you.</p>
+            </>
+          )}
+
+          {themeMode === 'scenery' && (
+            <>
+              <div className="p-4 grid grid-cols-3 gap-3">
+                {SCENERY_THEMES.map((s) => {
+                  const selected = detail.chatThemeType === 'scenery' && detail.chatBackgroundUrl === s.url;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => pickScenery(s)}
+                      className="flex flex-col items-center gap-1.5"
+                      title={s.label}
+                    >
+                      <span
+                        className="w-full aspect-square rounded-xl overflow-hidden relative"
+                        style={{ boxShadow: selected ? '0 0 0 2px var(--oc-paper-raised), 0 0 0 4px var(--oc-violet)' : '0 1px 4px rgba(0,0,0,0.15)' }}
+                      >
+                        <Image src={s.url} alt="" fill className="object-cover" unoptimized />
+                        {selected && (
+                          <span className="absolute inset-0 flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.25)' }}>
+                            <Check size={18} color="#fff" strokeWidth={3} />
+                          </span>
+                        )}
+                      </span>
+                      <span className="text-[10px] oc-muted">{s.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs oc-muted px-4">Sets a background picture for this chat, just for you. Tap again to remove it.</p>
+            </>
+          )}
+
+          {themeMode === 'custom' && (
+            <div className="p-4">
+              {detail.chatThemeType === 'custom' && detail.chatBackgroundUrl ? (
+                <div className="mb-3">
+                  <div className="relative w-full aspect-square rounded-xl overflow-hidden mb-3" style={{ boxShadow: '0 1px 4px rgba(0,0,0,0.15)' }}>
+                    <Image src={detail.chatBackgroundUrl} alt="" fill className="object-cover" unoptimized />
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      className="oc-btn-ghost flex-1 text-xs py-2 rounded-full"
+                      onClick={() => bgFileInputRef.current?.click()}
+                      disabled={uploadingBg}
+                    >
+                      Replace
+                    </button>
+                    <button type="button" className="oc-btn-ghost flex-1 text-xs py-2 rounded-full" onClick={clearBackground}>
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="oc-btn-primary w-full py-2.5 text-sm rounded-full mb-3 disabled:opacity-60"
+                  onClick={() => bgFileInputRef.current?.click()}
+                  disabled={uploadingBg}
+                >
+                  {uploadingBg ? 'Uploading...' : 'Upload a picture'}
+                </button>
+              )}
+              <input
+                ref={bgFileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) uploadCustomBackground(file);
+                }}
+              />
+              <p className="text-xs oc-muted">Uses your own picture as the background for this chat, just for you.</p>
+            </div>
+          )}
         </>
       )}
 
@@ -359,29 +559,42 @@ export function ChatDetailsPanel({
         <>
           <Header title="Media, files & links" />
           <div className="flex gap-1 px-3 pt-2">
-            <button
-              className="flex-1 text-xs py-1.5 rounded-full"
-              style={{ background: mediaKind === 'media' ? 'var(--oc-violet)' : 'var(--oc-paper)', color: mediaKind === 'media' ? '#fff' : 'var(--oc-ink)' }}
-              onClick={() => setMediaKind('media')}
-            >
-              Media
-            </button>
-            <button
-              className="flex-1 text-xs py-1.5 rounded-full"
-              style={{ background: mediaKind === 'files' ? 'var(--oc-violet)' : 'var(--oc-paper)', color: mediaKind === 'files' ? '#fff' : 'var(--oc-ink)' }}
-              onClick={() => setMediaKind('files')}
-            >
-              Voice notes
-            </button>
+            {(
+              [
+                ['media', 'Media'],
+                ['files', 'Files'],
+                ['links', 'Links'],
+              ] as [MediaKind, string][]
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                className="flex-1 text-xs py-1.5 rounded-full"
+                style={{ background: mediaKind === k ? 'var(--oc-violet)' : 'var(--oc-paper)', color: mediaKind === k ? '#fff' : 'var(--oc-ink)' }}
+                onClick={() => setMediaKind(k)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
-          <div className="flex-1 overflow-y-auto p-3">
-            {mediaItems.length === 0 && (
+          {/* key={conversationId + mediaKind} forces a clean remount on every
+              switch, on top of the request-id guard in the effect above -
+              belt and suspenders against ever painting one chat's/kind's
+              media over another's, even for a single frame. */}
+          <div key={`${conversationId}:${mediaKind}`} className="flex-1 overflow-y-auto p-3">
+            {mediaLoading ? (
+              <div className={mediaKind === 'media' ? 'grid grid-cols-3 gap-1' : 'space-y-2'}>
+                {mediaKind === 'media'
+                  ? [1, 2, 3, 4, 5, 6].map((i) => <div key={i} className="oc-skeleton w-full h-24 rounded-md" />)
+                  : [1, 2, 3].map((i) => <div key={i} className="oc-skeleton w-full h-9 rounded-md" />)}
+              </div>
+            ) : mediaItems.length === 0 ? (
               <p className="text-xs oc-muted text-center mt-8">
-                {mediaKind === 'media' ? <ImageIcon size={20} className="mx-auto mb-2 oc-muted" /> : <Mic size={20} className="mx-auto mb-2 oc-muted" />}
+                {mediaKind === 'media' && <ImageIcon size={20} className="mx-auto mb-2 oc-muted" />}
+                {mediaKind === 'files' && <Mic size={20} className="mx-auto mb-2 oc-muted" />}
+                {mediaKind === 'links' && <LinkIcon size={20} className="mx-auto mb-2 oc-muted" />}
                 Nothing shared yet.
               </p>
-            )}
-            {mediaKind === 'media' ? (
+            ) : mediaKind === 'media' ? (
               <div className="grid grid-cols-3 gap-1">
                 {mediaItems.map((m) =>
                   m.type === 'video' ? (
@@ -392,10 +605,29 @@ export function ChatDetailsPanel({
                   )
                 )}
               </div>
-            ) : (
+            ) : mediaKind === 'files' ? (
               <div className="space-y-2">
                 {mediaItems.map((m) => (
                   <audio key={m.id} src={m.url} controls className="w-full h-9" />
+                ))}
+              </div>
+            ) : (
+              <div className="space-y-1">
+                {mediaItems.map((m) => (
+                  <a
+                    key={m.id}
+                    href={m.url || '#'}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2.5 px-2 py-2 rounded-lg transition-colors"
+                    style={{ background: 'var(--oc-paper)' }}
+                  >
+                    <span className="oc-details-icon shrink-0"><LinkIcon size={14} /></span>
+                    <span className="min-w-0">
+                      <span className="block text-xs truncate" style={{ color: 'var(--oc-ink)' }}>{m.title || m.url}</span>
+                      {m.title && <span className="block text-[11px] oc-muted truncate">{m.url}</span>}
+                    </span>
+                  </a>
                 ))}
               </div>
             )}
