@@ -60,7 +60,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     otherUser: otherShaped,
     participants: participants.map(shapeUser),
     settings: {
-      isMuted: !!me.is_muted,
+      isMuted: !!me.is_muted && (!me.muted_until || new Date(me.muted_until).getTime() > Date.now()),
+      mutedUntil: me.is_muted ? me.muted_until : null,
       isArchived: !!me.is_archived,
       isPinned: !!me.is_pinned,
     },
@@ -90,6 +91,29 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (typeof body.mute === 'boolean') {
     updates.push('is_muted = ?');
     values.push(body.mute ? 1 : 0);
+
+    if (!body.mute) {
+      // Unmuting always clears any pending expiry too.
+      updates.push('muted_until = NULL');
+    } else {
+      // Three supported options, matching the "i" panel: mute for N hours,
+      // mute for N days, or mute forever. `muteUnit` picks which; `muteHours`/
+      // `muteDays` carry the amount for the timed options. Anything
+      // unrecognized (or 'forever') falls back to muted_until = NULL, i.e.
+      // muted indefinitely until manually unmuted.
+      const unit = body.muteUnit;
+      if (unit === 'hours' && Number.isFinite(body.muteHours) && body.muteHours > 0) {
+        const hours = Math.min(Math.max(Math.round(body.muteHours), 1), 24 * 30);
+        updates.push('muted_until = DATE_ADD(NOW(), INTERVAL ? HOUR)');
+        values.push(hours);
+      } else if (unit === 'days' && Number.isFinite(body.muteDays) && body.muteDays > 0) {
+        const days = Math.min(Math.max(Math.round(body.muteDays), 1), 365);
+        updates.push('muted_until = DATE_ADD(NOW(), INTERVAL ? DAY)');
+        values.push(days);
+      } else {
+        updates.push('muted_until = NULL');
+      }
+    }
   }
   if (typeof body.archive === 'boolean') {
     updates.push('is_archived = ?');
@@ -108,28 +132,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (body.acceptRequest === true) {
     updates.push('is_request = 0');
   }
-  let nicknameNotice: { text: string } | null = null;
   if (typeof body.nickname === 'string') {
-    const nextNickname = body.nickname.trim().slice(0, 50) || null;
-    if (nextNickname !== (me.nickname || null)) {
-      const convo = await queryOne('SELECT type FROM conversations WHERE id = ?', [conversationId]);
-      if (convo?.type === 'direct') {
-        const other = await queryOne(
-          `SELECT u.display_name, u.username FROM conversation_participants cp
-           JOIN users u ON u.id = cp.user_id
-           WHERE cp.conversation_id = ? AND cp.user_id != ? AND cp.left_at IS NULL LIMIT 1`,
-          [conversationId, decoded.id]
-        );
-        const otherName = other?.display_name || other?.username || 'them';
-        nicknameNotice = {
-          text: nextNickname
-            ? `You changed ${otherName}'s nickname to "${nextNickname}"`
-            : `You cleared ${otherName}'s nickname`,
-        };
-      }
-    }
     updates.push('nickname = ?');
-    values.push(nextNickname);
+    values.push(body.nickname.trim().slice(0, 50) || null);
   }
   if (typeof body.chatTheme === 'string') {
     updates.push('chat_theme = ?');
@@ -146,26 +151,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     values
   );
 
-  // Drop a private "You changed X's nickname to Y" notice into the thread
-  // - visible_to_user_id keeps it scoped to just the person who made the
-  // change, same as the nickname itself.
-  if (nicknameNotice) {
-    await query(
-      `INSERT INTO messages (conversation_id, sender_id, body, message_type, visible_to_user_id, created_at)
-       VALUES (?, ?, ?, 'system', ?, NOW())`,
-      [conversationId, decoded.id, nicknameNotice.text, decoded.id]
-    );
-  }
-
   return NextResponse.json({ ok: true });
 }
 
-// DELETE - "delete conversation" (account level, for me only): hides the
-// thread from this user's inbox entirely and hides everything sent so far
-// from their view of the thread. The other participant's copy - and the
-// conversation row itself, including its public_id/link - is untouched,
-// so if they start messaging this person again it's the exact same
-// conversation/link, just with a clean history from this point forward.
+// DELETE - "delete conversation" (account level, for me only): hides
+// everything up to now from this user's inbox/thread. The other
+// participant's copy is untouched.
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireChatAccess(request);
   if (auth instanceof NextResponse) return auth;
@@ -176,14 +167,9 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   const me = await assertParticipant(conversationId, decoded.id);
   if (!me) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
 
-  // left_at is what actually drops it out of every inbox query (primary,
-  // requests, archived - they all require left_at IS NULL). cleared_at is
-  // what hides the old message history if/when the thread is reopened,
-  // either by the other person messaging again or by this user restarting
-  // it themselves via getOrCreateDirectConversation().
   await query(
     `UPDATE conversation_participants
-     SET cleared_at = NOW(), left_at = NOW(), is_archived = 0, is_pinned = 0, manually_unread = 0, is_request = 0
+     SET cleared_at = NOW(), is_archived = 0, is_pinned = 0, manually_unread = 0
      WHERE conversation_id = ? AND user_id = ?`,
     [conversationId, decoded.id]
   );
