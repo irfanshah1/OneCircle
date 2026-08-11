@@ -478,30 +478,16 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
         </div>
       </div>
 
-      {detail.pinnedMessages.length > 0 && (
-        <div className="px-4 py-2 flex items-center gap-2 text-xs overflow-x-auto shrink-0" style={{ borderBottom: '1px solid var(--oc-line)', background: 'var(--oc-paper)' }}>
-          <Pin size={12} className="shrink-0" />
-          {detail.pinnedMessages.map((p) => (
-            <span key={p.id} className="truncate max-w-[200px] oc-muted">{p.body || `a ${p.message_type}`}</span>
-          ))}
-        </div>
-      )}
-
-      <div
-        ref={scrollRef}
-        onScroll={onScroll}
-        className="flex-1 overflow-y-auto px-3 sm:px-4 py-4 min-h-0 relative"
-        style={{ opacity: viewReady ? 1 : 0, transition: viewReady ? 'opacity 100ms ease' : 'none' }}
-      >
+      {/* Non-scrolling wrapper around the pinned bar + message list, so the
+          scenery/custom picture (positioned absolute against THIS box)
+          stays put while only the messages inside scroll over it - fixes
+          the picture being pinned to the top of the scrollable content
+          and scrolling away with it. */}
+      <div className="flex-1 flex flex-col min-h-0 relative">
         {backgroundUrl && (
-          // Scenery/custom picture sits behind the scrolling messages -
-          // rendered as the first child with a plain absolute position
-          // (no negative z-index) so it can't ever get clipped behind an
-          // ancestor's own stacking context; every later sibling (the
-          // messages) naturally paints on top of it in DOM order. A very
-          // light scrim keeps text/timestamps readable without hiding the
-          // picture - key'd on the url so switching pictures (or
-          // conversations) never shows the previous one for a frame.
+          // key'd on the url so switching pictures (or conversations)
+          // never shows the previous one for a frame. A very light scrim
+          // keeps text/timestamps readable without hiding the picture.
           <div
             key={backgroundUrl}
             className="absolute inset-0 bg-cover bg-center pointer-events-none"
@@ -510,6 +496,22 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
             <div className="absolute inset-0" style={{ background: 'var(--oc-paper-raised)', opacity: 0.18 }} />
           </div>
         )}
+
+        {detail.pinnedMessages.length > 0 && (
+          <div className="px-4 py-2 flex items-center gap-2 text-xs overflow-x-auto shrink-0 relative" style={{ borderBottom: '1px solid var(--oc-line)', background: backgroundUrl ? 'transparent' : 'var(--oc-paper)' }}>
+            <Pin size={12} className="shrink-0" />
+            {detail.pinnedMessages.map((p) => (
+              <span key={p.id} className="truncate max-w-[200px] oc-muted">{p.body || `a ${p.message_type}`}</span>
+            ))}
+          </div>
+        )}
+
+        <div
+          ref={scrollRef}
+          onScroll={onScroll}
+          className="flex-1 overflow-y-auto px-3 sm:px-4 py-4 min-h-0 relative"
+          style={{ opacity: viewReady ? 1 : 0, transition: viewReady ? 'opacity 100ms ease' : 'none' }}
+        >
         {loadingOlder && (
           <div className="flex justify-center py-2"><div className="oc-skeleton w-5 h-5 rounded-full" /></div>
         )}
@@ -555,6 +557,7 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
           );
         })}
         <div ref={bottomRef} />
+        </div>
       </div>
 
       <MessageComposer
