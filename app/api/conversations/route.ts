@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
     `SELECT
         c.id, c.public_id, c.type, c.title, c.avatar_url, c.last_message_at,
         cp.is_muted, cp.muted_until, cp.is_archived, cp.is_pinned, cp.manually_unread, cp.is_request,
-        cp.last_read_message_id, cp.cleared_at,
+        cp.last_read_message_id, cp.cleared_at, cp.nickname,
         lm.id AS last_message_id, lm.body AS last_message_body, lm.message_type AS last_message_type,
         lm.sender_id AS last_message_sender_id, lm.is_deleted AS last_message_deleted,
         lm.created_at AS last_message_created_at,
@@ -33,14 +33,23 @@ export async function GET(request: NextRequest) {
         (
           SELECT COUNT(*) FROM messages m2
           WHERE m2.conversation_id = c.id AND m2.is_deleted = 0
+            AND m2.message_type != 'system'
             AND m2.id > COALESCE(cp.last_read_message_id, 0)
             AND m2.sender_id != ?
             AND (cp.cleared_at IS NULL OR m2.created_at > cp.cleared_at)
+            AND (m2.visible_to_user_id IS NULL OR m2.visible_to_user_id = ?)
             AND NOT EXISTS (SELECT 1 FROM message_deletes md WHERE md.message_id = m2.id AND md.user_id = ?)
         ) AS unread_count
       FROM conversation_participants cp
       JOIN conversations c ON c.id = cp.conversation_id
-      LEFT JOIN messages lm ON lm.id = (SELECT MAX(id) FROM messages WHERE conversation_id = c.id)
+      LEFT JOIN messages lm ON lm.id = (
+        -- The inbox preview skips system notices (nickname changes, etc.)
+        -- and anything private to someone else - it should only ever show
+        -- the last message *this* viewer would actually see in the thread.
+        SELECT MAX(id) FROM messages
+        WHERE conversation_id = c.id AND message_type != 'system'
+          AND (visible_to_user_id IS NULL OR visible_to_user_id = cp.user_id)
+      )
       LEFT JOIN conversation_participants other_cp
         ON other_cp.conversation_id = c.id AND other_cp.user_id != ? AND c.type = 'direct'
       LEFT JOIN users other ON other.id = other_cp.user_id
@@ -50,8 +59,8 @@ export async function GET(request: NextRequest) {
       ORDER BY cp.is_pinned DESC, c.last_message_at DESC
       LIMIT 100`,
     search
-      ? [decoded.id, decoded.id, decoded.id, decoded.id, `%${search}%`, `%${search}%`, `%${search}%`]
-      : [decoded.id, decoded.id, decoded.id, decoded.id]
+      ? [decoded.id, decoded.id, decoded.id, decoded.id, decoded.id, `%${search}%`, `%${search}%`, `%${search}%`]
+      : [decoded.id, decoded.id, decoded.id, decoded.id, decoded.id]
   )) as any[];
 
   return NextResponse.json(
@@ -59,6 +68,9 @@ export async function GET(request: NextRequest) {
       id: r.public_id,
       type: r.type,
       title: r.title,
+      // The nickname I set for the other person, if any - takes over from
+      // their display name everywhere in my own inbox (only I see this).
+      nickname: r.nickname || null,
       avatarUrl: r.type === 'direct' ? r.other_avatar_url : r.avatar_url,
       // A mute with an expiry that's already passed reads as unmuted,
       // without needing a cron job to flip is_muted back to 0.
