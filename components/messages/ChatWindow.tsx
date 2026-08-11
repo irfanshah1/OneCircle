@@ -22,7 +22,11 @@ interface ConversationDetail {
   avatarUrl: string | null;
   otherUser: { id: number; username: string; displayName: string; avatarUrl: string | null; lastActiveAt: string | null } | null;
   settings: { isMuted: boolean; mutedUntil?: string | null; isArchived: boolean; isPinned: boolean };
+  // Nicknames are shared/visible to both participants now - either person
+  // can set either one.
   nickname: string | null;
+  myNickname: string | null;
+  otherNickname: string | null;
   chatTheme: string | null;
   chatThemeType: 'color' | 'scenery' | 'custom';
   chatBackgroundUrl: string | null;
@@ -419,7 +423,7 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
     );
   }
 
-  const title = detail.nickname || (detail.type === 'direct' ? detail.otherUser?.displayName || detail.otherUser?.username : detail.title);
+  const title = detail.otherNickname || (detail.type === 'direct' ? detail.otherUser?.displayName || detail.otherUser?.username : detail.title);
   const avatar = (detail.type === 'direct' ? detail.otherUser?.avatarUrl : detail.avatarUrl) || '/placeholder-user.svg';
   const activeTheme = detail.chatThemeType === 'color' && detail.chatTheme ? CHAT_THEMES.find((t) => t.id === detail.chatTheme) : null;
   const backgroundUrl = detail.chatThemeType !== 'color' ? detail.chatBackgroundUrl : null;
@@ -579,9 +583,19 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
           onUpdateSettings={updateSettings}
           onBlock={blockFromMessenger}
           onDeleteConversation={deleteConversation}
-          onThemeChange={(patch) => setDetail((d) => (d ? { ...d, ...patch } : d))}
-          onNicknameChange={(nickname) => {
-            setDetail((d) => (d ? { ...d, nickname } : d));
+          onThemeChange={(patch) => {
+            setDetail((d) => (d ? { ...d, ...patch } : d));
+            // Theme is shared now - the change just posted a system notice
+            // into the thread for both sides, so pull it in right away.
+            loadLatest();
+            notifyConversationsChanged();
+          }}
+          onNicknameChange={(target, nickname) => {
+            setDetail((d) => {
+              if (!d) return d;
+              if (target === 'me') return { ...d, myNickname: nickname };
+              return { ...d, otherNickname: nickname, nickname };
+            });
             // The nickname change just posted a system notice into the
             // thread server-side - pull it in right away instead of
             // waiting for the next poll tick, and let the sidebar refresh

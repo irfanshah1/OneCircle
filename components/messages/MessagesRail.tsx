@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Home, Users, Circle, Send, Search, Menu } from 'lucide-react';
@@ -8,6 +8,7 @@ import type { User } from '@/hooks/useAuth';
 import { AccountMenu } from '@/components/AccountMenu';
 import { NotificationBell } from '@/components/NotificationBell';
 import { useActiveStatusPolling } from '@/lib/activeStatus';
+import { onConversationsChanged } from '@/lib/chatEvents';
 
 interface MessagesRailProps {
   user: User;
@@ -23,6 +24,7 @@ interface MessagesRailProps {
 export function MessagesRail({ user, onLogout }: MessagesRailProps) {
   const pathname = usePathname();
   const [pendingFriendRequests, setPendingFriendRequests] = useState(0);
+  const [unreadChats, setUnreadChats] = useState(0);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
   const fetchBadgeCounts = useCallback(async () => {
@@ -35,9 +37,19 @@ export function MessagesRail({ user, onLogout }: MessagesRailProps) {
     } catch {
       // Badge counts are a nice-to-have; ignore failures silently.
     }
+    try {
+      const res = await fetch('/api/conversations/unread-count');
+      if (res.ok) {
+        const data = await res.json();
+        setUnreadChats(Number(data?.conversationsWithUnread || 0));
+      }
+    } catch {
+      // Badge counts are a nice-to-have; ignore failures silently.
+    }
   }, []);
 
   useActiveStatusPolling(fetchBadgeCounts);
+  useEffect(() => onConversationsChanged(fetchBadgeCounts), [fetchBadgeCounts]);
 
   const item = (href: string, label: string, Icon: any, opts?: { active?: boolean; badge?: number; filled?: boolean }) => {
     const active = opts?.active ?? pathname === href;
@@ -76,7 +88,7 @@ export function MessagesRail({ user, onLogout }: MessagesRailProps) {
       </div>
       {item('/friends', 'Friends', Users, { badge: pendingFriendRequests })}
       {item('/circles', 'Circles', Circle)}
-      {item('/messages', 'Messages', Send, { active: pathname.startsWith('/messages'), filled: true })}
+      {item('/messages', 'Messages', Send, { active: pathname.startsWith('/messages'), filled: true, badge: unreadChats })}
 
       <div className="flex-1" />
 

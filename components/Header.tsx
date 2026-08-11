@@ -9,6 +9,7 @@ import { AccountMenu } from './AccountMenu';
 import { NotificationBell } from './NotificationBell';
 import { useActiveStatusPolling } from '@/lib/activeStatus';
 import { onFriendStateChanged } from '@/lib/friendEvents';
+import { onConversationsChanged } from '@/lib/chatEvents';
 
 interface HeaderProps {
   user: User | null;
@@ -20,6 +21,7 @@ export function Header({ user, onLogout }: HeaderProps) {
   const pathname = usePathname();
   const [pendingFriendRequests, setPendingFriendRequests] = useState(0);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [unreadChats, setUnreadChats] = useState(0);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [hamburgerMenuOpen, setHamburgerMenuOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -68,14 +70,24 @@ export function Header({ user, onLogout }: HeaderProps) {
     } catch {
       // Badge counts are a nice-to-have; ignore failures silently.
     }
+    try {
+      const res = await fetch('/api/conversations/unread-count');
+      if (res.ok) {
+        const data = await res.json();
+        setUnreadChats(Number(data?.conversationsWithUnread || 0));
+      }
+    } catch {
+      // Badge counts are a nice-to-have; ignore failures silently.
+    }
   }, []);
 
   // Joins the same shared polling clock as the active-status system and the
   // notification bell - one 5s tick (paused while the tab is hidden, and
-  // fired again the instant it regains focus) keeps the friend-request
-  // badge live instead of relying on a bespoke 30s interval.
+  // fired again the instant it regains focus) keeps the friend-request and
+  // unread-chats badges live instead of relying on a bespoke 30s interval.
   useActiveStatusPolling(fetchBadgeCounts);
   useEffect(() => onFriendStateChanged(fetchBadgeCounts), [fetchBadgeCounts]);
+  useEffect(() => onConversationsChanged(fetchBadgeCounts), [fetchBadgeCounts]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -227,11 +239,12 @@ export function Header({ user, onLogout }: HeaderProps) {
               </button>
               <Link
                 href="/messages"
-                aria-label="Messages"
+                aria-label={unreadChats > 0 ? `Messages, ${unreadChats} unread` : 'Messages'}
                 className="relative inline-flex p-2 rounded-full"
                 style={{ color: pathname === '/messages' ? 'var(--oc-violet)' : 'var(--oc-ink)' }}
               >
                 <MessageCircle size={22} strokeWidth={1.8} />
+                {unreadChats > 0 && <span className="oc-badge absolute top-0.5 right-0.5">{Math.min(99, unreadChats)}</span>}
               </Link>
             </nav>
 
@@ -295,7 +308,7 @@ export function Header({ user, onLogout }: HeaderProps) {
               <nav className="flex items-center justify-end gap-2" aria-label="Account">
                 <Link
                   href="/messages"
-                  aria-label="Messages"
+                  aria-label={unreadChats > 0 ? `Messages, ${unreadChats} unread` : 'Messages'}
                   className="relative flex items-center justify-center w-10 h-10 rounded-full transition-colors"
                   style={{
                     background: 'var(--oc-line)',
@@ -305,6 +318,7 @@ export function Header({ user, onLogout }: HeaderProps) {
                   onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--oc-line)')}
                 >
                   <MessageCircle size={20} strokeWidth={1.8} />
+                  {unreadChats > 0 && <span className="oc-badge absolute -top-0.5 -right-0.5">{Math.min(99, unreadChats)}</span>}
                 </Link>
 
                 <NotificationBell

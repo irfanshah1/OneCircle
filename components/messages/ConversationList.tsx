@@ -21,8 +21,8 @@ export interface ConversationSummary {
   id: string;
   type: 'direct' | 'group';
   title: string | null;
-  // A nickname I've set for the other person - overrides their display
-  // name in this list (only I ever see it).
+  // The other person's own nickname in this chat - shared/visible to both
+  // sides and settable by either - overrides their display name here.
   nickname: string | null;
   avatarUrl: string | null;
   isMuted: boolean;

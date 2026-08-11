@@ -86,7 +86,12 @@ interface DetailShape {
   avatarUrl: string | null;
   otherUser: { id: number; username: string; displayName: string; avatarUrl: string | null } | null;
   settings: { isMuted: boolean; mutedUntil?: string | null; isArchived: boolean; isPinned: boolean };
+  // Nicknames are shared/visible to both participants now - either person
+  // can set either one. `nickname` is kept only for older callers and
+  // mirrors otherNickname.
   nickname: string | null;
+  myNickname: string | null;
+  otherNickname: string | null;
   chatTheme: string | null;
   chatThemeType: ThemeMode;
   chatBackgroundUrl: string | null;
@@ -109,9 +114,10 @@ export function ChatDetailsPanel({
   onBlock: () => void;
   onDeleteConversation: () => void;
   onThemeChange: (patch: { chatTheme: string | null; chatThemeType: ThemeMode; chatBackgroundUrl: string | null }) => void;
-  onNicknameChange: (nickname: string | null) => void;
+  onNicknameChange: (target: 'me' | 'other', nickname: string | null) => void;
 }) {
   const [tab, setTab] = useState<'main' | 'search' | 'media' | 'nickname' | 'theme' | 'mute'>('main');
+  const [nicknameTarget, setNicknameTarget] = useState<'me' | 'other'>('other');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [mediaKind, setMediaKind] = useState<MediaKind>('media');
@@ -123,16 +129,18 @@ export function ChatDetailsPanel({
   // pictures/voice notes/links" glitch.
   const mediaRequestRef = React.useRef(0);
   const [mediaLoading, setMediaLoading] = useState(true);
-  const [nicknameInput, setNicknameInput] = useState(detail.nickname || '');
+  const [nicknameInput, setNicknameInput] = useState(detail.otherNickname || '');
   const [muteHours, setMuteHours] = useState(8);
   const [muteDays, setMuteDays] = useState(7);
   const [themeMode, setThemeMode] = useState<ThemeMode>(detail.chatThemeType || 'color');
   const [uploadingBg, setUploadingBg] = useState(false);
   const bgFileInputRef = React.useRef<HTMLInputElement>(null);
 
+  // Whenever the target (my nickname vs. their nickname) or the underlying
+  // values change, keep the input in sync with whichever one is selected.
   useEffect(() => {
-    setNicknameInput(detail.nickname || '');
-  }, [detail.nickname]);
+    setNicknameInput((nicknameTarget === 'me' ? detail.myNickname : detail.otherNickname) || '');
+  }, [detail.myNickname, detail.otherNickname, nicknameTarget]);
 
   useEffect(() => {
     setThemeMode(detail.chatThemeType || 'color');
@@ -163,12 +171,13 @@ export function ChatDetailsPanel({
   }, [tab, mediaKind, conversationId]);
 
   const saveNickname = async () => {
+    const value = nicknameInput.trim() || null;
     await chatFetch(`/api/conversations/${conversationId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nickname: nicknameInput.trim() }),
+      body: JSON.stringify({ nickname: value, nicknameFor: nicknameTarget }),
     });
-    onNicknameChange(nicknameInput.trim() || null);
+    onNicknameChange(nicknameTarget, value);
     setTab('main');
   };
 
@@ -276,14 +285,14 @@ export function ChatDetailsPanel({
               <div className="relative w-20 h-20 rounded-full overflow-hidden" style={{ background: 'var(--oc-line)' }}>
                 <Image src={avatar} alt="" fill className="object-cover" unoptimized />
               </div>
-              <p className="font-semibold text-sm" style={{ color: 'var(--oc-ink)' }}>{detail.nickname || displayName}</p>
-              {detail.nickname && <p className="text-xs oc-muted">@{detail.otherUser?.username}</p>}
+              <p className="font-semibold text-sm" style={{ color: 'var(--oc-ink)' }}>{detail.otherNickname || displayName}</p>
+              {detail.otherNickname && <p className="text-xs oc-muted">@{detail.otherUser?.username}</p>}
             </div>
 
             <div className="py-2">
               <Row icon={<Search size={16} />} label="Search in conversation" onClick={() => setTab('search')} />
               {detail.type === 'direct' && (
-                <Row icon={<Pencil size={16} />} label="Nickname" onClick={() => setTab('nickname')} />
+                <Row icon={<Pencil size={16} />} label="Nickname" onClick={() => { setNicknameTarget('other'); setTab('nickname'); }} />
               )}
               <Row icon={<Palette size={16} />} label="Theme" onClick={() => setTab('theme')} />
               <Row icon={<ImageIcon size={16} />} label="Media, files & links" onClick={() => setTab('media')} />
@@ -350,14 +359,40 @@ export function ChatDetailsPanel({
         <>
           <Header title="Nickname" />
           <div className="p-4">
+            <div className="flex gap-2 mb-3">
+              <button
+                type="button"
+                className="flex-1 py-1.5 rounded-full text-xs font-semibold transition-colors"
+                style={{
+                  background: nicknameTarget === 'other' ? 'var(--oc-violet)' : 'var(--oc-paper)',
+                  color: nicknameTarget === 'other' ? '#fff' : 'var(--oc-ink)',
+                }}
+                onClick={() => setNicknameTarget('other')}
+              >
+                {displayName}'s nickname
+              </button>
+              <button
+                type="button"
+                className="flex-1 py-1.5 rounded-full text-xs font-semibold transition-colors"
+                style={{
+                  background: nicknameTarget === 'me' ? 'var(--oc-violet)' : 'var(--oc-paper)',
+                  color: nicknameTarget === 'me' ? '#fff' : 'var(--oc-ink)',
+                }}
+                onClick={() => setNicknameTarget('me')}
+              >
+                My nickname
+              </button>
+            </div>
             <p className="text-xs oc-muted mb-3">
-              This changes what you call {displayName} - they'll see a note in the chat when you set or change it.
+              {nicknameTarget === 'other'
+                ? `This changes what ${displayName} is called in this chat - you'll both see a note when it's set or changed.`
+                : `This changes what you're called in this chat - ${displayName} will also see a note when it's set or changed.`}
             </p>
             <input
               autoFocus
               value={nicknameInput}
               onChange={(e) => setNicknameInput(e.target.value)}
-              placeholder={displayName || ''}
+              placeholder={nicknameTarget === 'other' ? displayName || '' : 'Your nickname'}
               className="oc-input w-full py-2 text-sm mb-3"
               maxLength={50}
             />
