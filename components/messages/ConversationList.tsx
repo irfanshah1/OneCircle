@@ -4,10 +4,10 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { Search, Pin, BellOff, Archive, ChevronLeft } from 'lucide-react';
+import { Search, Pin, PinOff, BellOff, Archive, ArchiveRestore, ChevronLeft, MoreHorizontal, Check, Trash2 } from 'lucide-react';
 import { chatFetch } from '@/lib/chatDevice';
 import { isOnline, useActiveStatusPolling } from '@/lib/activeStatus';
-import { onConversationsChanged } from '@/lib/chatEvents';
+import { onConversationsChanged, notifyConversationsChanged } from '@/lib/chatEvents';
 
 interface UserSearchResult {
   id: number;
@@ -72,6 +72,10 @@ export function ConversationList({
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Which row's 3-dot quick-actions menu is currently open - only one at a
+  // time, closed on outside click / Escape / row change.
+  const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
   const router = useRouter();
 
   // "People" results for the same search box, so typing a name can start
@@ -181,7 +185,66 @@ export function ConversationList({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ archive: false }),
     });
-    if (res.ok) load(search);
+    if (res.ok) { load(search); notifyConversationsChanged(); }
+    setBusyId(null);
+  };
+
+  // Closes the open row menu on an outside click or Escape, same pattern
+  // as any other popover in the app - it shouldn't linger once the person
+  // clicks elsewhere in the list or the chat window behind it.
+  useEffect(() => {
+    if (!menuOpenId) return;
+    const onDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpenId(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpenId(null);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpenId]);
+
+  // One shared patcher for the 3-dot row menu: applies the change
+  // optimistically so the list responds instantly, then reconciles with
+  // whatever the server returns instead of waiting on the next poll tick.
+  const patchConversation = async (id: string, body: Record<string, unknown>) => {
+    setMenuOpenId(null);
+    setBusyId(id);
+    const bump = (list: ConversationSummary[]) =>
+      list.map((c) => (c.id !== id ? c : {
+        ...c,
+        isPinned: typeof body.pinChat === 'boolean' ? body.pinChat : c.isPinned,
+        isArchived: typeof body.archive === 'boolean' ? body.archive : c.isArchived,
+        manuallyUnread: typeof body.markUnread === 'boolean' ? body.markUnread : c.manuallyUnread,
+        unreadCount: body.markAsRead ? 0 : c.unreadCount,
+      }));
+    setItems((prev) => bump(prev));
+    setArchivedItems((prev) => bump(prev));
+
+    if (body.markAsRead) {
+      await chatFetch(`/api/conversations/${id}/read`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    } else {
+      await chatFetch(`/api/conversations/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    }
+    load(search);
+    notifyConversationsChanged();
+    setBusyId(null);
+  };
+
+  const deleteConversation = async (id: string) => {
+    setMenuOpenId(null);
+    if (!confirm('Delete this conversation? It will only be removed for you.')) return;
+    setBusyId(id);
+    const { res } = await chatFetch(`/api/conversations/${id}`, { method: 'DELETE' });
+    if (res.ok) { load(search); notifyConversationsChanged(); }
     setBusyId(null);
   };
 
@@ -283,12 +346,14 @@ export function ConversationList({
         ) : (
           list.map((c) => {
             const online = c.otherUser ? isOnline(c.otherUser.lastActiveAt) : false;
+            const isUnread = c.unreadCount > 0 || c.manuallyUnread;
+            const showQuickActions = tab === 'chats' || showingArchived;
             return (
-              <div key={c.id} className="relative">
+              <div key={c.id} className="relative group">
                 <Link
                   href={`/messages/${c.id}`}
                   className="flex items-center gap-3 p-2.5 rounded-xl transition-colors"
-                  style={{ background: activeId === c.id ? 'var(--oc-line)' : 'transparent' }}
+                  style={{ background: activeId === c.id || menuOpenId === c.id ? 'var(--oc-line)' : 'transparent' }}
                 >
                   <div className="relative w-12 h-12 rounded-full overflow-hidden shrink-0" style={{ background: 'var(--oc-line)' }}>
                     <Image src={c.otherUser?.avatarUrl || c.avatarUrl || '/placeholder-user.svg'} alt="" fill className="object-cover" unoptimized />
@@ -310,15 +375,82 @@ export function ConversationList({
                     </div>
                     <p
                       className="text-xs truncate"
-                      style={{ color: c.unreadCount > 0 || c.manuallyUnread ? 'var(--oc-ink)' : 'var(--oc-ink-muted)', fontWeight: c.unreadCount > 0 || c.manuallyUnread ? 600 : 400 }}
+                      style={{ color: isUnread ? 'var(--oc-ink)' : 'var(--oc-ink-muted)', fontWeight: isUnread ? 600 : 400 }}
                     >
                       {preview(c)}
                     </p>
                   </div>
-                  {(c.unreadCount > 0 || c.manuallyUnread) && (tab !== 'requests' || showingArchived) && (
+                  {isUnread && (tab !== 'requests' || showingArchived) && (
                     <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: 'var(--oc-violet)' }} />
                   )}
+                  {showQuickActions && (
+                    <button
+                      type="button"
+                      aria-label="Chat options"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setMenuOpenId((cur) => (cur === c.id ? null : c.id));
+                      }}
+                      className="shrink-0 p-1.5 rounded-full oc-btn-ghost opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"
+                      style={{ opacity: menuOpenId === c.id ? 1 : undefined }}
+                    >
+                      <MoreHorizontal size={16} />
+                    </button>
+                  )}
                 </Link>
+
+                {showQuickActions && menuOpenId === c.id && (
+                  <div
+                    ref={menuRef}
+                    className="absolute right-2 top-[calc(100%-6px)] z-20 w-56 rounded-xl overflow-hidden py-1"
+                    style={{ background: 'var(--oc-paper-raised)', border: '1px solid var(--oc-line)', boxShadow: '0 8px 24px rgba(0,0,0,0.15)' }}
+                  >
+                    <button
+                      type="button"
+                      disabled={busyId === c.id}
+                      onClick={() => patchConversation(c.id, isUnread ? { markAsRead: true } : { markUnread: true })}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left transition-colors disabled:opacity-50"
+                      style={{ color: 'var(--oc-ink)' }}
+                    >
+                      <Check size={15} className="oc-muted shrink-0" />
+                      {isUnread ? 'Mark as read' : 'Mark as unread'}
+                    </button>
+                    {!showingArchived && (
+                      <button
+                        type="button"
+                        disabled={busyId === c.id}
+                        onClick={() => patchConversation(c.id, { pinChat: !c.isPinned })}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left transition-colors disabled:opacity-50"
+                        style={{ color: 'var(--oc-ink)' }}
+                      >
+                        {c.isPinned ? <PinOff size={15} className="oc-muted shrink-0" /> : <Pin size={15} className="oc-muted shrink-0" />}
+                        {c.isPinned ? 'Unpin chat' : 'Pin chat'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={busyId === c.id}
+                      onClick={() => (showingArchived ? unarchive(c.id) : patchConversation(c.id, { archive: true }))}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left transition-colors disabled:opacity-50"
+                      style={{ color: 'var(--oc-ink)' }}
+                    >
+                      {showingArchived ? <ArchiveRestore size={15} className="oc-muted shrink-0" /> : <Archive size={15} className="oc-muted shrink-0" />}
+                      {showingArchived ? 'Unarchive' : 'Archive'}
+                    </button>
+                    <div style={{ borderTop: '1px solid var(--oc-line)' }} className="my-1" />
+                    <button
+                      type="button"
+                      disabled={busyId === c.id}
+                      onClick={() => deleteConversation(c.id)}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left transition-colors disabled:opacity-50"
+                      style={{ color: 'var(--oc-danger, #e0245e)' }}
+                    >
+                      <Trash2 size={15} className="shrink-0" />
+                      Delete conversation
+                    </button>
+                  </div>
+                )}
 
                 {tab === 'requests' && requestsView === 'requests' && (
                   <div className="flex gap-2 px-2.5 pb-2 -mt-1">
@@ -341,18 +473,6 @@ export function ConversationList({
                   </div>
                 )}
 
-                {showingArchived && (
-                  <div className="flex gap-2 px-2.5 pb-2 -mt-1">
-                    <button
-                      type="button"
-                      disabled={busyId === c.id}
-                      onClick={() => unarchive(c.id)}
-                      className="oc-btn-ghost text-xs px-3 py-1.5 disabled:opacity-50 flex items-center gap-1"
-                    >
-                      <Archive size={12} /> Unarchive
-                    </button>
-                  </div>
-                )}
               </div>
             );
           })
