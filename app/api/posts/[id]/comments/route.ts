@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
-import { createNotification, notifyMentions } from '@/lib/notifications';
+import { createNotification, notifyMentions, notifyCircleMentions } from '@/lib/notifications';
 import { canViewPost } from '@/lib/audience';
 import { isMessageBlocked } from '@/lib/privacy';
 
@@ -125,6 +125,13 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
       text: content,
       actorId: decoded.id,
       type: 'mention',
+      postId,
+      commentId,
+      exclude: [post?.user_id, parent?.user_id].filter(Boolean) as number[],
+    }).catch(() => {});
+    notifyCircleMentions({
+      text: content,
+      actorId: decoded.id,
       postId,
       commentId,
       exclude: [post?.user_id, parent?.user_id].filter(Boolean) as number[],
