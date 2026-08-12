@@ -133,7 +133,12 @@ export function MediaLightbox({
         )}
 
         <div className="flex-1 overflow-y-auto p-4">
-          <CommentThread comments={comments} currentUserId={currentUserId} onChanged={refreshComments} />
+          <CommentThread
+            comments={comments}
+            currentUserId={currentUserId}
+            onChanged={refreshComments}
+            isPostOwner={currentUserId === post.userId}
+          />
         </div>
 
         <div className="border-t border-gray-200">

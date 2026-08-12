@@ -3,64 +3,20 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  Bell, UserPlus, UserCheck, Users, Heart, MessageCircle, AtSign, Image as ImageIcon, Loader2, Check,
-} from 'lucide-react';
+import { Bell, Loader2, Check } from 'lucide-react';
 import { useActiveStatusPolling } from '@/lib/activeStatus';
 import { useSWRLite } from '@/hooks/useSWRLite';
+import {
+  NotificationRow, NOTIFICATION_TYPE_META, notificationHref, timeAgo,
+} from '@/lib/notificationDisplay';
 
-export interface NotificationRow {
-  id: number;
-  actor_id: number;
-  type: 'follow' | 'reaction' | 'comment' | 'mention' | 'friend_request' | 'friend_accept' | 'message_mention' | 'story' | 'family_request' | 'family_accept';
-  is_read: number;
-  created_at: string;
-  username: string;
-  display_name: string;
-  avatar_url: string | null;
-}
-
-export const NOTIFICATION_TYPE_META: Record<NotificationRow['type'], { verb: string; Icon: any; color: string }> = {
-  friend_request: { verb: 'sent you a friend request', Icon: UserPlus, color: 'var(--oc-violet)' },
-  friend_accept: { verb: 'accepted your friend request', Icon: UserCheck, color: 'var(--oc-violet)' },
-  follow: { verb: 'started following you', Icon: Users, color: 'var(--oc-violet)' },
-  reaction: { verb: 'reacted to your post', Icon: Heart, color: '#e0245e' },
-  comment: { verb: 'commented on your post', Icon: MessageCircle, color: 'var(--oc-violet)' },
-  mention: { verb: 'mentioned you', Icon: AtSign, color: 'var(--oc-violet)' },
-  message_mention: { verb: 'mentioned you in a message', Icon: AtSign, color: 'var(--oc-violet)' },
-  story: { verb: 'shared a new story', Icon: ImageIcon, color: 'var(--oc-violet)' },
-  family_request: { verb: 'added you as a family member', Icon: Users, color: 'var(--oc-violet)' },
-  family_accept: { verb: 'confirmed your family connection', Icon: UserCheck, color: 'var(--oc-violet)' },
-};
-
-export function notificationHref(n: NotificationRow): string {
-  switch (n.type) {
-    case 'friend_request':
-      return '/friends';
-    case 'friend_accept':
-    case 'follow':
-    case 'story':
-    case 'family_request':
-    case 'family_accept':
-      return `/profile/${n.username}`;
-    case 'message_mention':
-      return '/messages';
-    default:
-      return '/feed';
-  }
-}
-
-export function timeAgo(iso: string): string {
-  const diffMs = Date.now() - new Date(iso).getTime();
-  const mins = Math.floor(diffMs / 60000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h`;
-  const days = Math.floor(hrs / 24);
-  if (days < 7) return `${days}d`;
-  return new Date(iso).toLocaleDateString();
-}
+// Re-exported so existing imports of `NotificationRow`/`notificationHref`/
+// `timeAgo`/`NOTIFICATION_TYPE_META` from this file keep working - the
+// canonical definitions now live in lib/notificationDisplay.tsx and are
+// shared with app/notifications/page.tsx so the bell dropdown and the full
+// notifications list can never drift out of sync again.
+export type { NotificationRow };
+export { NOTIFICATION_TYPE_META, notificationHref, timeAgo };
 
 // Session lives in an httpOnly cookie, bridged to an Authorization header by
 // middleware.ts - don't read a stale localStorage token, nothing writes it.
