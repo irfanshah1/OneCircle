@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ReactionPicker, REACTIONS } from './ReactionPicker';
+import { FormattedText } from '@/lib/richText';
 
 export interface CommentNode {
   id: number;
@@ -57,10 +58,12 @@ function CommentItem({
   node,
   currentUserId,
   onChanged,
+  highlightCommentId,
 }: {
   node: CommentNode;
   currentUserId: number;
   onChanged: () => void;
+  highlightCommentId?: number | null;
 }) {
   const [replying, setReplying] = useState(false);
   const [replyText, setReplyText] = useState('');
@@ -70,6 +73,24 @@ function CommentItem({
   const [myReaction, setMyReaction] = useState(node.my_reaction || null);
   const [reactionCount, setReactionCount] = useState(node.reaction_count || 0);
   const isMine = node.user_id === currentUserId;
+  const isHighlighted = highlightCommentId != null && node.id === highlightCommentId;
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (isHighlighted && rootRef.current) {
+      rootRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    // Only run once when this node becomes the highlight target.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHighlighted]);
+
+  // Reply-to-reply: prefill the composer with the target's @handle so the
+  // reply reads naturally even though it's threaded under the top-level
+  // parent comment (comments here are only nested one level deep visually).
+  useEffect(() => {
+    if (replying) setReplyText(`@${node.username} `);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [replying]);
 
   const react = async (type: string) => {
     const wasReacted = myReaction === type;
@@ -120,7 +141,12 @@ function CommentItem({
   const active = myReaction ? REACTIONS[myReaction] : null;
 
   return (
-    <div className="flex gap-2">
+    <div
+      ref={rootRef}
+      id={`comment-${node.id}`}
+      className="flex gap-2 rounded-lg transition-colors duration-700"
+      style={isHighlighted ? { background: 'var(--oc-line, #eef2ff)', boxShadow: '0 0 0 2px var(--oc-violet, #7c3aed)' } : undefined}
+    >
       <div className="w-8 h-8 rounded-full bg-gray-200 flex-shrink-0 overflow-hidden">
         <img src={node.avatar_url || '/placeholder-user.svg'} alt="" className="w-full h-full object-cover" />
       </div>
@@ -139,7 +165,7 @@ function CommentItem({
         ) : (
           <div className="bg-gray-100 rounded-2xl px-3 py-2 inline-block max-w-full">
             <p className="text-sm font-semibold text-gray-900">{node.display_name}</p>
-            <p className="text-sm text-gray-800 whitespace-pre-wrap">{node.content}</p>
+            <FormattedText text={node.content} className="text-sm text-gray-800 whitespace-pre-wrap" />
           </div>
         )}
 
@@ -192,7 +218,13 @@ function CommentItem({
             {showReplies ? (
               <>
                 {node.children.map((child) => (
-                  <CommentItem key={child.id} node={child} currentUserId={currentUserId} onChanged={onChanged} />
+                  <CommentItem
+                    key={child.id}
+                    node={child}
+                    currentUserId={currentUserId}
+                    onChanged={onChanged}
+                    highlightCommentId={highlightCommentId}
+                  />
                 ))}
                 {node.children.length > 1 && (
                   <button onClick={() => setShowReplies(false)} className="text-xs text-gray-500 font-semibold hover:underline">
@@ -216,17 +248,26 @@ export function CommentThread({
   comments,
   currentUserId,
   onChanged,
+  highlightCommentId,
 }: {
   comments: CommentNode[];
   currentUserId: number;
   onChanged: () => void;
+  /** Comment id to scroll to and briefly highlight, e.g. from a notification's ?comment= link. */
+  highlightCommentId?: number | null;
 }) {
   const tree = useMemo(() => buildTree(comments), [comments]);
   if (tree.length === 0) return null;
   return (
     <div className="space-y-3">
       {tree.map((node) => (
-        <CommentItem key={node.id} node={node} currentUserId={currentUserId} onChanged={onChanged} />
+        <CommentItem
+          key={node.id}
+          node={node}
+          currentUserId={currentUserId}
+          onChanged={onChanged}
+          highlightCommentId={highlightCommentId}
+        />
       ))}
     </div>
   );
