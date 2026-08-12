@@ -8,17 +8,29 @@ import { Header } from '@/components/Header';
 import { useActiveStatusPolling } from '@/lib/activeStatus';
 import {
   UserPlus, UserCheck, Users, Heart, MessageCircle, AtSign, Image as ImageIcon, X, Check,
+  Share2, Reply, Hash, UserCog, ShieldCheck, Tag,
 } from 'lucide-react';
 import { NotificationsSkeleton, NotificationRowSkeleton } from '@/components/skeletons/NotificationsSkeleton';
+
+type NotificationType =
+  | 'follow' | 'reaction' | 'comment' | 'mention' | 'friend_request' | 'friend_accept'
+  | 'message_mention' | 'story' | 'family_request' | 'family_accept'
+  | 'share' | 'reply' | 'comment_reaction' | 'circle_invite' | 'circle_join_request'
+  | 'circle_request_approved' | 'circle_post' | 'circle_role_change' | 'tag' | 'circle_mention';
 
 interface NotificationRow {
   id: number;
   recipient_id: number;
   actor_id: number;
-  type: 'follow' | 'reaction' | 'comment' | 'mention' | 'friend_request' | 'friend_accept' | 'message_mention' | 'story' | 'family_request' | 'family_accept';
+  type: NotificationType;
   post_id: number | null;
   comment_id: number | null;
   message_id: number | null;
+  // Backfilled by the API: post_id resolved through comment_id when the
+  // notification only ever stored a comment (reply/comment_reaction/etc),
+  // and the circle slug resolved from circle_id for circle-scoped types.
+  resolved_post_id: number | null;
+  circle_slug: string | null;
   is_read: number;
   created_at: string;
   username: string;
@@ -32,21 +44,53 @@ function authHeaders(): Record<string, string> {
   return {};
 }
 
-const TYPE_META: Record<NotificationRow['type'], { verb: string; Icon: any; color: string }> = {
+const TYPE_META: Record<NotificationType, { verb: string; Icon: any; color: string }> = {
   friend_request: { verb: 'sent you a friend request', Icon: UserPlus, color: 'var(--oc-violet)' },
   friend_accept: { verb: 'accepted your friend request', Icon: UserCheck, color: 'var(--oc-violet)' },
   follow: { verb: 'started following you', Icon: Users, color: 'var(--oc-violet)' },
   reaction: { verb: 'reacted to your post', Icon: Heart, color: '#e0245e' },
   comment: { verb: 'commented on your post', Icon: MessageCircle, color: 'var(--oc-violet)' },
+  reply: { verb: 'replied to your comment', Icon: Reply, color: 'var(--oc-violet)' },
+  comment_reaction: { verb: 'reacted to your comment', Icon: Heart, color: '#e0245e' },
   mention: { verb: 'mentioned you in a post', Icon: AtSign, color: 'var(--oc-violet)' },
   message_mention: { verb: 'mentioned you in a message', Icon: AtSign, color: 'var(--oc-violet)' },
   story: { verb: 'shared a new story', Icon: ImageIcon, color: 'var(--oc-violet)' },
+  share: { verb: 'shared your post', Icon: Share2, color: 'var(--oc-violet)' },
+  tag: { verb: 'tagged you in a post', Icon: Tag, color: 'var(--oc-violet)' },
+  circle_mention: { verb: 'mentioned a circle you\u2019re in', Icon: Hash, color: 'var(--oc-violet)' },
+  circle_invite: { verb: 'invited you to join a circle', Icon: Users, color: 'var(--oc-violet)' },
+  circle_join_request: { verb: 'asked to join your circle', Icon: Users, color: 'var(--oc-violet)' },
+  circle_request_approved: { verb: 'approved your request to join a circle', Icon: ShieldCheck, color: 'var(--oc-violet)' },
+  circle_post: { verb: 'posted in a circle you\u2019re in', Icon: Hash, color: 'var(--oc-violet)' },
+  circle_role_change: { verb: 'changed your role in a circle', Icon: UserCog, color: 'var(--oc-violet)' },
   family_request: { verb: 'added you as a family member', Icon: Users, color: 'var(--oc-violet)' },
   family_accept: { verb: 'confirmed your family connection', Icon: UserCheck, color: 'var(--oc-violet)' },
 };
 
 function targetHref(n: NotificationRow): string {
   switch (n.type) {
+    // Anything anchored to a post or a comment on a post opens the
+    // permalink page, scrolled/highlighted to the specific comment when
+    // this notification is about one.
+    case 'comment':
+    case 'reply':
+    case 'mention':
+    case 'comment_reaction':
+    case 'reaction':
+    case 'share':
+    case 'tag': {
+      const postId = n.resolved_post_id ?? n.post_id;
+      if (!postId) return '/feed';
+      return n.comment_id ? `/post/${postId}?comment=${n.comment_id}` : `/post/${postId}`;
+    }
+    // Circle-scoped activity goes to the circle itself.
+    case 'circle_mention':
+    case 'circle_post':
+    case 'circle_invite':
+    case 'circle_join_request':
+    case 'circle_request_approved':
+    case 'circle_role_change':
+      return n.circle_slug ? `/circles/${n.circle_slug}` : '/feed';
     case 'friend_request':
       return '/friends';
     case 'friend_accept':
