@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 import { saveAudience, getAudience, canViewPost, AudienceType } from '@/lib/audience';
-import { notifyMentions } from '@/lib/notifications';
+import { notifyMentions, notifyCircleMentions, notifyTaggedUsers } from '@/lib/notifications';
 import { invalidateFeedCaches } from '@/lib/feedQueries';
 
 const VALID_VISIBILITY: AudienceType[] = ['public', 'friends', 'only_me', 'specific', 'except'];
@@ -41,6 +41,13 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
     post.extra_media = await query('SELECT media_url, media_type FROM post_media WHERE post_id = ? ORDER BY position ASC', [
       postId,
     ]);
+    post.tagged_users = await query(
+      `SELECT u.id, u.username, u.display_name FROM photo_tags pt
+       JOIN users u ON u.id = pt.tagged_user_id
+       WHERE pt.media_type = 'post' AND pt.media_id = ? AND pt.status = 'confirmed'
+       ORDER BY pt.created_at ASC`,
+      [postId]
+    );
     return NextResponse.json(post);
   } catch (error) {
     console.error('Get post error:', error);
@@ -139,7 +146,31 @@ export async function PATCH(request: NextRequest, props: { params: Promise<{ id:
 
     if (typeof body.content === 'string' && body.content.trim()) {
       notifyMentions({ text: body.content, actorId: decoded.id, type: 'mention', postId }).catch(() => {});
+      notifyCircleMentions({ text: body.content, actorId: decoded.id, postId }).catch(() => {});
     }
+
+    if (Array.isArray(body.taggedUserIds)) {
+      const nextIds: number[] = body.taggedUserIds;
+      const existing = (await query(
+        `SELECT tagged_user_id FROM photo_tags WHERE media_type = 'post' AND media_id = ? AND status = 'confirmed'`,
+        [postId]
+      )) as { tagged_user_id: number }[];
+      const existingIds = new Set(existing.map((r) => r.tagged_user_id));
+      const toAdd = nextIds.filter((id) => !existingIds.has(id));
+      const toRemove = [...existingIds].filter((id) => !nextIds.includes(id));
+
+      if (toRemove.length) {
+        const placeholders = toRemove.map(() => '?').join(',');
+        await query(
+          `DELETE FROM photo_tags WHERE media_type = 'post' AND media_id = ? AND tagged_user_id IN (${placeholders})`,
+          [postId, ...toRemove]
+        );
+      }
+      if (toAdd.length) {
+        notifyTaggedUsers({ postId, actorId: decoded.id, taggedUserIds: toAdd }).catch(() => {});
+      }
+    }
+
     invalidateFeedCaches();
 
     return NextResponse.json({ message: 'Post updated successfully' });

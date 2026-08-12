@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
-import { notifyMentions, createNotification } from '@/lib/notifications';
+import { notifyMentions, notifyCircleMentions, notifyTaggedUsers, createNotification } from '@/lib/notifications';
 import { saveAudience, canViewPost, AudienceType } from '@/lib/audience';
 import { getGlobalFeed, invalidateFeedCaches } from '@/lib/feedQueries';
 import { decodeCursor, clampLimit } from '@/lib/pagination';
@@ -49,6 +49,7 @@ export async function POST(request: NextRequest) {
       linkDescription,
       linkImage,
       linkSiteName,
+      taggedUserIds,
     } = body;
     let privacy: AudienceType = VALID_VISIBILITY.includes(body.privacy) ? body.privacy : 'public';
 
@@ -145,10 +146,16 @@ export async function POST(request: NextRequest) {
     }
 
     await saveAudience(postId, { visibility: privacy, userIds: audienceUserIds, listIds: audienceListIds });
+
+    if (Array.isArray(taggedUserIds) && taggedUserIds.length) {
+      notifyTaggedUsers({ postId, actorId: decoded.id, taggedUserIds }).catch(() => {});
+    }
+
     invalidateFeedCaches();
 
     if (content) {
       notifyMentions({ text: content, actorId: decoded.id, type: 'mention', postId }).catch(() => {});
+      notifyCircleMentions({ text: content, actorId: decoded.id, postId }).catch(() => {});
     }
 
     return NextResponse.json({ message: 'Post created successfully', postId }, { status: 201 });
