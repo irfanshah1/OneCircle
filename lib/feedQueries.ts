@@ -68,6 +68,7 @@ export async function getGlobalFeed(opts: {
       `SELECT p.id, p.uuid, p.user_id, p.body AS content, p.image_url AS media_url,
               p.post_type, p.visibility AS privacy, p.reaction_count AS likes_count,
               p.comment_count AS comments_count, p.share_count, p.shared_post_id,
+              p.link_url, p.link_title, p.link_description, p.link_image, p.link_site_name,
               p.is_edited, p.edited_at, p.created_at,
               u.username, u.display_name, u.avatar_url,
               r.type AS my_reaction
@@ -130,6 +131,7 @@ export async function getCircleFeed(opts: {
     `SELECT p.id, p.uuid, p.user_id, p.body AS content, p.image_url AS media_url,
             p.post_type, p.is_pinned, p.reaction_count AS likes_count,
             p.comment_count AS comments_count, p.share_count, p.is_edited, p.created_at,
+            p.link_url, p.link_title, p.link_description, p.link_image, p.link_site_name,
             u.username, u.display_name, u.avatar_url,
             r.type AS my_reaction
      FROM posts p
@@ -161,6 +163,7 @@ export async function getProfileFeed(opts: {
     `SELECT p.id, p.uuid, p.user_id, p.body AS content, p.image_url AS media_url,
             p.post_type, p.visibility AS privacy, p.reaction_count AS likes_count,
             p.comment_count AS comments_count, p.share_count, p.shared_post_id, p.created_at,
+            p.link_url, p.link_title, p.link_description, p.link_image, p.link_site_name,
             u.username, u.display_name, u.avatar_url,
             r.type AS my_reaction
      FROM posts p
