@@ -74,6 +74,7 @@ export async function GET(request: NextRequest) {
       type === 'posts' || type === 'all'
         ? await query(
             `SELECT p.id, p.body AS content, p.image_url AS media_url, p.created_at,
+                    p.link_url, p.link_title, p.link_description, p.link_image, p.link_site_name,
                     u.id AS user_id, u.username, u.display_name, u.avatar_url
              FROM posts p
              JOIN users u ON u.id = p.user_id
