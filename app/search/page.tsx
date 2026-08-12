@@ -187,6 +187,12 @@ function SearchPageInner() {
                   id={post.id}
                   content={post.content}
                   mediaUrl={post.media_url}
+                  extraMedia={post.extra_media}
+                  linkUrl={post.link_url}
+                  linkTitle={post.link_title}
+                  linkDescription={post.link_description}
+                  linkImage={post.link_image}
+                  linkSiteName={post.link_site_name}
                   userId={post.user_id}
                   username={post.username}
                   displayName={post.display_name}
