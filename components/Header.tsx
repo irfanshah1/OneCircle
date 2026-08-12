@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { useRouter, usePathname } from 'next/navigation';
 import { Home, Users, Circle, MessageCircle, Search, ChevronDown, Menu, ArrowLeft, Plus, UserCircle2, Bell } from 'lucide-react';
 import type { User } from '@/hooks/useAuth';
@@ -213,7 +214,7 @@ export function Header({ user, onLogout }: HeaderProps) {
 
             {/* Mobile-only row: logo, create-post, search trigger, messages. */}
             <Link href="/feed" className="sm:hidden flex items-center gap-2 shrink-0" aria-label="OneCircle home">
-              <span className="oc-logo-mark" aria-hidden="true" />
+              <Image src="/icon.svg" alt="" width={34} height={34} className="rounded-full shrink-0" priority />
               <span className="font-display font-semibold text-lg" style={{ color: 'var(--oc-ink)' }}>
                 OneCircle
               </span>
@@ -256,7 +257,7 @@ export function Header({ user, onLogout }: HeaderProps) {
             <div className="hidden sm:grid sm:grid-cols-[auto_1fr_auto] sm:items-center sm:gap-3 flex-1 min-w-0">
               <div className="flex items-center gap-2 min-w-0">
                 <Link href="/feed" className="flex items-center gap-2 shrink-0" aria-label="OneCircle home">
-                  <span className="oc-logo-mark" aria-hidden="true" />
+                  <Image src="/icon.svg" alt="" width={34} height={34} className="rounded-full shrink-0" priority />
                   <span className="font-display font-semibold text-lg hidden lg:inline" style={{ color: 'var(--oc-ink)' }}>
                     OneCircle
                   </span>

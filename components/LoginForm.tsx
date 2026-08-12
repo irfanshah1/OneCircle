@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
@@ -58,7 +59,7 @@ export function LoginForm() {
     <main className="min-h-screen flex items-center justify-center px-4 py-10" style={{ background: 'var(--oc-paper)' }}>
       <div className="w-full max-w-sm">
         <Link href="/" className="flex items-center justify-center gap-2 mb-6">
-          <span className="oc-logo-mark" aria-hidden="true" />
+          <Image src="/icon.svg" alt="" width={40} height={40} className="rounded-full shrink-0" priority />
           <span className="font-display font-semibold text-xl" style={{ color: 'var(--oc-ink)' }}>
             OneCircle
           </span>
