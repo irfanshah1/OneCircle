@@ -34,6 +34,19 @@ async function attachMediaAndShares(posts: any[]) {
   for (const m of media) (mediaByPost[m.post_id] ||= []).push(m);
   for (const p of posts) p.extra_media = mediaByPost[p.id] || [];
 
+  // Tagged people ("with X and Y") - confirmed post tags only, one shared
+  // batch query same pattern as media above so every feed surface gets it.
+  const tags = (await query(
+    `SELECT pt.media_id AS post_id, u.id, u.username, u.display_name
+     FROM photo_tags pt JOIN users u ON u.id = pt.tagged_user_id
+     WHERE pt.media_type = 'post' AND pt.status = 'confirmed' AND pt.media_id IN (${placeholders})
+     ORDER BY pt.created_at ASC`,
+    ids
+  )) as any[];
+  const tagsByPost: Record<number, any[]> = {};
+  for (const t of tags) (tagsByPost[t.post_id] ||= []).push({ id: t.id, username: t.username, display_name: t.display_name });
+  for (const p of posts) p.tagged_users = tagsByPost[p.id] || [];
+
   const sharedIds = posts.map((p) => p.shared_post_id).filter(Boolean);
   if (sharedIds.length) {
     const sph = sharedIds.map(() => '?').join(',');

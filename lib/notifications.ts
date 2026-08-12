@@ -35,7 +35,9 @@ export type NotificationType =
   | 'circle_post'
   | 'circle_role_change'
   | 'family_request'
-  | 'family_accept';
+  | 'family_accept'
+  | 'tag'
+  | 'circle_mention';
 
 interface CreateNotificationInput {
   recipientId: number | null | undefined;
@@ -143,6 +145,109 @@ export async function notifyMentions({
     }
   } catch (error) {
     console.error('notifyMentions failed:', error);
+  }
+}
+
+// Matches "#circlename" - kept as its own token (distinct char, '#' vs '@')
+// specifically so "#circlename" and "@username" can never collide/ambiguate
+// even if a circle slug and a username happened to match.
+const CIRCLE_MENTION_RE = /(?:^|[^\w#])#([a-zA-Z0-9_-]{2,60})/g;
+
+/** Pulls unique #circleslug handles out of free text (post/comment body). */
+export function extractMentionedCircleSlugs(text: string | null | undefined): string[] {
+  if (!text) return [];
+  const found = new Set<string>();
+  CIRCLE_MENTION_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = CIRCLE_MENTION_RE.exec(text))) {
+    found.add(m[1].toLowerCase());
+  }
+  return [...found];
+}
+
+interface NotifyCircleMentionsInput {
+  text: string | null | undefined;
+  actorId: number;
+  postId?: number | null;
+  commentId?: number | null;
+  /** Extra user ids to skip beyond the actor. */
+  exclude?: number[];
+}
+
+/**
+ * Resolves #circle mentions in `text` to real circles and notifies every
+ * member of each matched circle (the actor and any `exclude`d ids are
+ * skipped). Best-effort: never throws.
+ */
+export async function notifyCircleMentions({
+  text,
+  actorId,
+  postId = null,
+  commentId = null,
+  exclude = [],
+}: NotifyCircleMentionsInput): Promise<void> {
+  try {
+    const slugs = extractMentionedCircleSlugs(text);
+    if (slugs.length === 0) return;
+
+    const placeholders = slugs.map(() => '?').join(',');
+    const circles = (await query(
+      `SELECT id, slug FROM circles WHERE is_deleted = 0 AND LOWER(slug) IN (${placeholders})`,
+      slugs
+    )) as { id: number; slug: string }[];
+    if (circles.length === 0) return;
+
+    const excludeSet = new Set([actorId, ...exclude]);
+
+    for (const circle of circles) {
+      const members = (await query(
+        `SELECT user_id FROM circle_members WHERE circle_id = ? AND status = 'active'`,
+        [circle.id]
+      )) as { user_id: number }[];
+      for (const m of members) {
+        if (excludeSet.has(m.user_id)) continue;
+        await createNotification({
+          recipientId: m.user_id,
+          actorId,
+          type: 'circle_mention',
+          postId,
+          commentId,
+          circleId: circle.id,
+        });
+      }
+    }
+  } catch (error) {
+    console.error('notifyCircleMentions failed:', error);
+  }
+}
+
+interface NotifyTaggedUsersInput {
+  postId: number;
+  actorId: number;
+  taggedUserIds: number[];
+}
+
+/**
+ * Records "tag people in a post" rows and notifies each tagged person.
+ * Tags are inserted as 'confirmed' immediately (Facebook-style: no approval
+ * step) so `canViewPost`'s tagged-user override takes effect right away.
+ * Best-effort: never throws.
+ */
+export async function notifyTaggedUsers({ postId, actorId, taggedUserIds }: NotifyTaggedUsersInput): Promise<void> {
+  try {
+    const uniqueIds = Array.from(new Set(taggedUserIds)).filter((id) => id && id !== actorId);
+    if (uniqueIds.length === 0) return;
+
+    for (const userId of uniqueIds) {
+      await query(
+        `INSERT INTO photo_tags (media_type, media_id, tagged_user_id, status)
+         VALUES ('post', ?, ?, 'confirmed')`,
+        [postId, userId]
+      );
+      await createNotification({ recipientId: userId, actorId, type: 'tag', postId });
+    }
+  } catch (error) {
+    console.error('notifyTaggedUsers failed:', error);
   }
 }
 

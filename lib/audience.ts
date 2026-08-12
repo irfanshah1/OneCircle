@@ -72,11 +72,27 @@ async function resolveListedUserIds(postId: number): Promise<Set<number>> {
   return ids;
 }
 
+/** Is `userId` a (confirmed) tagged person on this post? Tagged users can
+ * always view + share the post regardless of its audience - same as
+ * Facebook's actual behavior for "tag people in a post". */
+export async function isTaggedInPost(userId: number, postId: number): Promise<boolean> {
+  if (!userId) return false;
+  const row = await queryOne(
+    `SELECT id FROM photo_tags
+     WHERE media_type = 'post' AND media_id = ? AND tagged_user_id = ? AND status = 'confirmed'
+     LIMIT 1`,
+    [postId, userId]
+  );
+  return !!row;
+}
+
 /**
  * Can viewerId see postOwnerId's post with the given visibility/id?
  * Mirrors Facebook semantics: public = anyone, friends = accepted friends
  * only, only_me = owner only, specific = only listed users, except =
- * friends minus the listed users.
+ * friends minus the listed users. A person tagged in the post can always
+ * view (and share) it, regardless of audience - that override is checked
+ * first so it isn't shadowed by a stricter visibility below.
  */
 export async function canViewPost(
   viewerId: number,
@@ -91,6 +107,8 @@ export async function canViewPost(
   // any visibility check below, which was previously skipped entirely: a
   // block only affected search/suggestions, not post visibility.
   if (await isFullyBlocked(viewerId, postOwnerId)) return false;
+
+  if (await isTaggedInPost(viewerId, postId)) return true;
 
   switch (visibility) {
     case 'public':
@@ -146,7 +164,12 @@ export function visibilitySqlForViewer(viewerId: number) {
                 OR (fr.sender_id = p.user_id AND fr.recipient_id = ?))
           ))
       OR p.visibility IN ('specific','except')
+      OR EXISTS (
+            SELECT 1 FROM photo_tags pt
+            WHERE pt.media_type = 'post' AND pt.media_id = p.id
+              AND pt.tagged_user_id = ? AND pt.status = 'confirmed'
+          )
     )`,
-    params: [viewerId, viewerId, viewerId, viewerId, viewerId, viewerId] as any[],
+    params: [viewerId, viewerId, viewerId, viewerId, viewerId, viewerId, viewerId] as any[],
   };
 }
