@@ -10,6 +10,8 @@ import { ProfileHoverCard } from './ProfileHoverCard';
 import { ReactionsModal } from './ReactionsModal';
 import { MediaLightbox } from './MediaLightbox';
 import { OptimizedImage } from './OptimizedImage';
+import { FormattedText, applyFormatting, FormatMarker } from '@/lib/richText';
+import { Bold, Italic, Underline, Strikethrough, List as ListIcon, ListOrdered } from 'lucide-react';
 
 const AUDIENCE_ICON: Record<string, React.ReactNode> = {
   public: <Globe size={12} />,
@@ -24,6 +26,11 @@ interface PostProps {
   content: string;
   mediaUrl?: string;
   extraMedia?: { media_url: string; media_type: string }[];
+  linkUrl?: string | null;
+  linkTitle?: string | null;
+  linkDescription?: string | null;
+  linkImage?: string | null;
+  linkSiteName?: string | null;
   userId: number;
   username: string;
   displayName: string;
@@ -54,6 +61,11 @@ export function Post({
   content,
   mediaUrl,
   extraMedia = [],
+  linkUrl,
+  linkTitle,
+  linkDescription,
+  linkImage,
+  linkSiteName,
   userId,
   username,
   displayName,
@@ -91,6 +103,18 @@ export function Post({
   const [postPrivacy, setPostPrivacy] = useState(privacy);
   const [postEdited, setPostEdited] = useState(!!isEdited);
   const [deleted, setDeleted] = useState(false);
+  const editTextareaRef = React.useRef<HTMLTextAreaElement>(null);
+
+  const formatEdit = (marker: FormatMarker) => {
+    const ta = editTextareaRef.current;
+    if (!ta) return;
+    const result = applyFormatting(ta, marker);
+    setEditContent(result.value);
+    requestAnimationFrame(() => {
+      ta.focus();
+      ta.setSelectionRange(result.selStart, result.selEnd);
+    });
+  };
 
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
@@ -166,6 +190,15 @@ export function Post({
 
   if (deleted) return null;
 
+  // Unified media list: legacy single-image posts only set mediaUrl, newer
+  // posts (multi photo/video) put everything in extraMedia. Combine once so
+  // rendering/lightbox don't have to special-case "is this the old shape".
+  const allMedia: { url: string; type: 'image' | 'video' }[] = extraMedia.length
+    ? extraMedia.map((m) => ({ url: m.media_url, type: (m.media_type as 'image' | 'video') || 'image' }))
+    : mediaUrl
+    ? [{ url: mediaUrl, type: 'image' }]
+    : [];
+
   return (
     <div className="bg-white rounded-lg shadow mb-4 p-4">
       {/* Header */}
@@ -226,7 +259,29 @@ export function Post({
       {editing ? (
         <div className="mb-4 space-y-2">
           <AudienceSelector value={editAudience} onChange={setEditAudience} />
+          <div className="flex items-center gap-1">
+            {([
+              ['bold', Bold, 'Bold'],
+              ['italic', Italic, 'Italic'],
+              ['underline', Underline, 'Underline'],
+              ['strike', Strikethrough, 'Strikethrough'],
+              ['bullet', ListIcon, 'Bulleted list'],
+              ['numbered', ListOrdered, 'Numbered list'],
+            ] as [FormatMarker, any, string][]).map(([marker, Icon, label]) => (
+              <button
+                key={marker}
+                type="button"
+                title={label}
+                aria-label={label}
+                onClick={() => formatEdit(marker)}
+                className="w-7 h-7 rounded-md flex items-center justify-center bg-gray-100 hover:bg-gray-200 text-gray-700"
+              >
+                <Icon size={14} />
+              </button>
+            ))}
+          </div>
           <textarea
+            ref={editTextareaRef}
             value={editContent}
             onChange={(e) => setEditContent(e.target.value)}
             rows={3}
@@ -243,7 +298,7 @@ export function Post({
         </div>
       ) : (
         <>
-          {postContent && <p className="text-gray-900 mb-4 whitespace-pre-wrap">{postContent}</p>}
+          {postContent && <FormattedText text={postContent} className="text-gray-900 mb-4 whitespace-pre-wrap" />}
 
           {/* Shared original post preview */}
           {sharedPost && (
@@ -273,7 +328,7 @@ export function Post({
             </div>
           )}
 
-          {mediaUrl && extraMedia.length === 0 && (
+          {allMedia.length === 1 && (
             <div
               className="relative mb-4 rounded-lg overflow-hidden bg-gray-100 cursor-pointer h-96"
               onClick={() => setLightboxIndex(0)}
@@ -281,19 +336,42 @@ export function Post({
               {/* content-visibility lets the browser skip layout/paint work
                   for post media far below the fold - cheap, dependency-free
                   virtualization for the feed list (see components/Feed.tsx). */}
-              <OptimizedImage src={mediaUrl} alt="post media" className="object-cover" priority={false} />
+              {allMedia[0].type === 'video' ? (
+                <video src={allMedia[0].url} className="w-full h-full object-cover" controls />
+              ) : (
+                <OptimizedImage src={allMedia[0].url} alt="post media" className="object-cover" priority={false} />
+              )}
             </div>
           )}
-          {extraMedia.length > 0 && (
+          {allMedia.length > 1 && (
             <div className="mb-4 grid grid-cols-2 gap-1 rounded-lg overflow-hidden">
-              {[mediaUrl, ...extraMedia.map((m) => m.media_url)]
-                .filter(Boolean)
-                .map((url, i) => (
-                  <div key={i} className="relative w-full h-40 bg-gray-100 cursor-pointer" onClick={() => setLightboxIndex(i)}>
-                    <OptimizedImage src={url as string} alt="" className="object-cover" sizes="300px" />
-                  </div>
-                ))}
+              {allMedia.map((m, i) => (
+                <div key={i} className="relative w-full h-40 bg-gray-100 cursor-pointer" onClick={() => setLightboxIndex(i)}>
+                  {m.type === 'video' ? (
+                    <video src={m.url} className="w-full h-full object-cover" muted />
+                  ) : (
+                    <OptimizedImage src={m.url} alt="" className="object-cover" sizes="300px" />
+                  )}
+                </div>
+              ))}
             </div>
+          )}
+
+          {/* Link preview card - Facebook-style attachment for a shared URL */}
+          {linkUrl && (
+            <a
+              href={linkUrl}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              className="block mb-4 border border-gray-200 rounded-lg overflow-hidden hover:bg-gray-50"
+            >
+              {linkImage && <img src={linkImage} alt="" className="w-full max-h-64 object-cover" />}
+              <div className="p-3">
+                {linkSiteName && <p className="text-xs uppercase text-gray-400">{linkSiteName}</p>}
+                {linkTitle && <p className="text-sm font-semibold text-gray-900">{linkTitle}</p>}
+                {linkDescription && <p className="text-xs text-gray-500 line-clamp-2">{linkDescription}</p>}
+              </div>
+            </a>
           )}
         </>
       )}
@@ -375,7 +453,7 @@ export function Post({
             createdAt,
             myReaction,
           }}
-          mediaUrls={[mediaUrl, ...extraMedia.map((m) => m.media_url)].filter(Boolean) as string[]}
+          mediaUrls={allMedia.map((m) => m.url)}
           startIndex={lightboxIndex}
           currentUserId={currentUserId}
           onClose={() => setLightboxIndex(null)}
