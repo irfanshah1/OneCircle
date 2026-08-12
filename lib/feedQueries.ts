@@ -63,6 +63,23 @@ async function attachMediaAndShares(posts: any[]) {
       if (p.shared_post_id) p.shared_post = byId[p.shared_post_id] || null;
     }
   }
+
+  // Per-type reaction breakdown ({ like: 3, love: 1, ... }) so the feed can
+  // show the top-3 reaction glyphs (Facebook-style) instead of a single
+  // generic count. One batched GROUP BY for the whole page, same pattern as
+  // media/tags above.
+  const reactionRows = (await query(
+    `SELECT post_id, type, COUNT(*) AS cnt
+     FROM reactions
+     WHERE post_id IN (${placeholders}) AND post_id IS NOT NULL
+     GROUP BY post_id, type`,
+    ids
+  )) as any[];
+  const reactionCountsByPost: Record<number, Record<string, number>> = {};
+  for (const r of reactionRows) {
+    (reactionCountsByPost[r.post_id] ||= {})[r.type] = Number(r.cnt);
+  }
+  for (const p of posts) p.reaction_counts = reactionCountsByPost[p.id] || {};
 }
 
 /** Global feed: public/friends posts not attached to a circle. */

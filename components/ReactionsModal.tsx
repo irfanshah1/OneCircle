@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { REACTIONS } from './ReactionPicker';
 
 interface Reactor {
@@ -9,6 +10,10 @@ interface Reactor {
   username: string;
   display_name: string;
   avatar_url: string | null;
+  // Backfilled by GET /api/posts/[id]/reactions relative to the viewer:
+  // 'accepted' (already friends), 'pending' (a request exists either way),
+  // or null/undefined (not connected at all).
+  friend_status?: 'pending' | 'accepted' | null;
 }
 
 // Session lives in an httpOnly cookie (sent automatically by the browser and
@@ -18,7 +23,16 @@ function authHeaders() {
   return { 'Content-Type': 'application/json' };
 }
 
-export function ReactionsModal({ postId, onClose }: { postId: number; onClose: () => void }) {
+export function ReactionsModal({
+  postId,
+  currentUserId,
+  onClose,
+}: {
+  postId: number;
+  /** Hides the "Add friend" button on the viewer's own row, and lets already-friends/pending rows show their real status instead of a misleading "Add friend". */
+  currentUserId: number;
+  onClose: () => void;
+}) {
   const [reactors, setReactors] = useState<Reactor[]>([]);
   const [tab, setTab] = useState<string>('all');
   const [loading, setLoading] = useState(true);
@@ -66,27 +80,33 @@ export function ReactionsModal({ postId, onClose }: { postId: number; onClose: (
         <div className="overflow-y-auto p-2">
           {loading && <p className="text-sm text-gray-400 p-3">Loading…</p>}
           {!loading && visible.length === 0 && <p className="text-sm text-gray-400 p-3">No reactions yet.</p>}
-          {visible.map((r) => (
-            <div key={`${r.type}-${r.user_id}`} className="flex items-center justify-between px-2 py-2 hover:bg-gray-50 rounded-lg">
-              <div className="flex items-center gap-3">
-                <div className="relative w-10 h-10 rounded-full bg-gray-200 overflow-hidden">
-                  <img src={r.avatar_url || '/placeholder-user.svg'} alt="" className="w-full h-full object-cover" />
-                  <span className="absolute -bottom-1 -right-1 text-sm">{REACTIONS[r.type]?.emoji}</span>
-                </div>
-                <span className="text-sm font-medium text-gray-900">{r.display_name}</span>
+          {visible.map((r) => {
+            const isSelf = r.user_id === currentUserId;
+            return (
+              <div key={`${r.type}-${r.user_id}`} className="flex items-center justify-between px-2 py-2 hover:bg-gray-50 rounded-lg">
+                <Link href={`/profile/${r.username}`} onClick={onClose} className="flex items-center gap-3 min-w-0">
+                  <div className="relative w-10 h-10 rounded-full bg-gray-200 overflow-hidden shrink-0">
+                    <img src={r.avatar_url || '/placeholder-user.svg'} alt="" className="w-full h-full object-cover" />
+                    <span className="absolute -bottom-1 -right-1 text-sm">{REACTIONS[r.type]?.emoji}</span>
+                  </div>
+                  <span className="text-sm font-medium text-gray-900 hover:underline truncate">{r.display_name}</span>
+                </Link>
+
+                {isSelf ? null : r.friend_status === 'accepted' ? (
+                  <span className="text-sm text-gray-400 px-3 py-1.5">Friends</span>
+                ) : r.friend_status === 'pending' || requested.has(r.user_id) ? (
+                  <span className="text-sm text-gray-400 px-3 py-1.5">Requested</span>
+                ) : (
+                  <button
+                    onClick={() => addFriend(r.username, r.user_id)}
+                    className="flex items-center gap-1.5 bg-gray-100 hover:bg-gray-200 text-gray-800 text-sm font-semibold px-3 py-1.5 rounded-md shrink-0"
+                  >
+                    + Add friend
+                  </button>
+                )}
               </div>
-              {!requested.has(r.user_id) ? (
-                <button
-                  onClick={() => addFriend(r.username, r.user_id)}
-                  className="flex items-center gap-1.5 bg-gray-100 hover:bg-gray-200 text-gray-800 text-sm font-semibold px-3 py-1.5 rounded-md"
-                >
-                  + Add friend
-                </button>
-              ) : (
-                <span className="text-sm text-gray-400 px-3 py-1.5">Requested</span>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>

@@ -36,6 +36,8 @@ interface PostProps {
   displayName: string;
   userAvatar?: string | null;
   likesCount: number;
+  /** Per-type reaction breakdown ({ like: 3, love: 1, ... }) for the top-3 reaction glyphs, Facebook-style. Falls back to a single generic count if omitted. */
+  reactionCounts?: Record<string, number>;
   commentsCount: number;
   shareCount?: number;
   createdAt: string;
@@ -75,6 +77,7 @@ export function Post({
   displayName,
   userAvatar,
   likesCount,
+  reactionCounts,
   commentsCount,
   shareCount = 0,
   createdAt,
@@ -401,7 +404,9 @@ export function Post({
       {/* Stats */}
       <div className="flex justify-between text-sm text-gray-500 mb-2 pb-3 border-b border-gray-200">
         <span className="hover:underline cursor-pointer" onClick={() => likesCount > 0 && setShowReactionsModal(true)}>
-          {likesCount > 0 && <ReactionSummary counts={{ any: likesCount }} />}
+          {likesCount > 0 && (
+            <ReactionSummary counts={reactionCounts && Object.keys(reactionCounts).length ? reactionCounts : { like: likesCount }} />
+          )}
         </span>
         <div className="flex gap-3">
           <button onClick={loadComments} className="hover:underline cursor-pointer">
@@ -441,6 +446,7 @@ export function Post({
             currentUserId={currentUserId}
             onChanged={refreshComments}
             highlightCommentId={highlightCommentId}
+            isPostOwner={isOwner}
           />
           <form onSubmit={submitComment} className="flex gap-2 pt-1">
             <input
@@ -464,7 +470,9 @@ export function Post({
         <ShareModal postId={id} onClose={() => setShowShare(false)} onShared={() => {}} />
       )}
 
-      {showReactionsModal && <ReactionsModal postId={id} onClose={() => setShowReactionsModal(false)} />}
+      {showReactionsModal && (
+        <ReactionsModal postId={id} currentUserId={currentUserId} onClose={() => setShowReactionsModal(false)} />
+      )}
 
       {lightboxIndex !== null && (
         <MediaLightbox

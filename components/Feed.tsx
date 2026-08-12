@@ -88,19 +88,28 @@ export function Feed({ initialPosts }: { initialPosts?: any[] } = {}) {
     const willRemove = prevReaction === reactionType;
 
     mutatePosts((prev) =>
-      prev.map((p) =>
-        p.id === postId
-          ? {
-              ...p,
-              my_reaction: willRemove ? null : reactionType,
-              likes_count: willRemove
-                ? Math.max(0, p.likes_count - 1)
-                : prevReaction
-                ? p.likes_count
-                : p.likes_count + 1,
-            }
-          : p
-      )
+      prev.map((p) => {
+        if (p.id !== postId) return p;
+        // Keep the per-type breakdown (used for the top-3 reaction glyphs)
+        // in sync with the same optimistic update applied to likes_count.
+        const nextCounts: Record<string, number> = { ...(p.reaction_counts || {}) };
+        if (willRemove) {
+          nextCounts[reactionType] = Math.max(0, (nextCounts[reactionType] || 0) - 1);
+        } else {
+          if (prevReaction) nextCounts[prevReaction] = Math.max(0, (nextCounts[prevReaction] || 0) - 1);
+          nextCounts[reactionType] = (nextCounts[reactionType] || 0) + 1;
+        }
+        return {
+          ...p,
+          my_reaction: willRemove ? null : reactionType,
+          reaction_counts: nextCounts,
+          likes_count: willRemove
+            ? Math.max(0, p.likes_count - 1)
+            : prevReaction
+            ? p.likes_count
+            : p.likes_count + 1,
+        };
+      })
     );
 
     try {
@@ -189,6 +198,7 @@ export function Feed({ initialPosts }: { initialPosts?: any[] } = {}) {
                     displayName={post.display_name}
                     userAvatar={post.avatar_url}
                     likesCount={post.likes_count || 0}
+                    reactionCounts={post.reaction_counts}
                     commentsCount={post.comments_count || 0}
                     createdAt={post.created_at}
                     myReaction={post.my_reaction}
