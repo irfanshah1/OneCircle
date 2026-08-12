@@ -38,6 +38,7 @@ interface PostData {
   display_name: string;
   avatar_url: string | null;
   likes_count: number;
+  reaction_counts?: Record<string, number>;
   comments_count: number;
   share_count: number;
   created_at: string;
@@ -91,9 +92,17 @@ export default function PostPermalinkPage() {
     if (!post) return;
     const prevReaction = post.my_reaction;
     const willRemove = prevReaction === type;
+    const nextCounts: Record<string, number> = { ...(post.reaction_counts || {}) };
+    if (willRemove) {
+      nextCounts[type] = Math.max(0, (nextCounts[type] || 0) - 1);
+    } else {
+      if (prevReaction) nextCounts[prevReaction] = Math.max(0, (nextCounts[prevReaction] || 0) - 1);
+      nextCounts[type] = (nextCounts[type] || 0) + 1;
+    }
     setPost({
       ...post,
       my_reaction: willRemove ? null : type,
+      reaction_counts: nextCounts,
       likes_count: willRemove
         ? Math.max(0, post.likes_count - 1)
         : prevReaction
@@ -181,6 +190,7 @@ export default function PostPermalinkPage() {
             displayName={post.display_name}
             userAvatar={post.avatar_url}
             likesCount={post.likes_count || 0}
+            reactionCounts={post.reaction_counts}
             commentsCount={post.comments_count || 0}
             shareCount={post.share_count || 0}
             createdAt={post.created_at}
