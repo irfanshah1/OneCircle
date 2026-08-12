@@ -29,10 +29,17 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
     }
 
     const reactions = await query(
-      `SELECT r.type, u.id AS user_id, u.username, u.display_name, u.avatar_url, r.created_at
-       FROM reactions r JOIN users u ON r.user_id = u.id
-       WHERE r.post_id = ? ORDER BY r.created_at DESC`,
-      [postId]
+      `SELECT r.type, u.id AS user_id, u.username, u.display_name, u.avatar_url, r.created_at,
+              (SELECT fr.status FROM friend_requests fr
+                WHERE ((fr.sender_id = ? AND fr.recipient_id = u.id)
+                       OR (fr.sender_id = u.id AND fr.recipient_id = ?))
+                  AND fr.status IN ('pending', 'accepted')
+                ORDER BY fr.id DESC LIMIT 1) AS friend_status
+       FROM reactions r
+       JOIN users u ON r.user_id = u.id
+       WHERE r.post_id = ?
+       ORDER BY r.created_at DESC`,
+      [viewerId, viewerId, postId]
     );
     return NextResponse.json(reactions);
   } catch (error) {
