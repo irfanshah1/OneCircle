@@ -47,6 +47,10 @@ interface PostProps {
   sharedPost?: any;
   onReact?: (type: string) => void;
   onDeleted?: () => void;
+  /** Permalink page (/post/[id]) opens straight into the comment thread instead of the collapsed feed default. */
+  initialShowComments?: boolean;
+  /** Comment id to scroll to and highlight once comments are loaded, e.g. from a notification's ?comment= link. */
+  highlightCommentId?: number | null;
 }
 
 // Session lives in an httpOnly cookie (sent automatically by the browser and
@@ -82,9 +86,11 @@ export function Post({
   sharedPost,
   onReact,
   onDeleted,
+  initialShowComments = false,
+  highlightCommentId = null,
 }: PostProps) {
   const [showOptions, setShowOptions] = useState(false);
-  const [showComments, setShowComments] = useState(false);
+  const [showComments, setShowComments] = useState(initialShowComments);
   const [comments, setComments] = useState<CommentNode[]>([]);
   const [loadingComments, setLoadingComments] = useState(false);
   const [commentText, setCommentText] = useState('');
@@ -128,6 +134,22 @@ export function Post({
     if (diffDays < 7) return `${diffDays}d ago`;
     return date.toLocaleDateString();
   };
+
+  // Permalink page: comments should already be open and loaded on first
+  // paint, not behind the usual "tap Comment to expand" click.
+  React.useEffect(() => {
+    if (!initialShowComments) return;
+    (async () => {
+      setLoadingComments(true);
+      try {
+        const res = await fetch(`/api/posts/${id}/comments`);
+        if (res.ok) setComments(await res.json());
+      } finally {
+        setLoadingComments(false);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
 
   const loadComments = async () => {
     setShowComments((prev) => !prev);
@@ -414,7 +436,12 @@ export function Post({
       {showComments && (
         <div className="mt-3 pt-3 border-t border-gray-200 space-y-3">
           {loadingComments && <p className="text-sm text-gray-400">Loading comments…</p>}
-          <CommentThread comments={comments} currentUserId={currentUserId} onChanged={refreshComments} />
+          <CommentThread
+            comments={comments}
+            currentUserId={currentUserId}
+            onChanged={refreshComments}
+            highlightCommentId={highlightCommentId}
+          />
           <form onSubmit={submitComment} className="flex gap-2 pt-1">
             <input
               value={commentText}
