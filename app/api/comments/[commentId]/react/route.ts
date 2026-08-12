@@ -18,7 +18,7 @@ export async function POST(request: NextRequest, props: { params: Promise<{ comm
     if (!decoded) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const commentId = parseInt(params.commentId);
-    const comment = await queryOne('SELECT id, user_id, is_deleted FROM comments WHERE id = ?', [
+    const comment = await queryOne('SELECT id, user_id, post_id, is_deleted FROM comments WHERE id = ?', [
       commentId,
     ]);
     if (!comment || comment.is_deleted) {
@@ -61,6 +61,7 @@ export async function POST(request: NextRequest, props: { params: Promise<{ comm
         recipientId: comment.user_id,
         actorId: decoded.id,
         type: 'comment_reaction',
+        postId: comment.post_id,
         commentId,
       }).catch(() => {});
     }
