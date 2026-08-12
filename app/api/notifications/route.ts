@@ -17,9 +17,18 @@ export async function GET(request: NextRequest) {
     const limit = parseInt(request.nextUrl.searchParams.get('limit') || '20');
     const unread = request.nextUrl.searchParams.get('unread') === 'true';
 
-    let sql = `SELECT n.*, u.username, u.display_name, u.avatar_url
+    // resolved_post_id backfills post_id from the comment for notification
+    // types (comment_reaction, reply, mention-on-a-comment) that only ever
+    // stored comment_id - the permalink page needs a post id to link to.
+    // circle_slug resolves circle_id -> slug for circle_invite/circle_post/
+    // circle_mention notifications.
+    let sql = `SELECT n.*, u.username, u.display_name, u.avatar_url,
+               COALESCE(n.post_id, c.post_id) AS resolved_post_id,
+               ci.slug AS circle_slug
                FROM notifications n
                JOIN users u ON n.actor_id = u.id
+               LEFT JOIN comments c ON c.id = n.comment_id
+               LEFT JOIN circles ci ON ci.id = n.circle_id
                WHERE n.recipient_id = ?`;
     const params: any[] = [decoded.id];
 
