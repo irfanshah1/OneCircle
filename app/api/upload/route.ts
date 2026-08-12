@@ -6,18 +6,18 @@ import crypto from 'crypto';
 
 const ALLOWED_TYPES = ['posts', 'stories', 'avatars', 'covers', 'messages', 'chat-backgrounds'];
 const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-// Voice messages and video attachments are only accepted for the
-// 'messages' upload type - keeps avatars/covers/posts image-only.
+const VIDEO_MIME = ['video/mp4', 'video/webm', 'video/quicktime'];
+// Voice messages and video attachments are only accepted for 'messages' and
+// 'posts' - keeps avatars/covers/stories image-only.
 const ALLOWED_MIME_MESSAGES = [
   ...ALLOWED_MIME,
-  'video/mp4',
-  'video/webm',
-  'video/quicktime',
+  ...VIDEO_MIME,
   'audio/webm',
   'audio/ogg',
   'audio/mpeg',
   'audio/mp4',
 ];
+const ALLOWED_MIME_POSTS = [...ALLOWED_MIME, ...VIDEO_MIME];
 const MAX_BYTES = 15 * 1024 * 1024; // 15MB
 const MAX_BYTES_VIDEO = 60 * 1024 * 1024; // 60MB for message video/voice
 
@@ -45,16 +45,21 @@ export async function POST(request: NextRequest) {
     if (!ALLOWED_TYPES.includes(type)) {
       return NextResponse.json({ error: 'Invalid upload type' }, { status: 400 });
     }
-    const allowedMime = type === 'messages' ? ALLOWED_MIME_MESSAGES : ALLOWED_MIME;
+    const allowedMime =
+      type === 'messages' ? ALLOWED_MIME_MESSAGES : type === 'posts' ? ALLOWED_MIME_POSTS : ALLOWED_MIME;
     if (!allowedMime.includes(file.type)) {
       return NextResponse.json(
-        { error: type === 'messages' ? 'Unsupported file type for chat' : 'Only JPEG, PNG, WEBP, or GIF images are allowed' },
+        {
+          error:
+            type === 'messages' || type === 'posts'
+              ? 'Unsupported file type - JPEG, PNG, WEBP, GIF images or MP4/WEBM/MOV video are allowed'
+              : 'Only JPEG, PNG, WEBP, or GIF images are allowed',
+        },
         { status: 400 }
       );
     }
-    const maxBytes = type === 'messages' && file.type !== 'image/gif' && !file.type.startsWith('image/')
-      ? MAX_BYTES_VIDEO
-      : MAX_BYTES;
+    const isVideo = VIDEO_MIME.includes(file.type);
+    const maxBytes = (type === 'messages' || type === 'posts') && isVideo ? MAX_BYTES_VIDEO : MAX_BYTES;
     if (file.size > maxBytes) {
       return NextResponse.json({ error: `File is too large (max ${Math.round(maxBytes / (1024 * 1024))}MB)` }, { status: 400 });
     }

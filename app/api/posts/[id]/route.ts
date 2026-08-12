@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 import { saveAudience, getAudience, canViewPost, AudienceType } from '@/lib/audience';
+import { notifyMentions } from '@/lib/notifications';
+import { invalidateFeedCaches } from '@/lib/feedQueries';
 
 const VALID_VISIBILITY: AudienceType[] = ['public', 'friends', 'only_me', 'specific', 'except'];
 
@@ -21,6 +23,7 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
       `SELECT p.id, p.uuid, p.user_id, p.body AS content, p.image_url AS media_url,
               p.post_type, p.visibility AS privacy, p.reaction_count AS likes_count,
               p.comment_count AS comments_count, p.share_count, p.shared_post_id,
+              p.link_url, p.link_title, p.link_description, p.link_image, p.link_site_name,
               p.is_edited, p.edited_at, p.is_deleted, p.created_at,
               u.username, u.display_name, u.avatar_url
        FROM posts p JOIN users u ON p.user_id = u.id WHERE p.id = ?`,
@@ -35,6 +38,9 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
     if (post.privacy === 'specific' || post.privacy === 'except') {
       post.audience = await getAudience(post.id);
     }
+    post.extra_media = await query('SELECT media_url, media_type FROM post_media WHERE post_id = ? ORDER BY position ASC', [
+      postId,
+    ]);
     return NextResponse.json(post);
   } catch (error) {
     console.error('Get post error:', error);
@@ -70,6 +76,16 @@ export async function PATCH(request: NextRequest, props: { params: Promise<{ id:
       updates.push('image_url = ?');
       values.push(body.mediaUrl || null);
     }
+    if ('linkUrl' in body) {
+      updates.push('link_url = ?', 'link_title = ?', 'link_description = ?', 'link_image = ?', 'link_site_name = ?');
+      values.push(
+        body.linkUrl || null,
+        body.linkTitle || null,
+        body.linkDescription || null,
+        body.linkImage || null,
+        body.linkSiteName || null
+      );
+    }
     let privacy: AudienceType | undefined;
     if (body.privacy && VALID_VISIBILITY.includes(body.privacy)) {
       privacy = body.privacy;
@@ -87,14 +103,31 @@ export async function PATCH(request: NextRequest, props: { params: Promise<{ id:
       }
     }
 
-    if (updates.length === 0 && !privacy) {
+    const editingMedia = Array.isArray(body.extraMedia);
+    if (updates.length === 0 && !privacy && !editingMedia) {
       return NextResponse.json({ error: 'Nothing to update' }, { status: 400 });
     }
 
-    updates.push('is_edited = 1', 'edited_at = NOW()');
-    values.push(postId);
+    if (updates.length > 0) {
+      updates.push('is_edited = 1', 'edited_at = NOW()');
+      values.push(postId);
+      await query(`UPDATE posts SET ${updates.join(', ')} WHERE id = ?`, values);
+    }
 
-    await query(`UPDATE posts SET ${updates.join(', ')} WHERE id = ?`, values);
+    if (editingMedia) {
+      await query('DELETE FROM post_media WHERE post_id = ?', [postId]);
+      const extraMedia = body.extraMedia as { url: string; type?: string }[];
+      for (let i = 0; i < extraMedia.length; i++) {
+        await query('INSERT INTO post_media (post_id, media_url, media_type, position) VALUES (?, ?, ?, ?)', [
+          postId,
+          extraMedia[i].url,
+          extraMedia[i].type || 'image',
+          i,
+        ]);
+      }
+      const postType = extraMedia.length > 1 ? 'album' : extraMedia.length === 1 ? (extraMedia[0].type === 'video' ? 'video' : 'photo') : undefined;
+      if (postType) await query('UPDATE posts SET post_type = ? WHERE id = ?', [postType, postId]);
+    }
 
     if (privacy) {
       await saveAudience(postId, {
@@ -103,6 +136,11 @@ export async function PATCH(request: NextRequest, props: { params: Promise<{ id:
         listIds: body.audienceListIds,
       });
     }
+
+    if (typeof body.content === 'string' && body.content.trim()) {
+      notifyMentions({ text: body.content, actorId: decoded.id, type: 'mention', postId }).catch(() => {});
+    }
+    invalidateFeedCaches();
 
     return NextResponse.json({ message: 'Post updated successfully' });
   } catch (error) {

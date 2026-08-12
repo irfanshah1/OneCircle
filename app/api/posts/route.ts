@@ -36,8 +36,20 @@ export async function POST(request: NextRequest) {
     if (!decoded) return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
 
     const body = await request.json();
-    const { content, mediaUrl, extraMedia, audienceUserIds, audienceListIds, sharePostId, shareCaption } =
-      body;
+    const {
+      content,
+      mediaUrl,
+      extraMedia,
+      audienceUserIds,
+      audienceListIds,
+      sharePostId,
+      shareCaption,
+      linkUrl,
+      linkTitle,
+      linkDescription,
+      linkImage,
+      linkSiteName,
+    } = body;
     let privacy: AudienceType = VALID_VISIBILITY.includes(body.privacy) ? body.privacy : 'public';
 
     // --- Share flow: create a lightweight "share" post pointing at the original ---
@@ -90,12 +102,36 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const postType = extraMedia?.length ? 'album' : mediaUrl ? 'photo' : 'text';
+    const mediaCount = (extraMedia?.length || 0) + (mediaUrl ? 1 : 0);
+    const singleType =
+      extraMedia?.length === 1 ? extraMedia[0].type : mediaUrl && !extraMedia?.length ? 'image' : null;
+    const postType =
+      mediaCount > 1
+        ? 'album'
+        : mediaCount === 1
+        ? singleType === 'video'
+          ? 'video'
+          : 'photo'
+        : linkUrl
+        ? 'link'
+        : 'text';
 
     const result = await query(
-      `INSERT INTO posts (user_id, body, image_url, post_type, visibility)
-       VALUES (?, ?, ?, ?, ?)`,
-      [decoded.id, content || null, mediaUrl || null, postType, privacy]
+      `INSERT INTO posts
+         (user_id, body, image_url, post_type, visibility, link_url, link_title, link_description, link_image, link_site_name)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        decoded.id,
+        content || null,
+        mediaUrl || null,
+        postType,
+        privacy,
+        linkUrl || null,
+        linkTitle || null,
+        linkDescription || null,
+        linkImage || null,
+        linkSiteName || null,
+      ]
     );
     const postId = (result as any).insertId;
 
