@@ -16,11 +16,16 @@ export async function GET(request: NextRequest) {
     const user = await queryOne(
       `SELECT id, username, display_name, email, avatar_url, avatar_position_x,
               avatar_position_y, bio, is_verified, two_factor_enabled, role,
-              email_verified_at
+              email_verified_at, messaging_restricted_until
        FROM users WHERE id = ?`,
       [decoded.id]
     );
     if (!user) return NextResponse.json({ error: 'User not found' }, { status: 404 });
+
+    const restrictedUntil =
+      user.messaging_restricted_until && new Date(user.messaging_restricted_until) > new Date()
+        ? user.messaging_restricted_until
+        : null;
 
     return NextResponse.json({
       user: {
@@ -36,6 +41,11 @@ export async function GET(request: NextRequest) {
         twoFactorEnabled: !!user.two_factor_enabled,
         role: user.role || 'user',
         emailVerified: !!user.email_verified_at,
+        // Set only while an admin-imposed OneChat restriction is still
+        // active (see app/api/admin/reports/[id]/action/route.ts). Lets the
+        // chat composer show a banner up front instead of the person only
+        // finding out when a send silently fails.
+        messagingRestrictedUntil: restrictedUntil,
       },
     });
   } catch (error: any) {
