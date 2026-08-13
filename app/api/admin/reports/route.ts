@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne, queryUnprepared } from '@/lib/db';
 import { requireAdmin } from '@/lib/adminAuth';
+import { ensurePostPublicId } from '@/lib/posts';
 
 const STATUSES = ['pending', 'reviewed', 'resolved', 'dismissed'];
 
@@ -35,18 +36,40 @@ export async function GET(request: NextRequest) {
     // paginated admin listing.
     const rows = await queryUnprepared(
       `SELECT r.id, r.target_type, r.target_id, r.reason, r.details, r.status,
-              r.admin_note, r.reviewed_at, r.created_at,
+              r.admin_note, r.action_taken, r.reviewed_at, r.created_at,
               reporter.id as reporter_id, reporter.username as reporter_username,
               reporter.display_name as reporter_display_name, reporter.avatar_url as reporter_avatar_url,
-              reviewer.username as reviewer_username
+              reviewer.username as reviewer_username,
+              -- post reports: the post's hex public id + whether it's already gone
+              p.public_id as post_public_id, p.is_deleted as post_is_deleted,
+              p.body as post_body, p.user_id as post_owner_id,
+              powner.username as post_owner_username, powner.display_name as post_owner_display_name,
+              -- message reports: enough context to review without a "view" link,
+              -- since a single message isn't its own routable page
+              m.body as message_body, m.message_type as message_type, m.is_deleted as message_is_deleted,
+              m.sender_id as message_sender_id, msender.username as message_sender_username,
+              msender.display_name as message_sender_display_name, c.public_id as conversation_public_id
        FROM reports r
        JOIN users reporter ON reporter.id = r.reporter_id
        LEFT JOIN users reviewer ON reviewer.id = r.reviewed_by
+       LEFT JOIN posts p ON r.target_type = 'post' AND p.id = r.target_id
+       LEFT JOIN users powner ON powner.id = p.user_id
+       LEFT JOIN messages m ON r.target_type = 'message' AND m.id = r.target_id
+       LEFT JOIN users msender ON msender.id = m.sender_id
+       LEFT JOIN conversations c ON c.id = m.conversation_id
        ${whereSql}
        ORDER BY (r.status = 'pending') DESC, r.created_at DESC
        LIMIT ? OFFSET ?`,
       [...params, limit, offset]
     );
+
+    // Legacy posts predating the public_id column: backfill on first sight
+    // so the "View post" link always has one to point at.
+    for (const row of rows as any[]) {
+      if (row.target_type === 'post' && row.post_owner_id && !row.post_public_id) {
+        row.post_public_id = await ensurePostPublicId(row.target_id);
+      }
+    }
 
     const countRow = await queryOne(
       `SELECT COUNT(*) as cnt FROM reports r ${whereSql}`,
