@@ -14,6 +14,8 @@ export interface User {
   bio?: string | null;
   isVerified?: boolean;
   twoFactorEnabled?: boolean;
+  role?: 'user' | 'moderator' | 'admin';
+  emailVerified?: boolean;
 }
 
 // The session itself lives in an httpOnly cookie set by /api/auth/login,

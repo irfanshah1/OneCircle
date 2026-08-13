@@ -19,6 +19,8 @@ interface LoginUser {
   avatar_position_y: number;
   bio: string | null;
   is_verified: number | boolean;
+  role?: 'user' | 'moderator' | 'admin';
+  email_verified_at?: string | null;
 }
 
 // Used by both the plain-password login route and the 2FA-verify route so
@@ -29,7 +31,9 @@ export async function completeLogin(user: LoginUser, request: NextRequest): Prom
 
   const deviceSecret = generateDeviceSecret();
   const deviceSecretHash = hashDeviceSecret(deviceSecret);
-  const token = generateToken(user.id, user.email, user.username, deviceSecretHash);
+  const role = user.role || 'user';
+  const emailVerified = !!user.email_verified_at;
+  const token = generateToken(user.id, user.email, user.username, deviceSecretHash, role, emailVerified);
 
   const userAgent = request.headers.get('user-agent');
   const ipAddress =
@@ -50,6 +54,8 @@ export async function completeLogin(user: LoginUser, request: NextRequest): Prom
       avatarPositionY: user.avatar_position_y,
       bio: user.bio,
       isVerified: !!user.is_verified,
+      emailVerified,
+      role,
     },
   });
   setSessionCookie(response, token);

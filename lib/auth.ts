@@ -85,6 +85,14 @@ export interface DecodedToken {
   email: string;
   username: string;
   dsh: string;
+  // Snapshotted at login/register time so middleware (Edge runtime, no DB
+  // access) can gate routes on role/verification without a query. Both go
+  // stale if changed mid-session - anywhere that changes them (email
+  // verification, an admin promoting/demoting a role) re-issues a fresh
+  // token via completeLogin-style cookie replacement instead of relying on
+  // the old one to update itself.
+  role: 'user' | 'moderator' | 'admin';
+  ev: boolean;
   iat: number;
   exp: number;
 }
@@ -104,10 +112,12 @@ export function generateToken(
   userId: number,
   email: string,
   username: string,
-  deviceSecretHash: string
+  deviceSecretHash: string,
+  role: 'user' | 'moderator' | 'admin' = 'user',
+  emailVerified: boolean = false
 ): string {
   return jwt.sign(
-    { id: userId, email, username, dsh: deviceSecretHash },
+    { id: userId, email, username, dsh: deviceSecretHash, role, ev: emailVerified },
     JWT_SECRET,
     { expiresIn: '7d' }
   );
@@ -136,7 +146,7 @@ export async function getUserByIdentifier(identifier: string) {
   return queryOne(
     `SELECT id, username, display_name, email, password_hash, status,
             avatar_url, avatar_position_x, avatar_position_y, bio, is_verified,
-            two_factor_enabled
+            two_factor_enabled, role, email_verified_at
      FROM users WHERE email = ? OR username = ?`,
     [identifier, identifier]
   );
