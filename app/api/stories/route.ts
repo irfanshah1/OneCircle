@@ -9,7 +9,9 @@ export async function GET(request: NextRequest) {
     const decoded = token ? verifyToken(token) : null;
     const viewerId = decoded?.id ?? 0;
 
-    // Only stories that haven't expired yet (old site: 24h expiry), newest first.
+    // Only stories that haven't expired yet (old site: 24h expiry), and only
+    // from the viewer themself or an accepted friend - friend_requests is
+    // bidirectional (sender/recipient), so check both directions.
     const stories = await query(
       `SELECT s.id, s.user_id, s.media_url, s.caption, s.view_count, s.expires_at,
               s.created_at, u.username, u.display_name, u.avatar_url,
@@ -19,8 +21,19 @@ export async function GET(request: NextRequest) {
        FROM stories s
        JOIN users u ON s.user_id = u.id
        WHERE s.expires_at > NOW()
+         AND (
+           s.user_id = ?
+           OR EXISTS(
+             SELECT 1 FROM friend_requests fr
+             WHERE fr.status = 'accepted'
+               AND (
+                 (fr.sender_id = ? AND fr.recipient_id = s.user_id)
+                 OR (fr.recipient_id = ? AND fr.sender_id = s.user_id)
+               )
+           )
+         )
        ORDER BY s.created_at DESC`,
-      [viewerId]
+      [viewerId, viewerId, viewerId, viewerId]
     );
 
     // Group into one "tray item" per user (matches the old story-tray.php partial)
