@@ -83,6 +83,20 @@ export async function getVerificationById(id: string): Promise<EmailVerification
   return queryOne(`SELECT * FROM email_verifications WHERE id = ?`, [id]);
 }
 
+// Typing the 6-digit code by hand (as opposed to clicking the emailed link)
+// never puts an `rid` in the URL, so the client has no verification-row id
+// to submit alongside the code. Fall back to whichever still-open row is
+// newest for this user - there's normally exactly one, and a resend simply
+// makes an older one lose this "latest" race, which is the right behavior.
+export async function getLatestOpenVerification(userId: number): Promise<EmailVerificationRow | null> {
+  return queryOne(
+    `SELECT * FROM email_verifications
+     WHERE user_id = ? AND used_at IS NULL
+     ORDER BY created_at DESC LIMIT 1`,
+    [userId]
+  );
+}
+
 type CheckResult =
   | { ok: true; row: EmailVerificationRow }
   | { ok: false; reason: 'not_found' | 'expired' | 'used' | 'locked' };
@@ -108,6 +122,27 @@ async function markVerified(id: string, userId: number) {
   );
 }
 
+async function compareCodeAndMark(
+  row: EmailVerificationRow,
+  code: string
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const matches = await bcryptjs.compare(code, row.code_hash);
+  if (!matches) {
+    const attempts = row.failed_attempts + 1;
+    const shouldLock = attempts >= MAX_CODE_ATTEMPTS;
+    await query(
+      `UPDATE email_verifications
+       SET failed_attempts = ?, locked_until = ${shouldLock ? 'NOW() + INTERVAL ? MINUTE' : 'locked_until'}
+       WHERE id = ?`,
+      shouldLock ? [attempts, LOCKOUT_MINUTES, row.id] : [attempts, row.id]
+    );
+    return { ok: false, reason: shouldLock ? 'locked' : 'invalid_code' };
+  }
+
+  await markVerified(row.id, row.user_id);
+  return { ok: true };
+}
+
 export async function verifyByCode(
   id: string,
   userId: number,
@@ -118,21 +153,21 @@ export async function verifyByCode(
   if (!check.ok) return { ok: false, reason: check.reason };
   if (check.row.user_id !== userId) return { ok: false, reason: 'not_found' };
 
-  const matches = await bcryptjs.compare(code, check.row.code_hash);
-  if (!matches) {
-    const attempts = check.row.failed_attempts + 1;
-    const shouldLock = attempts >= MAX_CODE_ATTEMPTS;
-    await query(
-      `UPDATE email_verifications
-       SET failed_attempts = ?, locked_until = ${shouldLock ? 'NOW() + INTERVAL ? MINUTE' : 'locked_until'}
-       WHERE id = ?`,
-      shouldLock ? [attempts, LOCKOUT_MINUTES, id] : [attempts, id]
-    );
-    return { ok: false, reason: shouldLock ? 'locked' : 'invalid_code' };
-  }
+  return compareCodeAndMark(check.row, code);
+}
 
-  await markVerified(id, userId);
-  return { ok: true };
+// Used when the client has no `rid` (typed the code by hand instead of
+// clicking the emailed link) - resolves the row from the logged-in user
+// instead of requiring the client to already know its id.
+export async function verifyLatestCodeForUser(
+  userId: number,
+  code: string
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const row = await getLatestOpenVerification(userId);
+  const check = baseChecks(row);
+  if (!check.ok) return { ok: false, reason: check.reason };
+
+  return compareCodeAndMark(check.row, code);
 }
 
 export async function verifyByLinkToken(
