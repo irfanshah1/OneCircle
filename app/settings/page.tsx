@@ -3,12 +3,13 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { User as UserIcon, ShieldCheck, Check, Loader2, Monitor, LogOut, Copy, ShieldOff, Smartphone, Ban, MessageCircleOff } from 'lucide-react';
+import { User as UserIcon, ShieldCheck, Check, Loader2, Monitor, LogOut, Copy, ShieldOff, Smartphone, Ban, MessageCircleOff, BadgeCheck } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { Header } from '@/components/Header';
 import { formatLastActive } from '@/lib/activeStatus';
+import { VerificationTab } from '@/components/settings/VerificationTab';
 
-type Tab = 'profile' | 'security' | 'blocked';
+type Tab = 'profile' | 'security' | 'blocked' | 'verification';
 
 interface UserDetails {
   workplace: string | null;
@@ -251,6 +252,7 @@ export default function SettingsPage() {
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'profile', label: 'Profile & Personal Details', icon: <UserIcon size={18} /> },
     { id: 'security', label: 'Password & Security', icon: <ShieldCheck size={18} /> },
+    { id: 'verification', label: 'Verification', icon: <BadgeCheck size={18} /> },
     { id: 'blocked', label: 'Blocked Users', icon: <Ban size={18} /> },
   ];
 
@@ -288,6 +290,7 @@ export default function SettingsPage() {
           <div>
             {tab === 'profile' && <ProfileTab userId={user.id} onSaved={refreshUser} />}
             {tab === 'security' && <SecurityTab />}
+            {tab === 'verification' && <VerificationTab />}
             {tab === 'blocked' && <BlockedUsersTab />}
           </div>
         </div>
