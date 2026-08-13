@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Loader2, ExternalLink, Flag } from 'lucide-react';
 
@@ -41,7 +41,7 @@ function reasonLabel(reason: string) {
   return reason.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 }
 
-export default function AdminReportsPage() {
+function AdminReportsPageInner() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const status = searchParams.get('status') || 'pending';
@@ -209,5 +209,17 @@ export default function AdminReportsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+// useSearchParams() opts the component that calls it out of static
+// rendering unless it's wrapped in Suspense - without this boundary,
+// `next build` fails to prerender /admin/reports entirely, which breaks
+// the whole page (data never loads, status tabs never respond to clicks).
+export default function AdminReportsPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminReportsPageInner />
+    </Suspense>
   );
 }

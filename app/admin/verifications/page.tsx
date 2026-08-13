@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Loader2, BadgeCheck, ExternalLink } from 'lucide-react';
 
@@ -39,7 +39,7 @@ const DOC_LABELS: Record<DocumentType, string> = {
   driving_license: 'Driving License',
 };
 
-export default function AdminVerificationsPage() {
+function AdminVerificationsPageInner() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const status = searchParams.get('status') || 'pending';
@@ -251,5 +251,17 @@ export default function AdminVerificationsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+// useSearchParams() opts the component that calls it out of static
+// rendering unless it's wrapped in Suspense - without this boundary,
+// `next build` fails to prerender /admin/verifications entirely, which
+// breaks the whole page (data never loads, status tabs never respond).
+export default function AdminVerificationsPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminVerificationsPageInner />
+    </Suspense>
   );
 }
