@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { MessageCircle, Share2, MoreVertical, Globe, Users, Lock, UserCheck, UserX } from 'lucide-react';
+import { ReportModal } from './ReportModal';
 import { ReactionPicker, ReactionSummary } from './ReactionPicker';
 import { CommentThread, CommentNode } from './CommentThread';
 import { AudienceSelector, AudienceValue, audienceLabel } from './AudienceSelector';
@@ -93,6 +94,7 @@ export function Post({
   highlightCommentId = null,
 }: PostProps) {
   const [showOptions, setShowOptions] = useState(false);
+  const [showReport, setShowReport] = useState(false);
   const [showComments, setShowComments] = useState(initialShowComments);
   const [comments, setComments] = useState<CommentNode[]>([]);
   const [loadingComments, setLoadingComments] = useState(false);
@@ -274,11 +276,25 @@ export function Post({
                 </>
               )}
               <button className="block w-full text-left px-4 py-2 text-gray-700 hover:bg-gray-100">Save</button>
-              <button className="block w-full text-left px-4 py-2 text-gray-700 hover:bg-gray-100">Report</button>
+              {!isOwner && (
+                <button
+                  onClick={() => {
+                    setShowReport(true);
+                    setShowOptions(false);
+                  }}
+                  className="block w-full text-left px-4 py-2 text-gray-700 hover:bg-gray-100"
+                >
+                  Report
+                </button>
+              )}
             </div>
           )}
         </button>
       </div>
+
+      {showReport && (
+        <ReportModal targetType="post" targetId={id} onClose={() => setShowReport(false)} />
+      )}
 
       {/* Edit mode */}
       {editing ? (

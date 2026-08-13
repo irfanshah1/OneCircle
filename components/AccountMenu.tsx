@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { Settings, HelpCircle, Moon, Sun, MessageSquareWarning, LogOut } from 'lucide-react';
+import { Settings, HelpCircle, Moon, Sun, MessageSquareWarning, LogOut, ShieldCheck } from 'lucide-react';
 import type { User } from '@/hooks/useAuth';
 import { useTheme } from '@/hooks/useTheme';
 
@@ -68,6 +68,24 @@ export function AccountMenu({ user, open, onClose, onLogout, placement = 'header
       </Link>
 
       <div className="my-2 border-t" style={{ borderColor: 'var(--oc-line)' }} />
+
+      {user.role === 'admin' && (
+        <Link
+          href="/admin"
+          onClick={onClose}
+          className={itemClass}
+          style={{ color: 'var(--oc-ink)' }}
+          role="menuitem"
+        >
+          <span
+            className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+            style={{ background: 'var(--oc-line)' }}
+          >
+            <ShieldCheck size={18} />
+          </span>
+          Admin panel
+        </Link>
+      )}
 
       <Link
         href="/settings"
