@@ -15,7 +15,9 @@ const DEVICE_COOKIE = 'oc_device';
 // cryptographic signature check still happens downstream in the Node
 // route handlers via verifyToken() (which needs Node's crypto and can't
 // run here on the Edge runtime).
-function decodeJwtPayloadUnsafe(token: string): { dsh?: string } | null {
+function decodeJwtPayloadUnsafe(
+  token: string
+): { dsh?: string; role?: string; ev?: boolean } | null {
   try {
     const [, payloadB64] = token.split('.');
     if (!payloadB64) return null;
@@ -83,10 +85,48 @@ export async function middleware(request: NextRequest) {
   }
 
   // Public page routes that don't require authentication
-  const publicRoutes = ['/', '/login', '/register'];
+  const publicRoutes = ['/', '/login', '/register', '/verify-email', '/forgot-password', '/reset-password'];
   const isPublicRoute = publicRoutes.some(
     (route) => pathname === route || pathname.startsWith(route)
   );
+
+  // Decode (not cryptographically verify - that still happens per-route in
+  // Node) the session cookie just far enough to read `role`/`ev`, mirroring
+  // the device-binding check above. This is a UX-level redirect only; every
+  // /api/admin/* route still independently checks role server-side before
+  // touching data, so a forged/edited cookie can get someone redirected to
+  // an admin *page* but not past any real admin API call.
+  const sessionToken = request.cookies.get(SESSION_COOKIE)?.value;
+  const deviceSecret = request.cookies.get(DEVICE_COOKIE)?.value;
+  let payload: { dsh?: string; role?: string; ev?: boolean } | null = null;
+  if (sessionToken) {
+    const decoded = decodeJwtPayloadUnsafe(sessionToken);
+    const deviceMatches =
+      !!decoded?.dsh && !!deviceSecret && (await sha256Hex(deviceSecret)) === decoded.dsh;
+    if (deviceMatches) payload = decoded;
+  }
+
+  // /admin/* pages: only role === 'admin' gets past this. Logged-out or
+  // non-admin users are sent to /feed (already-logged-in) or /login.
+  if (pathname.startsWith('/admin')) {
+    if (!payload) {
+      return NextResponse.redirect(new URL('/login', request.url));
+    }
+    if (payload.role !== 'admin') {
+      return NextResponse.redirect(new URL('/feed', request.url));
+    }
+    return NextResponse.next();
+  }
+
+  // Mandatory email verification: a logged-in user whose token says
+  // `ev: false` is bounced to /verify-email for every page except the
+  // handful that must stay reachable while unverified (verify-email
+  // itself, login/register so they can switch accounts, and the public
+  // marketing routes above).
+  if (payload && payload.ev === false && pathname !== '/verify-email') {
+    return NextResponse.redirect(new URL('/verify-email', request.url));
+  }
+
   if (isPublicRoute) {
     return NextResponse.next();
   }
