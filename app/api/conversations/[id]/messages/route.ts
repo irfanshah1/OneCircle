@@ -125,6 +125,25 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (auth instanceof NextResponse) return auth;
   const decoded = auth;
 
+  // A moderator can restrict a user from OneChat for a period (e.g. after a
+  // valid message report) via messaging_restricted_until - block sends
+  // here rather than at the door, since the restriction can start mid-session.
+  const restriction = await queryOne(
+    `SELECT messaging_restricted_until FROM users WHERE id = ?`,
+    [decoded.id]
+  );
+  if (restriction?.messaging_restricted_until && new Date(restriction.messaging_restricted_until) > new Date()) {
+    return NextResponse.json(
+      {
+        error: `You're temporarily restricted from sending messages until ${new Date(
+          restriction.messaging_restricted_until
+        ).toLocaleString()} due to a reported violation.`,
+        restrictedUntil: restriction.messaging_restricted_until,
+      },
+      { status: 403 }
+    );
+  }
+
   const conversationId = await getConversationIdByPublicId((await params).id);
   if (!conversationId) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
   const me = await assertParticipant(conversationId, decoded.id);
