@@ -21,7 +21,8 @@ export async function POST(request: NextRequest) {
 
     const user = await queryOne(
       `SELECT id, username, display_name, email, avatar_url, avatar_position_x, avatar_position_y,
-              bio, is_verified, status, two_factor_secret, two_factor_backup_codes
+              bio, is_verified, status, two_factor_secret, two_factor_backup_codes,
+              role, email_verified_at
        FROM users WHERE id = ?`,
       [decoded.id]
     );
