@@ -23,6 +23,7 @@ interface ReportRow {
   post_public_id: string | null;
   post_is_deleted: number | null;
   post_body: string | null;
+  post_image_url: string | null;
   post_owner_id: number | null;
   post_owner_username: string | null;
   post_owner_display_name: string | null;
@@ -33,6 +34,23 @@ interface ReportRow {
   message_sender_username: string | null;
   message_sender_display_name: string | null;
   conversation_public_id: string | null;
+  comment_body: string | null;
+  comment_is_deleted: number | null;
+  comment_post_id: number | null;
+  comment_owner_id: number | null;
+  comment_owner_username: string | null;
+  comment_owner_display_name: string | null;
+  comment_post_public_id: string | null;
+  reported_username: string | null;
+  reported_display_name: string | null;
+  reported_avatar_url: string | null;
+  reported_user_status: string | null;
+  circle_name: string | null;
+  circle_slug: string | null;
+  circle_is_deleted: number | null;
+  circle_owner_id: number | null;
+  circle_owner_username: string | null;
+  circle_owner_display_name: string | null;
 }
 
 const STATUS_FILTERS = ['pending', 'reviewed', 'resolved', 'dismissed'] as const;
@@ -151,7 +169,29 @@ function AdminReportsPageInner() {
       ) : (
         <div className="space-y-3">
           {reports.map((r) => {
-            const postLink = r.target_type === 'post' && r.post_public_id ? `/post/${r.post_public_id}` : null;
+            const postLink =
+              r.target_type === 'post' && r.post_public_id
+                ? `/post/${r.post_public_id}`
+                : r.target_type === 'comment' && r.comment_post_public_id
+                ? `/post/${r.comment_post_public_id}`
+                : null;
+            const profileLink =
+              r.target_type === 'user' && r.reported_username ? `/profile/${r.reported_username}` : null;
+            const circleLink = r.target_type === 'circle' && r.circle_slug ? `/circles/${r.circle_slug}` : null;
+            const viewLink = postLink || profileLink || circleLink;
+            const viewLabel = postLink ? 'View post' : profileLink ? 'View profile' : circleLink ? 'View circle' : 'View';
+            // The action route (app/api/admin/reports/[id]/action/route.ts)
+            // has real moderation logic for all five target types now -
+            // post/message/comment/user/circle all get the Valid/Not-valid
+            // buttons instead of the status-only Mark-reviewed/Dismiss pair.
+            const actionable = ['post', 'message', 'comment', 'user', 'circle'].includes(r.target_type);
+            const actionTitle: Record<string, string> = {
+              post: 'Removes the post and notifies both users',
+              message: 'Restricts the sender from OneChat for 2 days and notifies both users',
+              comment: 'Removes the comment and notifies both users',
+              user: 'Suspends the account and notifies both users',
+              circle: 'Removes the circle and notifies the owner and reporter',
+            };
             const closed = r.status === 'resolved' || r.status === 'dismissed';
             return (
               <div key={r.id} className="oc-card p-4">
@@ -182,19 +222,95 @@ function AdminReportsPageInner() {
                 {r.details && <p className="text-sm oc-muted mb-2">{r.details}</p>}
 
                 {r.target_type === 'post' && (
+                  <div className="text-xs rounded-lg p-2.5 mb-2 flex gap-2.5" style={{ background: 'var(--oc-line)' }}>
+                    {r.post_image_url && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={r.post_image_url}
+                        alt=""
+                        className="w-14 h-14 rounded-md object-cover shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      {r.post_owner_username ? (
+                        <>
+                          <span className="font-medium" style={{ color: 'var(--oc-ink)' }}>
+                            @{r.post_owner_username}
+                          </span>{' '}
+                          <span className="oc-muted">
+                            {r.post_is_deleted ? '(already removed)' : ''}
+                          </span>
+                          {r.post_body && <p className="oc-muted mt-1 line-clamp-3">{r.post_body}</p>}
+                        </>
+                      ) : (
+                        <span className="oc-muted">This post no longer exists.</span>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {r.target_type === 'comment' && (
                   <div className="text-xs rounded-lg p-2.5 mb-2" style={{ background: 'var(--oc-line)' }}>
-                    {r.post_owner_username ? (
+                    {r.comment_owner_username ? (
                       <>
                         <span className="font-medium" style={{ color: 'var(--oc-ink)' }}>
-                          @{r.post_owner_username}
+                          @{r.comment_owner_username}
                         </span>{' '}
                         <span className="oc-muted">
-                          {r.post_is_deleted ? '(already removed)' : ''}
+                          {r.comment_is_deleted ? '(already removed)' : ''}
                         </span>
-                        {r.post_body && <p className="oc-muted mt-1 line-clamp-3">{r.post_body}</p>}
+                        {r.comment_body && <p className="oc-muted mt-1 line-clamp-3">"{r.comment_body}"</p>}
                       </>
                     ) : (
-                      <span className="oc-muted">This post no longer exists.</span>
+                      <span className="oc-muted">This comment no longer exists.</span>
+                    )}
+                  </div>
+                )}
+
+                {r.target_type === 'user' && (
+                  <div className="text-xs rounded-lg p-2.5 mb-2 flex items-center gap-2.5" style={{ background: 'var(--oc-line)' }}>
+                    {r.reported_username ? (
+                      <>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={r.reported_avatar_url || '/placeholder-user.svg'}
+                          alt=""
+                          className="w-8 h-8 rounded-full object-cover shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <span className="font-medium" style={{ color: 'var(--oc-ink)' }}>
+                            {r.reported_display_name}
+                          </span>{' '}
+                          <span className="oc-muted">@{r.reported_username}</span>
+                          {r.reported_user_status && r.reported_user_status !== 'active' && (
+                            <span className="oc-muted"> · account {r.reported_user_status}</span>
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <span className="oc-muted">This user no longer exists.</span>
+                    )}
+                  </div>
+                )}
+
+                {r.target_type === 'circle' && (
+                  <div className="text-xs rounded-lg p-2.5 mb-2" style={{ background: 'var(--oc-line)' }}>
+                    {r.circle_name ? (
+                      <>
+                        <span className="font-medium" style={{ color: 'var(--oc-ink)' }}>
+                          {r.circle_name}
+                        </span>{' '}
+                        <span className="oc-muted">
+                          {r.circle_is_deleted ? '(already removed)' : ''}
+                        </span>
+                        {r.circle_owner_username && (
+                          <p className="oc-muted mt-1">
+                            Owned by <span style={{ color: 'var(--oc-ink)' }}>@{r.circle_owner_username}</span>
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <span className="oc-muted">This circle no longer exists.</span>
                     )}
                   </div>
                 )}
@@ -237,24 +353,20 @@ function AdminReportsPageInner() {
                 </p>
 
                 <div className="flex flex-wrap gap-2">
-                  {postLink && (
-                    <a href={postLink} target="_blank" rel="noreferrer" className="oc-btn-ghost text-xs flex items-center gap-1">
+                  {viewLink && (
+                    <a href={viewLink} target="_blank" rel="noreferrer" className="oc-btn-ghost text-xs flex items-center gap-1">
                       <ExternalLink size={12} />
-                      View post
+                      {viewLabel}
                     </a>
                   )}
-                  {!closed && (r.target_type === 'post' || r.target_type === 'message') && (
+                  {!closed && actionable && (
                     <>
                       <button
                         onClick={() => takeAction(r.id, true)}
                         disabled={busyId === r.id}
                         className="text-xs px-3 py-1.5 rounded-full flex items-center gap-1 font-semibold"
                         style={{ background: '#E6484B', color: '#fff' }}
-                        title={
-                          r.target_type === 'post'
-                            ? 'Removes the post and notifies both users'
-                            : 'Restricts the sender from OneChat for 2 days and notifies both users'
-                        }
+                        title={actionTitle[r.target_type]}
                       >
                         <ShieldCheck size={12} />
                         Valid — take action
@@ -269,7 +381,7 @@ function AdminReportsPageInner() {
                       </button>
                     </>
                   )}
-                  {!closed && r.target_type !== 'post' && r.target_type !== 'message' && (
+                  {!closed && !actionable && (
                     <>
                       {r.status === 'pending' && (
                         <button
