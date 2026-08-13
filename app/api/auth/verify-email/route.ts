@@ -12,7 +12,7 @@ import {
 import { sendMail } from '@/lib/mailer';
 import { verifyEmailEmail } from '@/lib/emailTemplates';
 
-const APP_URL = process.env.APP_URL || 'https://onecircle-mu.vercel.app';
+const APP_URL = process.env.APP_URL || 'https://onecircle.dev';
 
 const REASON_MESSAGES: Record<string, string> = {
   not_found: 'This verification link is invalid. Please request a new one.',
