@@ -4,6 +4,7 @@ import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 import { saveAudience, getAudience, canViewPost, AudienceType } from '@/lib/audience';
 import { notifyMentions, notifyCircleMentions, notifyTaggedUsers } from '@/lib/notifications';
 import { invalidateFeedCaches } from '@/lib/feedQueries';
+import { resolvePostId, ensurePostPublicId } from '@/lib/posts';
 
 const VALID_VISIBILITY: AudienceType[] = ['public', 'friends', 'only_me', 'specific', 'except'];
 
@@ -15,12 +16,13 @@ function auth(request: NextRequest) {
 export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   try {
-    const postId = parseInt(params.id);
+    const postId = await resolvePostId(params.id);
+    if (!postId) return NextResponse.json({ error: 'Post not found' }, { status: 404 });
     const decoded = auth(request);
     const viewerId = decoded?.id ?? 0;
 
     const post = await queryOne(
-      `SELECT p.id, p.uuid, p.user_id, p.body AS content, p.image_url AS media_url,
+      `SELECT p.id, p.uuid, p.public_id, p.user_id, p.body AS content, p.image_url AS media_url,
               p.post_type, p.visibility AS privacy, p.reaction_count AS likes_count,
               p.comment_count AS comments_count, p.share_count, p.shared_post_id,
               p.link_url, p.link_title, p.link_description, p.link_image, p.link_site_name,
@@ -32,7 +34,17 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
     if (!post || post.is_deleted) {
       return NextResponse.json({ error: 'Post not found' }, { status: 404 });
     }
-    if (!(await canViewPost(viewerId, post.user_id, post.id, post.privacy))) {
+    if (!post.public_id) post.public_id = await ensurePostPublicId(post.id);
+
+    // Admins reviewing a reported post need to be able to open it even
+    // when it's friends-only/private/audience-limited - the report queue
+    // is the one legitimate reason to bypass normal visibility here.
+    let isAdminViewer = false;
+    if (viewerId) {
+      const viewer = await queryOne(`SELECT role FROM users WHERE id = ?`, [viewerId]);
+      isAdminViewer = viewer?.role === 'admin';
+    }
+    if (!isAdminViewer && !(await canViewPost(viewerId, post.user_id, post.id, post.privacy))) {
       return NextResponse.json({ error: 'Not allowed to view this post' }, { status: 403 });
     }
     if (post.privacy === 'specific' || post.privacy === 'except') {
@@ -71,7 +83,8 @@ export async function PATCH(request: NextRequest, props: { params: Promise<{ id:
     const decoded = auth(request);
     if (!decoded) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const postId = parseInt(params.id);
+    const postId = await resolvePostId(params.id);
+    if (!postId) return NextResponse.json({ error: 'Post not found' }, { status: 404 });
     const post = await queryOne('SELECT id, user_id, is_deleted FROM posts WHERE id = ?', [postId]);
     if (!post || post.is_deleted) {
       return NextResponse.json({ error: 'Post not found' }, { status: 404 });
@@ -196,7 +209,8 @@ export async function DELETE(request: NextRequest, props: { params: Promise<{ id
     const decoded = auth(request);
     if (!decoded) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const postId = parseInt(params.id);
+    const postId = await resolvePostId(params.id);
+    if (!postId) return NextResponse.json({ error: 'Post not found' }, { status: 404 });
     const post = await queryOne('SELECT id, user_id FROM posts WHERE id = ?', [postId]);
     if (!post) return NextResponse.json({ error: 'Post not found' }, { status: 404 });
     if (post.user_id !== decoded.id) {
