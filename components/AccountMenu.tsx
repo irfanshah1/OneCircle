@@ -18,20 +18,30 @@ interface AccountMenuProps {
    *  drops down and extends right, for a trigger near the top-left of the
    *  screen (e.g. the mobile hamburger button). */
   placement?: 'header' | 'rail' | 'menu-left';
+  /** Ref to the button that opens/closes this menu. Excluded from the
+   *  outside-click check below - without it, clicking the trigger again to
+   *  close the menu registers as an "outside" click first (mousedown fires
+   *  before click), so onClose() runs, then the trigger's own onClick
+   *  toggle fires right after and flips it back open. Net effect: the menu
+   *  never closes from re-clicking the avatar, only from clicking away. */
+  triggerRef?: React.RefObject<HTMLElement>;
 }
 
-export function AccountMenu({ user, open, onClose, onLogout, placement = 'header' }: AccountMenuProps) {
+export function AccountMenu({ user, open, onClose, onLogout, placement = 'header', triggerRef }: AccountMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   const { isDark, toggle } = useTheme();
 
   useEffect(() => {
     if (!open) return;
     const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+      const target = e.target as Node;
+      if (ref.current && !ref.current.contains(target) && !triggerRef?.current?.contains(target)) {
+        onClose();
+      }
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
-  }, [open, onClose]);
+  }, [open, onClose, triggerRef]);
 
   if (!open) return null;
 

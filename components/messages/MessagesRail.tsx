@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Home, Users, Circle, Send, Search, Menu } from 'lucide-react';
@@ -26,6 +26,7 @@ export function MessagesRail({ user, onLogout }: MessagesRailProps) {
   const [pendingFriendRequests, setPendingFriendRequests] = useState(0);
   const [unreadChats, setUnreadChats] = useState(0);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountTriggerRef = useRef<HTMLButtonElement>(null);
 
   const fetchBadgeCounts = useCallback(async () => {
     try {
@@ -118,6 +119,7 @@ export function MessagesRail({ user, onLogout }: MessagesRailProps) {
           aria-expanded={accountMenuOpen}
           className="flex items-center justify-center w-11 h-11 rounded-full transition-colors"
           style={{ color: 'var(--oc-ink)', background: accountMenuOpen ? 'var(--oc-line)' : 'transparent' }}
+          ref={accountTriggerRef}
         >
           <Menu size={24} strokeWidth={1.8} />
         </button>
@@ -127,6 +129,7 @@ export function MessagesRail({ user, onLogout }: MessagesRailProps) {
           onClose={() => setAccountMenuOpen(false)}
           onLogout={onLogout}
           placement="rail"
+          triggerRef={accountTriggerRef}
         />
       </div>
     </aside>

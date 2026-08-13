@@ -31,6 +31,8 @@ export function Header({ user, onLogout }: HeaderProps) {
   const mobileSearchInputRef = useRef<HTMLInputElement>(null);
   const desktopSearchInputRef = useRef<HTMLInputElement>(null);
   const desktopSearchWrapRef = useRef<HTMLDivElement>(null);
+  const hamburgerTriggerRef = useRef<HTMLButtonElement>(null);
+  const accountTriggerRef = useRef<HTMLButtonElement>(null);
 
   // Opening the mobile search row swaps it in for the logo/icons row, so the
   // keyboard needs to come up immediately - autoFocus alone is unreliable
@@ -198,6 +200,7 @@ export function Header({ user, onLogout }: HeaderProps) {
                 aria-expanded={hamburgerMenuOpen}
                 className="p-2 -ml-2 rounded-full"
                 style={{ color: 'var(--oc-ink)' }}
+                ref={hamburgerTriggerRef}
               >
                 <Menu size={24} />
               </button>
@@ -208,6 +211,7 @@ export function Header({ user, onLogout }: HeaderProps) {
                   onClose={() => setHamburgerMenuOpen(false)}
                   onLogout={onLogout}
                   placement="menu-left"
+                  triggerRef={hamburgerTriggerRef}
                 />
               )}
             </div>
@@ -338,6 +342,7 @@ export function Header({ user, onLogout }: HeaderProps) {
                       aria-expanded={accountMenuOpen}
                       className="flex items-center gap-1 pl-0.5 pr-1.5 py-0.5 rounded-full"
                       style={{ background: accountMenuOpen ? 'var(--oc-line)' : 'transparent' }}
+                      ref={accountTriggerRef}
                     >
                       <span className="oc-orbit-ring w-9 h-9">
                         <span className="oc-orbit-inner w-full h-full flex">
@@ -356,6 +361,7 @@ export function Header({ user, onLogout }: HeaderProps) {
                       open={accountMenuOpen}
                       onClose={() => setAccountMenuOpen(false)}
                       onLogout={onLogout}
+                      triggerRef={accountTriggerRef}
                     />
                   </div>
                 )}
