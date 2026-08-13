@@ -4,6 +4,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { Plus, Loader2 } from 'lucide-react';
 import type { User } from '@/hooks/useAuth';
 import { useActiveStatusPolling } from '@/lib/activeStatus';
+import { Skeleton } from './Skeleton';
 
 interface StoryGroup {
   user_id: number;
@@ -112,7 +113,24 @@ export function StoriesTray({ user }: { user: User | null }) {
     }
   };
 
-  if (loading) return null;
+  if (loading) {
+    // Reserve the tray's real footprint with a skeleton instead of
+    // rendering nothing - returning null here was why the stories row used
+    // to visibly "pop in" a beat after the rest of the feed had already
+    // settled (the composer and first posts render immediately since they
+    // come from the server-rendered initial page, but stories are always a
+    // client-only fetch). Same shape/sizing as the one in FeedSkeleton so
+    // there's zero layout shift when the real tray swaps in.
+    return (
+      <div className="oc-card mb-4 p-3">
+        <div className="flex gap-2.5 overflow-hidden">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <Skeleton key={i} className="flex-shrink-0 w-28 h-48 rounded-xl" />
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="oc-card mb-4 p-3">
