@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { query, queryOne } from '@/lib/db';
+import { query, queryOne, queryUnprepared } from '@/lib/db';
 import { requireAdmin } from '@/lib/adminAuth';
 
 // GET /api/admin/verifications?status=pending&page=1
@@ -22,7 +22,11 @@ export async function GET(request: NextRequest) {
     }
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
-    const rows = await query(
+    // LIMIT/OFFSET as bound params trips up execute()'s prepared/binary
+    // protocol against some managed MySQL providers (ER_WRONG_ARGUMENTS) -
+    // use the unprepared text-protocol path for this one, like the reports
+    // listing.
+    const rows = await queryUnprepared(
       `SELECT v.id, v.user_id, v.document_type, v.document_front_url, v.document_back_url,
               v.full_name_on_document, v.status, v.payment_status, v.admin_note,
               v.reviewed_at, v.created_at,
