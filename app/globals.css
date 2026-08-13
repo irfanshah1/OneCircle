@@ -185,11 +185,15 @@
 }
 
 .dark {
-  --oc-paper:        #101018;
-  --oc-paper-raised: #17171F;
-  --oc-ink:          #F1F1F6;
-  --oc-ink-muted:    #9797AC;
-  --oc-line:         #2B2B39;
+  /* Softer "dim" dark theme instead of near-black - eases eye strain from
+     high-contrast pure-black backgrounds against white cards/text, while
+     still being clearly a dark theme. Paper sits a few notches lighter
+     than before (#101018 -> #1B1B23) and ink backs off pure white a touch. */
+  --oc-paper:        #1B1B23;
+  --oc-paper-raised: #24242E;
+  --oc-ink:          #ECECF1;
+  --oc-ink-muted:    #A3A3B5;
+  --oc-line:         #34343F;
   --oc-violet:       #8A6DFF;
   --oc-violet-ink:   #A796FF;
   --oc-coral:        #FF8471;

@@ -74,7 +74,7 @@ function renderMentions(text: string, keyPrefix: string): React.ReactNode[] {
 }
 
 /** Renders a post/comment body with **bold**, *italic*, __underline__, ~~strike~~, lists and @mentions. */
-export function FormattedText({ text, className }: { text: string; className?: string }) {
+export function FormattedText({ text, className, style }: { text: string; className?: string; style?: React.CSSProperties }) {
   if (!text) return null;
   const lines = text.split('\n');
   const blocks: React.ReactNode[] = [];
@@ -126,7 +126,7 @@ export function FormattedText({ text, className }: { text: string; className?: s
   });
   flushList('end');
 
-  return <div className={className || 'whitespace-pre-wrap break-words'}>{blocks}</div>;
+  return <div className={className || 'whitespace-pre-wrap break-words'} style={style}>{blocks}</div>;
 }
 
 export type FormatMarker = 'bold' | 'italic' | 'underline' | 'strike' | 'bullet' | 'numbered';
