@@ -1,0 +1,66 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { query, queryOne } from '@/lib/db';
+import { requireAdmin } from '@/lib/adminAuth';
+
+const STATUSES = ['pending', 'reviewed', 'resolved', 'dismissed'];
+
+// GET /api/admin/reports?status=pending&targetType=post&page=1
+export async function GET(request: NextRequest) {
+  const auth = await requireAdmin(request);
+  if (!auth.ok) return auth.response;
+
+  try {
+    const { searchParams } = new URL(request.url);
+    const status = searchParams.get('status');
+    const targetType = searchParams.get('targetType');
+    const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
+    const limit = 25;
+    const offset = (page - 1) * limit;
+
+    const where: string[] = [];
+    const params: any[] = [];
+    if (status && STATUSES.includes(status)) {
+      where.push('r.status = ?');
+      params.push(status);
+    }
+    if (targetType) {
+      where.push('r.target_type = ?');
+      params.push(targetType);
+    }
+    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+
+    const rows = await query(
+      `SELECT r.id, r.target_type, r.target_id, r.reason, r.details, r.status,
+              r.admin_note, r.reviewed_at, r.created_at,
+              reporter.id as reporter_id, reporter.username as reporter_username,
+              reporter.display_name as reporter_display_name, reporter.avatar_url as reporter_avatar_url,
+              reviewer.username as reviewer_username
+       FROM reports r
+       JOIN users reporter ON reporter.id = r.reporter_id
+       LEFT JOIN users reviewer ON reviewer.id = r.reviewed_by
+       ${whereSql}
+       ORDER BY (r.status = 'pending') DESC, r.created_at DESC
+       LIMIT ? OFFSET ?`,
+      [...params, limit, offset]
+    );
+
+    const countRow = await queryOne(
+      `SELECT COUNT(*) as cnt FROM reports r ${whereSql}`,
+      params
+    );
+    const counts = await query(
+      `SELECT status, COUNT(*) as cnt FROM reports GROUP BY status`
+    );
+
+    return NextResponse.json({
+      reports: rows,
+      total: Number((countRow as any)?.cnt || 0),
+      page,
+      limit,
+      counts: Object.fromEntries((counts as any[]).map((c) => [c.status, Number(c.cnt)])),
+    });
+  } catch (error) {
+    console.error('Admin list reports error:', error);
+    return NextResponse.json({ error: 'Failed to load reports' }, { status: 500 });
+  }
+}
