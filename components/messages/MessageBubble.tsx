@@ -3,12 +3,13 @@
 import React, { useState, useRef, useEffect } from 'react';
 import Image from 'next/image';
 import {
-  Check, CheckCheck, Clock, AlertCircle, Pin, Reply, Forward, Copy, Trash2, Pencil, Eye, Play, MoreHorizontal, SmilePlus,
+  Check, CheckCheck, Clock, AlertCircle, Pin, Reply, Forward, Copy, Trash2, Pencil, Eye, Play, MoreHorizontal, SmilePlus, Flag,
 } from 'lucide-react';
 import { LinkifiedText } from '@/components/LinkifiedText';
 import { FormattedText } from '@/components/FormattedText';
 import { LinkPreviewCard } from '@/components/LinkPreviewCard';
 import { extractFirstUrl } from '@/lib/linkify';
+import { ReportModal } from '@/components/ReportModal';
 
 export interface ChatMessage {
   id: number;
@@ -120,6 +121,7 @@ export function MessageBubble({
 }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [showReport, setShowReport] = useState(false);
   // Touch devices have no hover, so a tap on the message body toggles this
   // to reveal the react/reply/more row on the outer edge of the bubble.
   // Tapping anywhere else (including a different message) closes it again.
@@ -463,6 +465,13 @@ export function MessageBubble({
                 />
               )}
               <MoreRow icon={<Pin size={16} />} label={message.isPinned ? 'Unpin' : 'Pin'} onClick={() => { onPin(message); setMoreOpen(false); }} />
+              {!message.isMine && (
+                <MoreRow
+                  icon={<Flag size={16} />}
+                  label="Report"
+                  onClick={() => { setShowReport(true); setMoreOpen(false); }}
+                />
+              )}
               {message.isMine && message.type === 'text' && (
                 <MoreRow
                   icon={<Pencil size={16} />}
@@ -490,6 +499,10 @@ export function MessageBubble({
               )}
             </div>
           </div>
+        )}
+
+        {showReport && (
+          <ReportModal targetType="message" targetId={message.id} onClose={() => setShowReport(false)} />
         )}
     </>
   );

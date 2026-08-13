@@ -16,10 +16,11 @@ import { chatFetch } from '@/lib/chatDevice';
 import {
   BadgeCheck, Lock, Briefcase, GraduationCap, School, MapPin,
   Home as HomeIcon, Heart, Link as LinkIcon, Cake, Languages, Calendar,
-  Users as UsersIcon, Image as ImageIcon, UserPlus, MessageCircle,
+  Users as UsersIcon, Image as ImageIcon, UserPlus, MessageCircle, Flag,
 } from 'lucide-react';
 import { ProfileSkeleton } from '@/components/skeletons/ProfileSkeleton';
 import { Skeleton } from '@/components/Skeleton';
+import { ReportModal } from '@/components/ReportModal';
 
 const RELATIONSHIP_LABELS: Record<string, string> = {
   single: 'Single', in_relationship: 'In a relationship', engaged: 'Engaged', married: 'Married',
@@ -99,6 +100,7 @@ export default function ProfilePage() {
 
   const [tab, setTab] = useState<TabKey>('timeline');
   const [actionBusy, setActionBusy] = useState(false);
+  const [showReport, setShowReport] = useState(false);
   const [messageBusy, setMessageBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editOpen, setEditOpen] = useState(false);
@@ -470,9 +472,16 @@ export default function ProfilePage() {
                     <button disabled={actionBusy} onClick={blockFromProfile} className="oc-btn-ghost px-4 py-2 text-sm text-red-600">
                       Block
                     </button>
+                    <button onClick={() => setShowReport(true)} className="oc-btn-ghost px-4 py-2 text-sm text-red-600 flex items-center gap-1.5">
+                      <Flag size={14} /> Report
+                    </button>
                   </>
                 )}
               </div>
+
+              {showReport && (
+                <ReportModal targetType="user" targetId={profile.id} onClose={() => setShowReport(false)} />
+              )}
             </div>
 
             <h1 className="font-display text-xl font-semibold mt-3 flex items-center gap-1.5" style={{ color: 'var(--oc-ink)' }}>

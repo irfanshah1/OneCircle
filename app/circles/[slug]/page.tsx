@@ -6,6 +6,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { Header } from '@/components/Header';
 import { useInfiniteFeed, useLoadMoreSentinel } from '@/hooks/useInfiniteFeed';
 import { useQueryClient } from '@tanstack/react-query';
+import { MoreHorizontal, Flag } from 'lucide-react';
+import { ReportModal } from '@/components/ReportModal';
 
 type Tab = 'posts' | 'announcements' | 'members' | 'media' | 'rules' | 'about';
 
@@ -27,6 +29,8 @@ export default function CircleDetailPage() {
   const [circle, setCircle] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<Tab>('posts');
+  const [showCircleMenu, setShowCircleMenu] = useState(false);
+  const [showReport, setShowReport] = useState(false);
 
   const queryClient = useQueryClient();
   const onlyPinned = tab === 'announcements';
@@ -266,6 +270,26 @@ export default function CircleDetailPage() {
                     Leave
                   </button>
                 )}
+                <div className="relative">
+                  <button
+                    onClick={() => setShowCircleMenu((m) => !m)}
+                    className="border border-gray-300 text-gray-500 rounded-lg p-2 hover:bg-gray-50"
+                    aria-label="More options"
+                  >
+                    <MoreHorizontal size={18} />
+                  </button>
+                  {showCircleMenu && (
+                    <div className="absolute right-0 top-full mt-1 w-40 bg-white border border-gray-200 rounded-lg shadow-lg z-20">
+                      <button
+                        onClick={() => { setShowReport(true); setShowCircleMenu(false); }}
+                        className="flex items-center gap-2 w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                      >
+                        <Flag size={14} />
+                        Report circle
+                      </button>
+                    </div>
+                  )}
+                </div>
                 {isAdmin && requests.length > 0 && (
                   <span className="text-xs bg-red-100 text-red-700 font-medium px-2 py-1 rounded-full">
                     {requests.length} pending request{requests.length > 1 ? 's' : ''}
@@ -505,6 +529,10 @@ export default function CircleDetailPage() {
           </>
         )}
       </main>
+
+      {showReport && (
+        <ReportModal targetType="circle" targetId={circle.id} onClose={() => setShowReport(false)} />
+      )}
     </div>
   );
 }
