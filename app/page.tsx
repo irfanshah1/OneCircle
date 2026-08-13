@@ -15,11 +15,13 @@ export default function Page() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    // No token in localStorage anymore - the session lives in an httpOnly
-    // cookie the browser sends automatically, so ask the server instead.
+    // Logged-in users never actually see this effect run in practice -
+    // middleware.ts now redirects them to /feed server-side before this
+    // page's markup ever ships. This is just a safety net for the (rare)
+    // case a session cookie exists but couldn't be decoded at the edge.
     fetch('/api/auth/me')
       .then((res) => {
-        if (res.ok) router.push('/feed');
+        if (res.ok) router.replace('/feed');
       })
       .catch(() => {});
   }, [router]);
