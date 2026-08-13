@@ -46,11 +46,33 @@ export function MessageComposer({
   const [viewOnce, setViewOnce] = useState(false);
   const [sending, setSending] = useState(false);
   const [formatMenuIndex, setFormatMenuIndex] = useState(0);
+  // Set when the server 403s a send because of an admin messaging
+  // restriction (see app/api/conversations/[id]/messages/route.ts). Until
+  // now a blocked send just silently failed the optimistic bubble with no
+  // explanation - this surfaces the actual reason and locks the composer
+  // so the person isn't left guessing why nothing sends.
+  const [restriction, setRestriction] = useState<{ until: string; message: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textInputRef = useRef<HTMLInputElement>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const composerRef = useRef<HTMLDivElement>(null);
+
+  // Proactive check on mount: don't wait for a failed send to tell someone
+  // they're restricted, in case they open the conversation while already
+  // under a restriction from an earlier report.
+  useEffect(() => {
+    chatFetch('/api/auth/me').then(async ({ res }) => {
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.user?.messagingRestrictedUntil) {
+        setRestriction({
+          until: data.user.messagingRestrictedUntil,
+          message: "You're temporarily restricted from sending messages due to a reported violation.",
+        });
+      }
+    }).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (panel === 'emoji' && Object.keys(emojiGroups).length === 0) {
@@ -152,6 +174,12 @@ export function MessageComposer({
         onClearReply();
         setViewOnce(false);
       } else {
+        if (res.status === 403) {
+          const data = await res.json().catch(() => null);
+          if (data?.restrictedUntil) {
+            setRestriction({ until: data.restrictedUntil, message: data.error || 'You are temporarily restricted from sending messages.' });
+          }
+        }
         onReconcile(clientId, null);
       }
     } catch {
@@ -398,6 +426,18 @@ export function MessageComposer({
         </div>
       )}
 
+      {restriction && (
+        <div
+          className="flex items-center justify-between gap-2 text-xs px-3 py-2 rounded-lg mb-2"
+          style={{ background: 'rgba(220, 38, 38, 0.08)', color: '#dc2626' }}
+        >
+          <span>
+            {restriction.message} You can send messages again after{' '}
+            {new Date(restriction.until).toLocaleString()}.
+          </span>
+        </div>
+      )}
+
       {viewOnce && (
         <div className="flex items-center justify-between text-xs px-2 py-1 rounded-lg mb-2" style={{ background: 'var(--oc-paper)', color: 'var(--oc-violet)' }}>
           <span className="flex items-center gap-1"><Eye size={12} /> Next photo/video sent will be view-once</span>
@@ -564,12 +604,13 @@ export function MessageComposer({
           className="oc-btn-ghost p-2 rounded-full shrink-0"
           onClick={() => setPanel(panel === 'attach' ? 'none' : 'attach')}
           title="Attach"
+          disabled={!!restriction}
           style={{ color: panel === 'attach' ? 'var(--oc-violet)' : undefined }}
         >
           <Plus size={20} />
         </button>
 
-        <button type="button" className="oc-btn-ghost p-2 rounded-full shrink-0" onClick={() => setPanel(panel === 'emoji' ? 'none' : 'emoji')}>
+        <button type="button" className="oc-btn-ghost p-2 rounded-full shrink-0" disabled={!!restriction} onClick={() => setPanel(panel === 'emoji' ? 'none' : 'emoji')}>
           <Smile size={19} />
         </button>
 
@@ -581,17 +622,19 @@ export function MessageComposer({
             onTyping();
           }}
           onKeyDown={onComposerKeyDown}
-          placeholder={viewOnce ? 'View-once message… (try "/" for formatting)' : 'Message… (try "/" for formatting)'}
-          className="oc-input flex-1 py-2 min-w-0"
+          disabled={!!restriction}
+          placeholder={restriction ? "You can't send messages right now" : viewOnce ? 'View-once message… (try "/" for formatting)' : 'Message… (try "/" for formatting)'}
+          className="oc-input flex-1 py-2 min-w-0 disabled:opacity-50"
         />
 
         {text.trim() ? (
-          <button type="submit" disabled={sending} className="oc-btn-primary p-2 rounded-full disabled:opacity-50 shrink-0">
+          <button type="submit" disabled={sending || !!restriction} className="oc-btn-primary p-2 rounded-full disabled:opacity-50 shrink-0">
             <Send size={17} />
           </button>
         ) : (
           <button
             type="button"
+            disabled={!!restriction}
             onMouseDown={startRecording}
             onMouseUp={stopRecording}
             onMouseLeave={() => recording && stopRecording()}
