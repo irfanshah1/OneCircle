@@ -209,7 +209,13 @@ function AdminReportsPageInner() {
                     >
                       {r.status}
                     </span>
-                    <span className="text-xs oc-muted truncate">#{r.target_id}</span>
+                    <span className="text-xs oc-muted truncate font-mono">
+                      {r.target_type === 'post' && r.post_public_id
+                        ? r.post_public_id
+                        : r.target_type === 'comment' && r.comment_post_public_id
+                        ? `on ${r.comment_post_public_id}`
+                        : `#${r.target_id}`}
+                    </span>
                   </div>
                   <span className="text-xs oc-muted shrink-0">
                     {new Date(r.created_at).toLocaleDateString()}
@@ -240,7 +246,9 @@ function AdminReportsPageInner() {
                           <span className="oc-muted">
                             {r.post_is_deleted ? '(already removed)' : ''}
                           </span>
-                          {r.post_body && <p className="oc-muted mt-1 line-clamp-3">{r.post_body}</p>}
+                          {r.post_body && (
+                        <p className="oc-muted mt-1 whitespace-pre-wrap break-words">{r.post_body}</p>
+                      )}
                         </>
                       ) : (
                         <span className="oc-muted">This post no longer exists.</span>
@@ -259,7 +267,9 @@ function AdminReportsPageInner() {
                         <span className="oc-muted">
                           {r.comment_is_deleted ? '(already removed)' : ''}
                         </span>
-                        {r.comment_body && <p className="oc-muted mt-1 line-clamp-3">"{r.comment_body}"</p>}
+                        {r.comment_body && (
+                          <p className="oc-muted mt-1 whitespace-pre-wrap break-words">"{r.comment_body}"</p>
+                        )}
                       </>
                     ) : (
                       <span className="oc-muted">This comment no longer exists.</span>
@@ -325,7 +335,9 @@ function AdminReportsPageInner() {
                         <span className="oc-muted">
                           ({r.message_type}){r.message_is_deleted ? ' \u2014 already deleted' : ''}
                         </span>
-                        {r.message_body && <p className="oc-muted mt-1 line-clamp-3">"{r.message_body}"</p>}
+                        {r.message_body && (
+                          <p className="oc-muted mt-1 whitespace-pre-wrap break-words">"{r.message_body}"</p>
+                        )}
                       </>
                     ) : (
                       <span className="oc-muted">This message no longer exists.</span>
