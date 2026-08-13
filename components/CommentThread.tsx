@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ReactionPicker, REACTIONS } from './ReactionPicker';
 import { FormattedText } from '@/lib/richText';
+import { ReportModal } from './ReportModal';
 
 export interface CommentNode {
   id: number;
@@ -72,6 +73,7 @@ function CommentItem({
   const [showReplies, setShowReplies] = useState(true);
   const [myReaction, setMyReaction] = useState(node.my_reaction || null);
   const [reactionCount, setReactionCount] = useState(node.reaction_count || 0);
+  const [showReport, setShowReport] = useState(false);
   const isMine = node.user_id === currentUserId;
   const isHighlighted = highlightCommentId != null && node.id === highlightCommentId;
   const rootRef = useRef<HTMLDivElement>(null);
@@ -192,11 +194,20 @@ function CommentItem({
             </>
           )}
           {!isMine && (
-            <button onClick={remove} className="font-semibold hover:underline text-gray-400">
-              Delete
-            </button>
+            <>
+              <button onClick={remove} className="font-semibold hover:underline text-gray-400">
+                Delete
+              </button>
+              <button onClick={() => setShowReport(true)} className="font-semibold hover:underline text-gray-400">
+                Report
+              </button>
+            </>
           )}
         </div>
+
+        {showReport && (
+          <ReportModal targetType="comment" targetId={node.id} onClose={() => setShowReport(false)} />
+        )}
 
         {replying && (
           <form onSubmit={submitReply} className="flex gap-2 mt-2 pl-2">

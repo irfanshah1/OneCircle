@@ -4,6 +4,7 @@ import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import { MoreHorizontal, UserPlus, UserCheck, MessageCircle, Clock } from 'lucide-react';
 import { refreshFriendState } from '@/lib/friendEvents';
+import { ReportModal } from './ReportModal';
 
 interface Summary {
   id: number;
@@ -40,6 +41,7 @@ export function ProfileHoverCard({
   const [summary, setSummary] = useState<Summary | null>(null);
   const [loading, setLoading] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
+  const [showReport, setShowReport] = useState(false);
   const closeTimer = useRef<any>(null);
   const openTimer = useRef<any>(null);
 
@@ -133,7 +135,10 @@ export function ProfileHoverCard({
                         >
                           Block
                         </button>
-                        <button className="block w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                        <button
+                          onClick={() => { setShowReport(true); setShowMenu(false); }}
+                          className="block w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                        >
                           Report
                         </button>
                       </div>
@@ -196,6 +201,10 @@ export function ProfileHoverCard({
             </>
           )}
         </div>
+      )}
+
+      {showReport && summary && (
+        <ReportModal targetType="user" targetId={summary.id} onClose={() => setShowReport(false)} />
       )}
     </span>
   );
