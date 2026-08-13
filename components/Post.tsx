@@ -248,7 +248,7 @@ export function Post({
     : [];
 
   return (
-    <div className="bg-white rounded-lg shadow mb-4 p-4">
+    <div className="oc-card mb-4 p-4">
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-3">
@@ -258,13 +258,13 @@ export function Post({
             </div>
           </ProfileHoverCard>
           <div>
-            <p className="font-bold text-gray-900">
+            <p className="font-bold" style={{ color: 'var(--oc-ink)' }}>
               <ProfileHoverCard userId={userId} username={username}>
                 <span className="hover:underline cursor-pointer">{displayName}</span>
               </ProfileHoverCard>{' '}
-              <span className="text-gray-400 font-normal">@{username}</span>
+              <span className="font-normal" style={{ color: 'var(--oc-ink-muted)' }}>@{username}</span>
             </p>
-            <p className="text-xs text-gray-500 flex items-center gap-1">
+            <p className="text-xs flex items-center gap-1" style={{ color: 'var(--oc-ink-muted)' }}>
               <Link href={permalinkPath} className="hover:underline">
                 {formatDate(createdAt)}
               </Link>
@@ -275,10 +275,17 @@ export function Post({
             </p>
           </div>
         </div>
-        <button onClick={() => setShowOptions(!showOptions)} className="relative text-gray-500 hover:text-gray-700">
+        <button
+          onClick={() => setShowOptions(!showOptions)}
+          className="relative"
+          style={{ color: 'var(--oc-ink-muted)' }}
+        >
           <MoreVertical size={20} />
           {showOptions && (
-            <div className="absolute right-0 mt-2 w-40 bg-white border border-gray-300 rounded-lg shadow-lg z-10">
+            <div
+              className="absolute right-0 mt-2 w-40 rounded-lg shadow-lg z-10 oc-card p-1"
+              style={{ background: 'var(--oc-paper-raised)' }}
+            >
               {isOwner && (
                 <>
                   <button
@@ -286,22 +293,38 @@ export function Post({
                       setEditing(true);
                       setShowOptions(false);
                     }}
-                    className="block w-full text-left px-4 py-2 text-gray-700 hover:bg-gray-100"
+                    className="block w-full text-left px-3 py-2 rounded-md text-sm"
+                    style={{ color: 'var(--oc-ink)' }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--oc-line)')}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                   >
                     Edit
                   </button>
                   <button
                     onClick={deletePost}
-                    className="block w-full text-left px-4 py-2 text-red-600 hover:bg-gray-100"
+                    className="block w-full text-left px-3 py-2 rounded-md text-sm"
+                    style={{ color: 'var(--oc-danger, #E6484B)' }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--oc-line)')}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                   >
                     Delete
                   </button>
                 </>
               )}
-              <button className="block w-full text-left px-4 py-2 text-gray-700 hover:bg-gray-100">Save</button>
+              <button
+                className="block w-full text-left px-3 py-2 rounded-md text-sm"
+                style={{ color: 'var(--oc-ink)' }}
+                onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--oc-line)')}
+                onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+              >
+                Save
+              </button>
               <button
                 onClick={copyPostLink}
-                className="flex items-center gap-2 w-full text-left px-4 py-2 text-gray-700 hover:bg-gray-100"
+                className="flex items-center gap-2 w-full text-left px-3 py-2 rounded-md text-sm"
+                style={{ color: 'var(--oc-ink)' }}
+                onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--oc-line)')}
+                onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
               >
                 <Copy size={14} /> {linkCopied ? 'Link copied!' : 'Copy link'}
               </button>
@@ -311,7 +334,10 @@ export function Post({
                     setShowReport(true);
                     setShowOptions(false);
                   }}
-                  className="block w-full text-left px-4 py-2 text-gray-700 hover:bg-gray-100"
+                  className="block w-full text-left px-3 py-2 rounded-md text-sm"
+                  style={{ color: 'var(--oc-ink)' }}
+                  onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--oc-line)')}
+                  onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                 >
                   Report
                 </button>
@@ -344,7 +370,8 @@ export function Post({
                 title={label}
                 aria-label={label}
                 onClick={() => formatEdit(marker)}
-                className="w-7 h-7 rounded-md flex items-center justify-center bg-gray-100 hover:bg-gray-200 text-gray-700"
+                className="w-7 h-7 rounded-md flex items-center justify-center"
+                style={{ background: 'var(--oc-line)', color: 'var(--oc-ink)' }}
               >
                 <Icon size={14} />
               </button>
@@ -355,34 +382,42 @@ export function Post({
             value={editContent}
             onChange={(e) => setEditContent(e.target.value)}
             rows={3}
-            className="w-full border border-gray-200 rounded-lg p-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="oc-input w-full p-3 text-sm"
           />
           <div className="flex justify-end gap-2">
-            <button onClick={() => setEditing(false)} className="px-3 py-1.5 text-gray-600 hover:bg-gray-100 rounded-md">
+            <button
+              onClick={() => setEditing(false)}
+              className="px-3 py-1.5 rounded-md"
+              style={{ color: 'var(--oc-ink-muted)' }}
+            >
               Cancel
             </button>
-            <button onClick={saveEdit} className="px-4 py-1.5 bg-blue-600 text-white rounded-md font-medium">
+            <button onClick={saveEdit} className="oc-btn-primary px-4 py-1.5">
               Save
             </button>
           </div>
         </div>
       ) : (
         <>
-          {postContent && <FormattedText text={postContent} className="text-gray-900 mb-4 whitespace-pre-wrap" />}
+          {postContent && (
+            <FormattedText text={postContent} className="mb-4 whitespace-pre-wrap" style={{ color: 'var(--oc-ink)' }} />
+          )}
 
           {/* Shared original post preview */}
           {sharedPost && (
-            <div className="mb-4 border border-gray-200 rounded-lg p-3">
+            <div className="mb-4 rounded-lg p-3" style={{ border: '1px solid var(--oc-line)' }}>
               {sharedPost.is_deleted ? (
-                <p className="text-sm text-gray-400 italic">This post is no longer available.</p>
+                <p className="text-sm italic" style={{ color: 'var(--oc-ink-muted)' }}>This post is no longer available.</p>
               ) : (
                 <>
                   <ProfileHoverCard userId={sharedPost.user_id} username={sharedPost.username}>
-                    <span className="text-sm font-semibold text-gray-900 hover:underline cursor-pointer">
+                    <span className="text-sm font-semibold hover:underline cursor-pointer" style={{ color: 'var(--oc-ink)' }}>
                       {sharedPost.display_name}
                     </span>
                   </ProfileHoverCard>
-                  {sharedPost.content && <p className="text-sm text-gray-800 mt-1">{sharedPost.content}</p>}
+                  {sharedPost.content && (
+                    <p className="text-sm mt-1" style={{ color: 'var(--oc-ink)' }}>{sharedPost.content}</p>
+                  )}
                   {sharedPost.media_url && (
                     <div className="relative mt-2 rounded-md w-full h-72 cursor-pointer">
                       <OptimizedImage
@@ -400,7 +435,8 @@ export function Post({
 
           {allMedia.length === 1 && (
             <div
-              className="relative mb-4 rounded-lg overflow-hidden bg-gray-100 cursor-pointer h-96"
+              className="relative mb-4 rounded-lg overflow-hidden cursor-pointer h-96"
+              style={{ background: 'var(--oc-line)' }}
               onClick={() => setLightboxIndex(0)}
             >
               {/* content-visibility lets the browser skip layout/paint work
@@ -416,7 +452,12 @@ export function Post({
           {allMedia.length > 1 && (
             <div className="mb-4 grid grid-cols-2 gap-1 rounded-lg overflow-hidden">
               {allMedia.map((m, i) => (
-                <div key={i} className="relative w-full h-40 bg-gray-100 cursor-pointer" onClick={() => setLightboxIndex(i)}>
+                <div
+                  key={i}
+                  className="relative w-full h-40 cursor-pointer"
+                  style={{ background: 'var(--oc-line)' }}
+                  onClick={() => setLightboxIndex(i)}
+                >
                   {m.type === 'video' ? (
                     <video src={m.url} className="w-full h-full object-cover" muted />
                   ) : (
@@ -433,13 +474,22 @@ export function Post({
               href={linkUrl}
               target="_blank"
               rel="noopener noreferrer nofollow"
-              className="block mb-4 border border-gray-200 rounded-lg overflow-hidden hover:bg-gray-50"
+              className="block mb-4 rounded-lg overflow-hidden transition-colors"
+              style={{ border: '1px solid var(--oc-line)' }}
+              onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--oc-line)')}
+              onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
             >
               {linkImage && <img src={linkImage} alt="" className="w-full max-h-64 object-cover" />}
               <div className="p-3">
-                {linkSiteName && <p className="text-xs uppercase text-gray-400">{linkSiteName}</p>}
-                {linkTitle && <p className="text-sm font-semibold text-gray-900">{linkTitle}</p>}
-                {linkDescription && <p className="text-xs text-gray-500 line-clamp-2">{linkDescription}</p>}
+                {linkSiteName && (
+                  <p className="text-xs uppercase" style={{ color: 'var(--oc-ink-muted)' }}>{linkSiteName}</p>
+                )}
+                {linkTitle && (
+                  <p className="text-sm font-semibold" style={{ color: 'var(--oc-ink)' }}>{linkTitle}</p>
+                )}
+                {linkDescription && (
+                  <p className="text-xs line-clamp-2" style={{ color: 'var(--oc-ink-muted)' }}>{linkDescription}</p>
+                )}
               </div>
             </a>
           )}
@@ -447,7 +497,10 @@ export function Post({
       )}
 
       {/* Stats */}
-      <div className="flex justify-between text-sm text-gray-500 mb-2 pb-3 border-b border-gray-200">
+      <div
+        className="flex justify-between text-sm mb-2 pb-3"
+        style={{ color: 'var(--oc-ink-muted)', borderBottom: '1px solid var(--oc-line)' }}
+      >
         <span className="hover:underline cursor-pointer" onClick={() => likesCount > 0 && setShowReactionsModal(true)}>
           {likesCount > 0 && (
             <ReactionSummary counts={reactionCounts && Object.keys(reactionCounts).length ? reactionCounts : { like: likesCount }} />
@@ -463,19 +516,29 @@ export function Post({
 
       {/* Actions */}
       <div className="flex gap-2 relative">
-        <div className="flex-1 flex justify-center py-2 rounded-lg hover:bg-gray-100 transition">
+        <div
+          className="flex-1 flex justify-center py-2 rounded-lg transition-colors"
+          onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--oc-line)')}
+          onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+        >
           <ReactionPicker myReaction={myReaction} onReact={(t) => onReact?.(t)} />
         </div>
         <button
           onClick={loadComments}
-          className="flex-1 flex items-center justify-center gap-2 py-2 rounded-lg font-semibold text-gray-600 hover:bg-gray-100 transition"
+          className="flex-1 flex items-center justify-center gap-2 py-2 rounded-lg font-semibold transition-colors"
+          style={{ color: 'var(--oc-ink-muted)' }}
+          onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--oc-line)')}
+          onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
         >
           <MessageCircle size={18} />
           Comment
         </button>
         <button
           onClick={() => setShowShare(true)}
-          className="flex-1 flex items-center justify-center gap-2 py-2 rounded-lg font-semibold text-gray-600 hover:bg-gray-100 transition"
+          className="flex-1 flex items-center justify-center gap-2 py-2 rounded-lg font-semibold transition-colors"
+          style={{ color: 'var(--oc-ink-muted)' }}
+          onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--oc-line)')}
+          onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
         >
           <Share2 size={18} />
           Share
@@ -484,8 +547,8 @@ export function Post({
 
       {/* Inline hierarchical comments */}
       {showComments && (
-        <div className="mt-3 pt-3 border-t border-gray-200 space-y-3">
-          {loadingComments && <p className="text-sm text-gray-400">Loading comments…</p>}
+        <div className="mt-3 pt-3 space-y-3" style={{ borderTop: '1px solid var(--oc-line)' }}>
+          {loadingComments && <p className="text-sm" style={{ color: 'var(--oc-ink-muted)' }}>Loading comments…</p>}
           <CommentThread
             comments={comments}
             currentUserId={currentUserId}
@@ -498,12 +561,13 @@ export function Post({
               value={commentText}
               onChange={(e) => setCommentText(e.target.value)}
               placeholder="Write a comment…"
-              className="flex-1 bg-gray-100 rounded-full px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="oc-search-pill flex-1 px-4 py-2 text-sm"
             />
             <button
               type="submit"
               disabled={!commentText.trim()}
-              className="text-blue-600 font-semibold text-sm px-3 disabled:text-gray-400"
+              className="font-semibold text-sm px-3"
+              style={{ color: commentText.trim() ? 'var(--oc-violet)' : 'var(--oc-ink-muted)' }}
             >
               Post
             </button>
