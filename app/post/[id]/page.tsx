@@ -55,7 +55,11 @@ export default function PostPermalinkPage() {
   const router = useRouter();
   const { user, logout, isAuthenticated, loading: authLoading } = useAuth();
 
-  const postId = Number(params?.id);
+  // params.id is now a 20-char hex public id (old numeric links still work -
+  // /api/posts/[id] resolves either). Don't coerce to Number here like
+  // before: that turned every hex id straight into NaN and made every
+  // permalink 404.
+  const postId = params?.id;
   const highlightCommentId = searchParams.get('comment') ? Number(searchParams.get('comment')) : null;
 
   const [post, setPost] = useState<PostData | null>(null);
@@ -81,7 +85,7 @@ export default function PostPermalinkPage() {
       router.push('/login');
       return;
     }
-    if (!postId || Number.isNaN(postId)) {
+    if (!postId) {
       setStatus('not_found');
       return;
     }
