@@ -7,6 +7,7 @@ import {
   recentRequestCount,
   verifyByCode,
   verifyByLinkToken,
+  verifyLatestCodeForUser,
   MAX_REQUESTS_PER_HOUR,
 } from '@/lib/emailVerifications';
 import { sendMail } from '@/lib/mailer';
@@ -74,8 +75,16 @@ export async function POST(request: NextRequest) {
     const token = typeof body.token === 'string' ? body.token.trim() : '';
     const code = typeof body.code === 'string' ? body.code.trim() : '';
 
-    if (!id || (!token && !code)) {
-      return NextResponse.json({ error: 'Missing verification id and code or token' }, { status: 400 });
+    if (!token && !code) {
+      return NextResponse.json({ error: 'Missing verification code or token' }, { status: 400 });
+    }
+    // Link-token flow always needs an id (it comes straight from the
+    // emailed URL). The typed-code flow doesn't: if the client has no rid
+    // (e.g. this tab never had the email link opened in it), fall back to
+    // resolving the newest open verification row for the logged-in user
+    // server-side instead of making the client resend just to get one.
+    if (token && !id) {
+      return NextResponse.json({ error: 'Missing verification id' }, { status: 400 });
     }
 
     if (token) {
@@ -94,7 +103,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Please log in to verify your account' }, { status: 401 });
     }
 
-    const result = await verifyByCode(id, userId, code);
+    const result = id
+      ? await verifyByCode(id, userId, code)
+      : await verifyLatestCodeForUser(userId, code);
     if (!result.ok) {
       return NextResponse.json(
         { error: REASON_MESSAGES[result.reason] ?? 'Invalid code' },
