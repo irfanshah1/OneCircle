@@ -23,6 +23,15 @@ export function VerifyEmailForm() {
   const [linkChecking, setLinkChecking] = useState(!!(rid && linkToken));
   const [done, setDone] = useState(false);
   const [resending, setResending] = useState(false);
+  // Tracks whichever verification id is actually current: the one from the
+  // URL if present, otherwise whatever the last PUT (resend) call handed
+  // back. This is what handleVerify posts against - it must never silently
+  // stay empty, or every submit just loops into another resend.
+  const [activeRid, setActiveRid] = useState(rid);
+
+  useEffect(() => {
+    if (rid) setActiveRid(rid);
+  }, [rid]);
 
   // If the link carries a token, verify it immediately - no code needed.
   useEffect(() => {
@@ -66,22 +75,15 @@ export function VerifyEmailForm() {
     }
     setVerifying(true);
     try {
-      // The email always includes rid alongside the code, but if this tab
-      // never had a link opened in it, ask the server to resend so we have
-      // a fresh rid to verify against.
-      let verifyRid = rid;
-      if (!verifyRid) {
-        const resendRes = await fetch('/api/auth/verify-email', { method: 'PUT' });
-        const resendData = await resendRes.json();
-        if (!resendRes.ok) throw new Error(resendData.error || 'Could not verify code');
-        setError('We sent a fresh code to your email - please enter the latest one.');
-        setVerifying(false);
-        return;
-      }
+      // If this tab has a rid (came from clicking the email link, or from a
+      // resend that handed one back), send it - it pins the exact row. If
+      // not, e.g. straight after signup with the code typed by hand, omit
+      // it: the server resolves the newest open verification row for the
+      // logged-in user on its own.
       const res = await fetch('/api/auth/verify-email', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: verifyRid, code }),
+        body: JSON.stringify(activeRid ? { id: activeRid, code } : { code }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'That code is incorrect.');
@@ -103,6 +105,7 @@ export function VerifyEmailForm() {
       const res = await fetch('/api/auth/verify-email', { method: 'PUT' });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not resend verification email');
+      if (data.rid) setActiveRid(data.rid);
       setInfo('A new verification email is on its way - check your inbox.');
     } catch (err: any) {
       setError(err.message || 'Could not resend verification email');
