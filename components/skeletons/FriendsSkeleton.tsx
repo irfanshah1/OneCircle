@@ -25,6 +25,7 @@ export function FriendsSkeleton() {
         <div className="flex gap-2 mb-6">
           <Skeleton className="h-9 w-28 rounded-full" />
           <Skeleton className="h-9 w-32 rounded-full" />
+          <Skeleton className="h-9 w-44 rounded-full" />
         </div>
 
         <div className="space-y-3">

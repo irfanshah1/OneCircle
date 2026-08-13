@@ -17,10 +17,14 @@ function PostCardSkeleton() {
         <Skeleton className="h-3.5 w-4/5 rounded" />
       </div>
       <Skeleton className="w-full h-56 rounded-xl mb-3" />
-      <div className="flex items-center gap-4 pt-3 border-t" style={{ borderColor: 'var(--oc-line)' }}>
+      <div className="flex items-center gap-4 pb-3 mb-2" style={{ borderBottom: '1px solid var(--oc-line)' }}>
         <Skeleton className="h-3 w-14 rounded" />
-        <Skeleton className="h-3 w-14 rounded" />
-        <Skeleton className="h-3 w-14 rounded" />
+        <Skeleton className="h-3 w-14 rounded ml-auto" />
+      </div>
+      <div className="flex gap-2">
+        <Skeleton className="flex-1 h-8 rounded-lg" />
+        <Skeleton className="flex-1 h-8 rounded-lg" />
+        <Skeleton className="flex-1 h-8 rounded-lg" />
       </div>
     </div>
   );
