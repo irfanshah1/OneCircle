@@ -127,6 +127,18 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL('/verify-email', request.url));
   }
 
+  // Root path doubles as both the logged-out marketing/login page and the
+  // entry point for anyone who just types the bare domain in. Previously
+  // that page shipped its full landing markup to the client, hydrated, then
+  // *client-side* pinged /api/auth/me and only redirected once that
+  // resolved - so a logged-in user would see a flash of the landing page
+  // and wait a beat before landing on /feed. Since the session is already
+  // decoded above, send them straight there with a server redirect instead
+  // - no landing markup ever ships, no round trip, no flash.
+  if (pathname === '/' && payload) {
+    return NextResponse.redirect(new URL('/feed', request.url));
+  }
+
   if (isPublicRoute) {
     return NextResponse.next();
   }
