@@ -137,7 +137,7 @@ export function AccountMenu({ user, open, onClose, onLogout, placement = 'header
       </button>
 
       <a
-        href="mailto:feedback@onecircle.app?subject=OneCircle%20feedback"
+        href="mailto:noreply.onecircle@gmail.com?subject=OneCircle%20feedback"
         className={itemClass}
         style={{ color: 'var(--oc-ink)' }}
         role="menuitem"

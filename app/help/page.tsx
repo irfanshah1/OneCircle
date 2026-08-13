@@ -46,8 +46,8 @@ export default function HelpPage() {
         <div className="oc-card p-4 mt-6">
           <h2 className="font-semibold mb-1" style={{ color: 'var(--oc-ink)' }}>Still need help?</h2>
           <p className="text-sm oc-muted mb-3">Reach our support team directly and we'll get back to you.</p>
-          <a href="mailto:support@onecircle.app" className="oc-btn-primary inline-block px-4 py-2 text-sm">
-            Email support@onecircle.app
+          <a href="mailto:noreply.onecircle@gmail.com" className="oc-btn-primary inline-block px-4 py-2 text-sm">
+            Email noreply.onecircle@gmail.com
           </a>
         </div>
       </div>
