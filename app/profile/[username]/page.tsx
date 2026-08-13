@@ -886,6 +886,7 @@ export default function ProfilePage() {
                       <Post
                         key={post.id}
                         id={post.id}
+                        publicId={post.public_id}
                         content={post.content}
                         mediaUrl={post.media_url}
                         extraMedia={post.extra_media}
