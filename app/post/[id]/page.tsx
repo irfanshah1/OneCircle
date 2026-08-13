@@ -25,6 +25,7 @@ import { Post } from '@/components/Post';
 
 interface PostData {
   id: number;
+  public_id?: string | null;
   content: string;
   media_url: string | null;
   extra_media?: { media_url: string; media_type: string }[];
@@ -181,6 +182,7 @@ export default function PostPermalinkPage() {
         {status === 'ok' && post && (
           <Post
             id={post.id}
+            publicId={post.public_id}
             content={post.content}
             mediaUrl={post.media_url || undefined}
             extraMedia={post.extra_media || []}
