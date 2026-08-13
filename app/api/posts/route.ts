@@ -5,6 +5,7 @@ import { notifyMentions, notifyCircleMentions, notifyTaggedUsers, createNotifica
 import { saveAudience, canViewPost, AudienceType } from '@/lib/audience';
 import { getGlobalFeed, invalidateFeedCaches } from '@/lib/feedQueries';
 import { decodeCursor, clampLimit } from '@/lib/pagination';
+import { generatePostPublicId } from '@/lib/posts';
 
 const VALID_VISIBILITY: AudienceType[] = ['public', 'friends', 'only_me', 'specific', 'except'];
 
@@ -67,9 +68,9 @@ export async function POST(request: NextRequest) {
       }
 
       const result = await query(
-        `INSERT INTO posts (user_id, body, post_type, visibility, shared_post_id)
-         VALUES (?, ?, 'share', ?, ?)`,
-        [decoded.id, shareCaption || null, privacy, sharePostId]
+        `INSERT INTO posts (user_id, body, post_type, visibility, shared_post_id, public_id)
+         VALUES (?, ?, 'share', ?, ?, ?)`,
+        [decoded.id, shareCaption || null, privacy, sharePostId, generatePostPublicId()]
       );
       const postId = (result as any).insertId;
       await saveAudience(postId, { visibility: privacy, userIds: audienceUserIds, listIds: audienceListIds });
@@ -119,8 +120,8 @@ export async function POST(request: NextRequest) {
 
     const result = await query(
       `INSERT INTO posts
-         (user_id, body, image_url, post_type, visibility, link_url, link_title, link_description, link_image, link_site_name)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (user_id, body, image_url, post_type, visibility, link_url, link_title, link_description, link_image, link_site_name, public_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         decoded.id,
         content || null,
@@ -132,6 +133,7 @@ export async function POST(request: NextRequest) {
         linkDescription || null,
         linkImage || null,
         linkSiteName || null,
+        generatePostPublicId(),
       ]
     );
     const postId = (result as any).insertId;
