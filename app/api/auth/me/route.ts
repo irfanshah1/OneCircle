@@ -15,7 +15,8 @@ export async function GET(request: NextRequest) {
 
     const user = await queryOne(
       `SELECT id, username, display_name, email, avatar_url, avatar_position_x,
-              avatar_position_y, bio, is_verified, two_factor_enabled
+              avatar_position_y, bio, is_verified, two_factor_enabled, role,
+              email_verified_at
        FROM users WHERE id = ?`,
       [decoded.id]
     );
@@ -33,6 +34,8 @@ export async function GET(request: NextRequest) {
         bio: user.bio,
         isVerified: !!user.is_verified,
         twoFactorEnabled: !!user.two_factor_enabled,
+        role: user.role || 'user',
+        emailVerified: !!user.email_verified_at,
       },
     });
   } catch (error: any) {

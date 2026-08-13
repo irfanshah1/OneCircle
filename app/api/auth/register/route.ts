@@ -9,6 +9,11 @@ import {
   hashDeviceSecret,
 } from '@/lib/auth';
 import { query } from '@/lib/db';
+import { createEmailVerification } from '@/lib/emailVerifications';
+import { sendMail } from '@/lib/mailer';
+import { verifyEmailEmail } from '@/lib/emailTemplates';
+
+const APP_URL = process.env.APP_URL || 'https://onecircle-mu.vercel.app';
 
 const USERNAME_RE = /^[a-zA-Z0-9._]{3,30}$/;
 const GENDER_VALUES = ['female', 'male', 'custom', 'prefer_not_to_say'];
@@ -72,8 +77,32 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Mandatory signup email verification: the account exists and can log
+    // in right away (matches the old flow), but users.email_verified_at
+    // stays NULL until they confirm - the `ev: false` claim below is what
+    // sends them to /verify-email instead of the feed until they do.
+    const ip =
+      request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+      request.headers.get('x-real-ip') ||
+      null;
+    try {
+      const { id: verificationId, code, linkToken } = await createEmailVerification(userId, ip);
+      const verifyUrl = `${APP_URL}/verify-email?rid=${verificationId}&token=${linkToken}`;
+      const { subject, html, text } = verifyEmailEmail({
+        displayName,
+        email,
+        code,
+        verifyUrl,
+      });
+      await sendMail({ to: email, subject, html, text });
+    } catch (mailErr: any) {
+      // Don't fail registration over a flaky SMTP send - the user can
+      // always hit "resend" from /verify-email. Log so it's visible.
+      console.error('Failed to send verification email:', mailErr?.message || mailErr);
+    }
+
     const deviceSecret = generateDeviceSecret();
-    const token = generateToken(userId, email, username, hashDeviceSecret(deviceSecret));
+    const token = generateToken(userId, email, username, hashDeviceSecret(deviceSecret), 'user', false);
 
     const response = NextResponse.json(
       {
@@ -88,6 +117,8 @@ export async function POST(request: NextRequest) {
           avatarPositionY: 50,
           bio: null,
           isVerified: false,
+          emailVerified: false,
+          role: 'user',
         },
       },
       { status: 201 }
