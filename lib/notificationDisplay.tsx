@@ -36,6 +36,9 @@ export interface NotificationRow {
   // comment_id for comment-only notification types, and the circle slug
   // resolved from circle_id for circle-scoped types.
   resolved_post_id?: number | null;
+  // Opaque 20-char hex id for resolved_post_id (lib/posts.ts) - links out
+  // of notifications use this instead of the raw numeric id.
+  resolved_post_public_id?: string | null;
   circle_slug?: string | null;
   is_read: number;
   created_at: string;
@@ -115,7 +118,7 @@ export function notificationHref(n: NotificationRow): string {
     case 'reaction':
     case 'share':
     case 'tag': {
-      const postId = n.resolved_post_id ?? n.post_id;
+      const postId = n.resolved_post_public_id || n.resolved_post_id || n.post_id;
       if (!postId) return '/feed';
       return n.comment_id ? `/post/${postId}?comment=${n.comment_id}` : `/post/${postId}`;
     }
@@ -150,7 +153,7 @@ export function notificationHref(n: NotificationRow): string {
     // Comment reports route to the post the comment was on, same as a
     // normal comment notification would.
     case 'report_comment_removed': {
-      const postId = n.resolved_post_id ?? n.post_id;
+      const postId = n.resolved_post_public_id || n.resolved_post_id || n.post_id;
       return postId ? `/post/${postId}` : '/feed';
     }
     case 'report_circle_removed':
