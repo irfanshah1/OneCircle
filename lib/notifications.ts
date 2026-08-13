@@ -37,7 +37,11 @@ export type NotificationType =
   | 'family_request'
   | 'family_accept'
   | 'tag'
-  | 'circle_mention';
+  | 'circle_mention'
+  | 'report_post_removed'
+  | 'report_action_taken'
+  | 'report_no_action'
+  | 'account_restricted';
 
 interface CreateNotificationInput {
   recipientId: number | null | undefined;

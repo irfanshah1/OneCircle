@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   UserPlus, UserCheck, Users, Heart, MessageCircle, AtSign, Image as ImageIcon,
-  Share2, Reply, Hash, UserCog, ShieldCheck, Tag,
+  Share2, Reply, Hash, UserCog, ShieldCheck, Tag, ShieldAlert,
 } from 'lucide-react';
 
 // -----------------------------------------------------------------------
@@ -20,7 +20,8 @@ export type NotificationType =
   | 'follow' | 'reaction' | 'comment' | 'mention' | 'friend_request' | 'friend_accept'
   | 'message_mention' | 'story' | 'family_request' | 'family_accept'
   | 'share' | 'reply' | 'comment_reaction' | 'circle_invite' | 'circle_join_request'
-  | 'circle_request_approved' | 'circle_post' | 'circle_role_change' | 'tag' | 'circle_mention';
+  | 'circle_request_approved' | 'circle_post' | 'circle_role_change' | 'tag' | 'circle_mention'
+  | 'report_post_removed' | 'report_action_taken' | 'report_no_action' | 'account_restricted';
 
 export interface NotificationRow {
   id: number;
@@ -63,6 +64,26 @@ export const NOTIFICATION_TYPE_META: Record<NotificationType, { verb: string; Ic
   circle_role_change: { verb: 'changed your role in a circle', Icon: UserCog, color: 'var(--oc-violet)' },
   family_request: { verb: 'added you as a family member', Icon: Users, color: 'var(--oc-violet)' },
   family_accept: { verb: 'confirmed your family connection', Icon: UserCheck, color: 'var(--oc-violet)' },
+  report_post_removed: {
+    verb: 'removed your post for violating our community guidelines',
+    Icon: ShieldAlert,
+    color: '#E6484B',
+  },
+  report_action_taken: {
+    verb: "'s content you reported has been actioned by our team \u2014 thanks for helping keep OneCircle safe",
+    Icon: ShieldCheck,
+    color: '#14B8A6',
+  },
+  report_no_action: {
+    verb: "'s content you reported was reviewed \u2014 we didn't find a violation. Thanks for looking out!",
+    Icon: ShieldCheck,
+    color: 'var(--oc-ink-muted)',
+  },
+  account_restricted: {
+    verb: 'restricted your OneChat messaging for 2 days due to a reported violation \u2014 please review our community guidelines',
+    Icon: ShieldAlert,
+    color: '#E6484B',
+  },
 };
 
 /** Resolves a notification to the concrete place it should navigate to. */
@@ -99,6 +120,14 @@ export function notificationHref(n: NotificationRow): string {
     case 'family_accept':
       return `/profile/${n.username}`;
     case 'message_mention':
+      return '/messages';
+    // Poster/messager was reviewed - route to them (via the notification's
+    // actor, who is the reported user, not the reporter) so the recipient
+    // can see who it was about and, for message reports, block them.
+    case 'report_action_taken':
+    case 'report_no_action':
+      return n.username ? `/profile/${n.username}` : '/feed';
+    case 'account_restricted':
       return '/messages';
     default:
       return '/feed';

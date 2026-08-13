@@ -95,7 +95,7 @@ export async function getGlobalFeed(opts: {
   const run = async () => {
     // Over-fetch since 'specific'/'except' rows get filtered in JS below.
     const raw = (await query(
-      `SELECT p.id, p.uuid, p.user_id, p.body AS content, p.image_url AS media_url,
+      `SELECT p.id, p.uuid, p.public_id, p.user_id, p.body AS content, p.image_url AS media_url,
               p.post_type, p.visibility AS privacy, p.reaction_count AS likes_count,
               p.comment_count AS comments_count, p.share_count, p.shared_post_id,
               p.link_url, p.link_title, p.link_description, p.link_image, p.link_site_name,
@@ -158,7 +158,7 @@ export async function getCircleFeed(opts: {
   params.push(...ks.params);
 
   const posts = (await query(
-    `SELECT p.id, p.uuid, p.user_id, p.body AS content, p.image_url AS media_url,
+    `SELECT p.id, p.uuid, p.public_id, p.user_id, p.body AS content, p.image_url AS media_url,
             p.post_type, p.is_pinned, p.reaction_count AS likes_count,
             p.comment_count AS comments_count, p.share_count, p.is_edited, p.created_at,
             p.link_url, p.link_title, p.link_description, p.link_image, p.link_site_name,
@@ -190,7 +190,7 @@ export async function getProfileFeed(opts: {
   const ks = keysetWhere('p', cursor);
 
   const posts = (await query(
-    `SELECT p.id, p.uuid, p.user_id, p.body AS content, p.image_url AS media_url,
+    `SELECT p.id, p.uuid, p.public_id, p.user_id, p.body AS content, p.image_url AS media_url,
             p.post_type, p.visibility AS privacy, p.reaction_count AS likes_count,
             p.comment_count AS comments_count, p.share_count, p.shared_post_id, p.created_at,
             p.link_url, p.link_title, p.link_description, p.link_image, p.link_site_name,
