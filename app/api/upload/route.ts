@@ -4,7 +4,7 @@ import { writeFile, mkdir } from 'fs/promises';
 import path from 'path';
 import crypto from 'crypto';
 
-const ALLOWED_TYPES = ['posts', 'stories', 'avatars', 'covers', 'messages', 'chat-backgrounds'];
+const ALLOWED_TYPES = ['posts', 'stories', 'avatars', 'covers', 'messages', 'chat-backgrounds', 'verification'];
 const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const VIDEO_MIME = ['video/mp4', 'video/webm', 'video/quicktime'];
 // Voice messages and video attachments are only accepted for 'messages' and
