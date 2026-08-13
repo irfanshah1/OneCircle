@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { MessageCircle, Share2, MoreVertical, Globe, Users, Lock, UserCheck, UserX } from 'lucide-react';
+import Link from 'next/link';
+import { MessageCircle, Share2, MoreVertical, Globe, Users, Lock, UserCheck, UserX, Copy } from 'lucide-react';
 import { ReportModal } from './ReportModal';
 import { ReactionPicker, ReactionSummary } from './ReactionPicker';
 import { CommentThread, CommentNode } from './CommentThread';
@@ -24,6 +25,11 @@ const AUDIENCE_ICON: Record<string, React.ReactNode> = {
 
 interface PostProps {
   id: number;
+  /** Opaque 20-char hex id (lib/posts.ts) used for the shareable /post/
+   *  permalink instead of the numeric id. Optional so older callers that
+   *  haven't been updated to pass it yet still work — falls back to the
+   *  numeric id, which resolvePostId() on the server accepts too. */
+  publicId?: string | null;
   content: string;
   mediaUrl?: string;
   extraMedia?: { media_url: string; media_type: string }[];
@@ -65,6 +71,7 @@ function authHeaders() {
 
 export function Post({
   id,
+  publicId,
   content,
   mediaUrl,
   extraMedia = [],
@@ -95,6 +102,20 @@ export function Post({
 }: PostProps) {
   const [showOptions, setShowOptions] = useState(false);
   const [showReport, setShowReport] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+  // Permalink always uses the opaque hex id when we have one, falling back
+  // to the numeric id for feed rows loaded before public_id was backfilled.
+  const permalinkPath = `/post/${publicId || id}`;
+  const copyPostLink = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}${permalinkPath}`);
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      // clipboard permission denied or unsupported - silently no-op
+    }
+    setShowOptions(false);
+  };
   const [showComments, setShowComments] = useState(initialShowComments);
   const [comments, setComments] = useState<CommentNode[]>([]);
   const [loadingComments, setLoadingComments] = useState(false);
@@ -244,7 +265,9 @@ export function Post({
               <span className="text-gray-400 font-normal">@{username}</span>
             </p>
             <p className="text-xs text-gray-500 flex items-center gap-1">
-              {formatDate(createdAt)}
+              <Link href={permalinkPath} className="hover:underline">
+                {formatDate(createdAt)}
+              </Link>
               <span className="mx-0.5">·</span>
               {AUDIENCE_ICON[postPrivacy] || <Globe size={12} />}
               {audienceLabel(postPrivacy as any)}
@@ -276,6 +299,12 @@ export function Post({
                 </>
               )}
               <button className="block w-full text-left px-4 py-2 text-gray-700 hover:bg-gray-100">Save</button>
+              <button
+                onClick={copyPostLink}
+                className="flex items-center gap-2 w-full text-left px-4 py-2 text-gray-700 hover:bg-gray-100"
+              >
+                <Copy size={14} /> {linkCopied ? 'Link copied!' : 'Copy link'}
+              </button>
               {!isOwner && (
                 <button
                   onClick={() => {

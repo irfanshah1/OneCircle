@@ -185,6 +185,7 @@ export function Feed({ initialPosts }: { initialPosts?: any[] } = {}) {
                 >
                   <Post
                     id={post.id}
+                    publicId={post.public_id}
                     content={post.content}
                     mediaUrl={post.media_url}
                     extraMedia={post.extra_media}
