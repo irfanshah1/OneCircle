@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { query, queryOne } from '@/lib/db';
+import { query, queryOne, queryUnprepared } from '@/lib/db';
 import { requireAdmin } from '@/lib/adminAuth';
 
 const STATUSES = ['pending', 'reviewed', 'resolved', 'dismissed'];
@@ -29,7 +29,11 @@ export async function GET(request: NextRequest) {
     }
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
-    const rows = await query(
+    // LIMIT/OFFSET as bound params trips up execute()'s prepared/binary
+    // protocol against some managed MySQL providers (ER_WRONG_ARGUMENTS) -
+    // use the unprepared text-protocol path for this one, like the other
+    // paginated admin listing.
+    const rows = await queryUnprepared(
       `SELECT r.id, r.target_type, r.target_id, r.reason, r.details, r.status,
               r.admin_note, r.reviewed_at, r.created_at,
               reporter.id as reporter_id, reporter.username as reporter_username,
