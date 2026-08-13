@@ -2,7 +2,7 @@
 
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { Loader2, ExternalLink, Flag } from 'lucide-react';
+import { Loader2, ExternalLink, Flag, ShieldCheck, ShieldX } from 'lucide-react';
 
 interface ReportRow {
   id: number;
@@ -12,6 +12,7 @@ interface ReportRow {
   details: string | null;
   status: 'pending' | 'reviewed' | 'resolved' | 'dismissed';
   admin_note: string | null;
+  action_taken: string | null;
   reviewed_at: string | null;
   created_at: string;
   reporter_id: number;
@@ -19,6 +20,19 @@ interface ReportRow {
   reporter_display_name: string;
   reporter_avatar_url: string | null;
   reviewer_username: string | null;
+  post_public_id: string | null;
+  post_is_deleted: number | null;
+  post_body: string | null;
+  post_owner_id: number | null;
+  post_owner_username: string | null;
+  post_owner_display_name: string | null;
+  message_body: string | null;
+  message_type: string | null;
+  message_is_deleted: number | null;
+  message_sender_id: number | null;
+  message_sender_username: string | null;
+  message_sender_display_name: string | null;
+  conversation_public_id: string | null;
 }
 
 const STATUS_FILTERS = ['pending', 'reviewed', 'resolved', 'dismissed'] as const;
@@ -27,14 +41,6 @@ const STATUS_COLORS: Record<string, string> = {
   reviewed: '#F59E0B',
   resolved: '#14B8A6',
   dismissed: 'var(--oc-ink-muted)',
-};
-
-const TARGET_LINK: Record<string, (id: number) => string | null> = {
-  post: (id) => `/feed?post=${id}`,
-  user: () => null, // resolved via username lookup isn't available here; open reporter/target via admin later
-  comment: () => null,
-  message: () => null,
-  circle: (id) => `/circles/${id}`,
 };
 
 function reasonLabel(reason: string) {
@@ -69,7 +75,26 @@ function AdminReportsPageInner() {
     load();
   }, [load]);
 
-  const updateStatus = async (id: number, newStatus: string) => {
+  const takeAction = async (id: number, valid: boolean) => {
+    setBusyId(id);
+    try {
+      const res = await fetch(`/api/admin/reports/${id}/action`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ valid }),
+      });
+      if (res.ok) {
+        setReports((prev) => prev.filter((r) => r.id !== id));
+      } else {
+        const data = await res.json().catch(() => ({}));
+        alert(data.error || 'Could not apply action');
+      }
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const dismissOnly = async (id: number, newStatus: 'reviewed' | 'dismissed') => {
     setBusyId(id);
     try {
       const res = await fetch(`/api/admin/reports/${id}`, {
@@ -126,7 +151,8 @@ function AdminReportsPageInner() {
       ) : (
         <div className="space-y-3">
           {reports.map((r) => {
-            const link = TARGET_LINK[r.target_type]?.(r.target_id) || null;
+            const postLink = r.target_type === 'post' && r.post_public_id ? `/post/${r.post_public_id}` : null;
+            const closed = r.status === 'resolved' || r.status === 'dismissed';
             return (
               <div key={r.id} className="oc-card p-4">
                 <div className="flex items-start justify-between gap-3 mb-2">
@@ -155,6 +181,42 @@ function AdminReportsPageInner() {
                 </p>
                 {r.details && <p className="text-sm oc-muted mb-2">{r.details}</p>}
 
+                {r.target_type === 'post' && (
+                  <div className="text-xs rounded-lg p-2.5 mb-2" style={{ background: 'var(--oc-line)' }}>
+                    {r.post_owner_username ? (
+                      <>
+                        <span className="font-medium" style={{ color: 'var(--oc-ink)' }}>
+                          @{r.post_owner_username}
+                        </span>{' '}
+                        <span className="oc-muted">
+                          {r.post_is_deleted ? '(already removed)' : ''}
+                        </span>
+                        {r.post_body && <p className="oc-muted mt-1 line-clamp-3">{r.post_body}</p>}
+                      </>
+                    ) : (
+                      <span className="oc-muted">This post no longer exists.</span>
+                    )}
+                  </div>
+                )}
+
+                {r.target_type === 'message' && (
+                  <div className="text-xs rounded-lg p-2.5 mb-2" style={{ background: 'var(--oc-line)' }}>
+                    {r.message_sender_username ? (
+                      <>
+                        <span className="font-medium" style={{ color: 'var(--oc-ink)' }}>
+                          @{r.message_sender_username}
+                        </span>{' '}
+                        <span className="oc-muted">
+                          ({r.message_type}){r.message_is_deleted ? ' \u2014 already deleted' : ''}
+                        </span>
+                        {r.message_body && <p className="oc-muted mt-1 line-clamp-3">"{r.message_body}"</p>}
+                      </>
+                    ) : (
+                      <span className="oc-muted">This message no longer exists.</span>
+                    )}
+                  </div>
+                )}
+
                 <p className="text-xs oc-muted mb-3">
                   Reported by{' '}
                   <span className="font-medium" style={{ color: 'var(--oc-ink)' }}>
@@ -166,41 +228,66 @@ function AdminReportsPageInner() {
                       · reviewed by <span style={{ color: 'var(--oc-ink)' }}>@{r.reviewer_username}</span>
                     </>
                   )}
+                  {r.action_taken && (
+                    <>
+                      {' '}
+                      · action: <span style={{ color: 'var(--oc-ink)' }}>{r.action_taken.replace(/_/g, ' ')}</span>
+                    </>
+                  )}
                 </p>
 
                 <div className="flex flex-wrap gap-2">
-                  {link && (
-                    <a href={link} target="_blank" rel="noreferrer" className="oc-btn-ghost text-xs flex items-center gap-1">
+                  {postLink && (
+                    <a href={postLink} target="_blank" rel="noreferrer" className="oc-btn-ghost text-xs flex items-center gap-1">
                       <ExternalLink size={12} />
-                      View
+                      View post
                     </a>
                   )}
-                  {r.status !== 'resolved' && (
-                    <button
-                      onClick={() => updateStatus(r.id, 'resolved')}
-                      disabled={busyId === r.id}
-                      className="oc-btn-primary text-xs px-3 py-1.5"
-                    >
-                      Mark resolved
-                    </button>
+                  {!closed && (r.target_type === 'post' || r.target_type === 'message') && (
+                    <>
+                      <button
+                        onClick={() => takeAction(r.id, true)}
+                        disabled={busyId === r.id}
+                        className="text-xs px-3 py-1.5 rounded-full flex items-center gap-1 font-semibold"
+                        style={{ background: '#E6484B', color: '#fff' }}
+                        title={
+                          r.target_type === 'post'
+                            ? 'Removes the post and notifies both users'
+                            : 'Restricts the sender from OneChat for 2 days and notifies both users'
+                        }
+                      >
+                        <ShieldCheck size={12} />
+                        Valid — take action
+                      </button>
+                      <button
+                        onClick={() => takeAction(r.id, false)}
+                        disabled={busyId === r.id}
+                        className="oc-btn-ghost text-xs px-3 py-1.5 flex items-center gap-1"
+                      >
+                        <ShieldX size={12} />
+                        Not valid — dismiss
+                      </button>
+                    </>
                   )}
-                  {r.status !== 'reviewed' && r.status === 'pending' && (
-                    <button
-                      onClick={() => updateStatus(r.id, 'reviewed')}
-                      disabled={busyId === r.id}
-                      className="oc-btn-ghost text-xs px-3 py-1.5"
-                    >
-                      Mark reviewed
-                    </button>
-                  )}
-                  {r.status !== 'dismissed' && (
-                    <button
-                      onClick={() => updateStatus(r.id, 'dismissed')}
-                      disabled={busyId === r.id}
-                      className="oc-btn-ghost text-xs px-3 py-1.5"
-                    >
-                      Dismiss
-                    </button>
+                  {!closed && r.target_type !== 'post' && r.target_type !== 'message' && (
+                    <>
+                      {r.status === 'pending' && (
+                        <button
+                          onClick={() => dismissOnly(r.id, 'reviewed')}
+                          disabled={busyId === r.id}
+                          className="oc-btn-ghost text-xs px-3 py-1.5"
+                        >
+                          Mark reviewed
+                        </button>
+                      )}
+                      <button
+                        onClick={() => dismissOnly(r.id, 'dismissed')}
+                        disabled={busyId === r.id}
+                        className="oc-btn-ghost text-xs px-3 py-1.5"
+                      >
+                        Dismiss
+                      </button>
+                    </>
                   )}
                 </div>
               </div>
