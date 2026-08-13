@@ -21,7 +21,8 @@ export type NotificationType =
   | 'message_mention' | 'story' | 'family_request' | 'family_accept'
   | 'share' | 'reply' | 'comment_reaction' | 'circle_invite' | 'circle_join_request'
   | 'circle_request_approved' | 'circle_post' | 'circle_role_change' | 'tag' | 'circle_mention'
-  | 'report_post_removed' | 'report_action_taken' | 'report_no_action' | 'account_restricted';
+  | 'report_post_removed' | 'report_action_taken' | 'report_no_action' | 'account_restricted'
+  | 'report_comment_removed' | 'account_suspended' | 'report_circle_removed';
 
 export interface NotificationRow {
   id: number;
@@ -84,6 +85,21 @@ export const NOTIFICATION_TYPE_META: Record<NotificationType, { verb: string; Ic
     Icon: ShieldAlert,
     color: '#E6484B',
   },
+  report_comment_removed: {
+    verb: 'removed your comment for violating our community guidelines',
+    Icon: ShieldAlert,
+    color: '#E6484B',
+  },
+  account_suspended: {
+    verb: 'suspended your account due to a reported violation \u2014 please review our community guidelines',
+    Icon: ShieldAlert,
+    color: '#E6484B',
+  },
+  report_circle_removed: {
+    verb: 'removed your circle for violating our community guidelines',
+    Icon: ShieldAlert,
+    color: '#E6484B',
+  },
 };
 
 /** Resolves a notification to the concrete place it should navigate to. */
@@ -129,6 +145,16 @@ export function notificationHref(n: NotificationRow): string {
       return n.username ? `/profile/${n.username}` : '/feed';
     case 'account_restricted':
       return '/messages';
+    case 'account_suspended':
+      return '/feed';
+    // Comment reports route to the post the comment was on, same as a
+    // normal comment notification would.
+    case 'report_comment_removed': {
+      const postId = n.resolved_post_id ?? n.post_id;
+      return postId ? `/post/${postId}` : '/feed';
+    }
+    case 'report_circle_removed':
+      return '/feed';
     default:
       return '/feed';
   }

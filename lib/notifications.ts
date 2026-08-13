@@ -41,7 +41,10 @@ export type NotificationType =
   | 'report_post_removed'
   | 'report_action_taken'
   | 'report_no_action'
-  | 'account_restricted';
+  | 'account_restricted'
+  | 'report_comment_removed'
+  | 'account_suspended'
+  | 'report_circle_removed';
 
 interface CreateNotificationInput {
   recipientId: number | null | undefined;
