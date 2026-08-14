@@ -5,7 +5,9 @@ import { getMutualCountsMap } from '@/lib/friendSuggestions';
 import { sendFriendRequest } from '@/lib/friendRequests';
 import { filterLastActive } from '@/lib/activeStatusPrivacy';
 
-// GET /api/friends?status=accepted|pending  (pending = incoming requests awaiting the caller)
+// GET /api/friends?status=accepted|pending|sent
+//   pending = incoming requests awaiting the caller's response
+//   sent    = outgoing requests the caller sent, still awaiting the other side
 export async function GET(request: NextRequest) {
   try {
     const token = extractTokenFromHeader(request.headers.get('authorization') || '');
@@ -32,6 +34,21 @@ export async function GET(request: NextRequest) {
       // running it through the same shared filter keeps this route
       // consistent with every other place last_active_at is returned.
       return NextResponse.json(await filterLastActive(decoded.id, incoming));
+    }
+
+    if (status === 'sent') {
+      const outgoing = (await query(
+        `SELECT fr.id AS request_id, fr.created_at, u.id, u.username, u.display_name, u.avatar_url, u.bio,
+                u.last_active_at
+         FROM friend_requests fr
+         JOIN users u ON u.id = fr.recipient_id
+         WHERE fr.sender_id = ? AND fr.status = 'pending'
+         ORDER BY fr.created_at DESC`,
+        [decoded.id]
+      )) as any[];
+      const mutuals = await getMutualCountsMap(decoded.id, outgoing.map((p) => p.id));
+      for (const p of outgoing) p.mutual_count = mutuals[p.id] || 0;
+      return NextResponse.json(await filterLastActive(decoded.id, outgoing));
     }
 
     const friends = (await query(
