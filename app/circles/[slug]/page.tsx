@@ -48,7 +48,7 @@ export default function CircleDetailPage() {
     queryKey: ['feed', 'circle', circle?.id, onlyPinned] as const,
     url: circle?.id ? `/api/circles/${circle.id}/posts` : '',
     extraParams: onlyPinned ? { pinned: 'true' } : {},
-    enabled: !!circle?.id && (tab === 'posts' || tab === 'announcements'),
+    enabled: !!circle?.id && canSeeContent && (tab === 'posts' || tab === 'announcements'),
   });
   const loadMorePosts = useCallback(() => {
     if (hasNextPage && !isFetchingNextPage) fetchNextPage();
@@ -68,6 +68,13 @@ export default function CircleDetailPage() {
   const isMember = circle?.myStatus === 'active';
   const isStaff = ['owner', 'admin', 'moderator'].includes(circle?.myRole);
   const isAdmin = ['owner', 'admin'].includes(circle?.myRole);
+  // Mirrors the server's canViewCirclePosts (lib/circles.ts): a public
+  // circle's posts/media are visible to anyone, but a private/secret
+  // circle's are only visible to active members. Pending/no membership
+  // must not fire these fetches - the API correctly 403s them, but
+  // firing anyway spams the console with failed requests on every load
+  // and every tab-visibility refetch.
+  const canSeeContent = !!circle && (circle.privacy === 'public' || isMember);
 
   const loadCircle = useCallback(async () => {
     setLoading(true);
@@ -99,11 +106,11 @@ export default function CircleDetailPage() {
   }, [circle?.id, isAdmin]);
 
   const loadMedia = useCallback(async () => {
-    if (!circle?.id) return;
+    if (!circle?.id || !canSeeContent) return;
     const res = await fetch(`/api/circles/${circle.id}/media`);
     const data = await res.json();
     setMedia(Array.isArray(data) ? data : []);
-  }, [circle?.id]);
+  }, [circle?.id, canSeeContent]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -219,7 +226,6 @@ export default function CircleDetailPage() {
     );
   }
 
-  const canSeeContent = circle.privacy === 'public' || isMember;
   const tabs: { key: Tab; label: string }[] = [
     { key: 'posts', label: 'Posts' },
     { key: 'announcements', label: 'Announcements' },
