@@ -154,6 +154,10 @@ export async function getFriendSuggestions(userId: number, limit = 10): Promise<
     rows.map(async (r) => {
       const allowed = await canViewField(userId, { id: r.id, is_private: r.is_private, avatar_privacy: r.avatar_privacy || undefined }, 'avatar');
       if (!allowed) r.avatar_url = null;
+      // Suggestions are, by construction, people who are NOT already the
+      // viewer's friend (candidates exclude pending/accepted requests) -
+      // active status is friends-only, so it can never be shown here.
+      r.last_active_at = null;
     })
   );
 

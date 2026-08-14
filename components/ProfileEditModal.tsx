@@ -88,7 +88,7 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
     cover_privacy: profile.cover_privacy || 'public',
     bio_privacy: profile.bio_privacy || 'public',
     friends_list_privacy: profile.friends_list_privacy || 'public',
-    active_status_privacy: profile.active_status_privacy || 'off',
+    active_status_privacy: profile.active_status_privacy || 'friends',
   });
 
   const [details, setDetails] = useState({

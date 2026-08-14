@@ -1,12 +1,24 @@
 import { query } from './db';
 import { areFriends } from './privacy';
 
+// Active status has exactly four states - there is deliberately no
+// "everyone" option. It defaults to friends-only for every account (not
+// off, and never public), and can only be narrowed from there:
+//   - 'friends'        (default) visible to all friends
+//   - 'some_friends'    visible only to the friends picked in the exception list
+//   - 'except_friends'  visible to all friends EXCEPT the picked exceptions
+//   - 'off'             hidden from everyone, including all friends
 export type ActiveStatusPrivacy = 'off' | 'friends' | 'some_friends' | 'except_friends';
+
+/** The default every account gets until they explicitly change it in
+ *  Settings > Privacy. Friends-only, never public. */
+export const DEFAULT_ACTIVE_STATUS_PRIVACY: ActiveStatusPrivacy = 'friends';
 
 /**
  * Whether `viewerId` is allowed to see `ownerId`'s last_active_at / online
  * dot, given `ownerId`'s active_status_privacy setting. Non-friends never
- * see it, no matter the setting. Owners always see their own.
+ * see it, no matter the setting - there is no public/"everyone" mode.
+ * Owners always see their own.
  *
  * Use this for single-profile lookups; prefer `filterLastActive` below for
  * lists so you're not doing N separate friendship + exception queries.
@@ -18,7 +30,7 @@ export async function canViewActiveStatus(
 ): Promise<boolean> {
   if (!viewerId || !ownerId) return false;
   if (viewerId === ownerId) return true;
-  const mode = privacy || 'off';
+  const mode = privacy || DEFAULT_ACTIVE_STATUS_PRIVACY;
   if (mode === 'off') return false;
   if (!(await areFriends(viewerId, ownerId))) return false;
   if (mode === 'friends') return true;
@@ -62,7 +74,7 @@ export async function filterLastActive<T extends HasLastActive>(
   let privacyMap = new Map<number, ActiveStatusPrivacy>();
   if (opts.privacyKey) {
     for (const r of rows) {
-      if (r[idKey] != null) privacyMap.set(r[idKey], (r[opts.privacyKey!] || 'off') as ActiveStatusPrivacy);
+      if (r[idKey] != null) privacyMap.set(r[idKey], (r[opts.privacyKey!] || DEFAULT_ACTIVE_STATUS_PRIVACY) as ActiveStatusPrivacy);
     }
   } else {
     const placeholders = ownerIds.map(() => '?').join(',');
@@ -70,12 +82,13 @@ export async function filterLastActive<T extends HasLastActive>(
       `SELECT id, active_status_privacy FROM users WHERE id IN (${placeholders})`,
       ownerIds
     )) as any[];
-    privacyMap = new Map(privRows.map((r) => [r.id, (r.active_status_privacy || 'off') as ActiveStatusPrivacy]));
+    privacyMap = new Map(privRows.map((r) => [r.id, (r.active_status_privacy || DEFAULT_ACTIVE_STATUS_PRIVACY) as ActiveStatusPrivacy]));
   }
 
   // Only bother with friendship/exception lookups for owners who have the
-  // setting on at all - 'off' short-circuits without a DB round trip.
-  const candidateIds = ownerIds.filter((id) => (privacyMap.get(id) || 'off') !== 'off');
+  // setting turned all the way off - everything else ('friends',
+  // 'some_friends', 'except_friends') needs the friendship/exception check.
+  const candidateIds = ownerIds.filter((id) => (privacyMap.get(id) || DEFAULT_ACTIVE_STATUS_PRIVACY) !== 'off');
   const friendSet = new Set<number>();
   const exceptionSet = new Set<number>();
 
@@ -101,7 +114,7 @@ export async function filterLastActive<T extends HasLastActive>(
   return rows.map((r) => {
     const ownerId = r[idKey];
     if (ownerId == null || ownerId === viewerId) return r;
-    const mode = privacyMap.get(ownerId) || 'off';
+    const mode = privacyMap.get(ownerId) || DEFAULT_ACTIVE_STATUS_PRIVACY;
     let visible = false;
     if (mode !== 'off' && friendSet.has(ownerId)) {
       if (mode === 'friends') visible = true;
