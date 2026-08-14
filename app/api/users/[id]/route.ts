@@ -247,6 +247,10 @@ const ALLOWED_USER_FIELDS = [
   'cover_url', 'cover_position_x', 'cover_position_y', 'is_private',
   'friend_request_privacy', 'message_privacy', 'avatar_privacy', 'cover_privacy',
   'bio_privacy', 'friends_list_privacy', 'accept_follow_requests',
+  // Was missing here, so ProfileEditModal's Active Status toggle (and the
+  // quick toggle in the chat "..." menu) silently no-op'd on save - the
+  // field was accepted by the client and dropped by this allow-list.
+  'active_status_privacy',
 ];
 
 const ALLOWED_DETAIL_FIELDS = [
