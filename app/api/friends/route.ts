@@ -3,6 +3,7 @@ import { query } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 import { getMutualCountsMap } from '@/lib/friendSuggestions';
 import { sendFriendRequest } from '@/lib/friendRequests';
+import { filterLastActive } from '@/lib/activeStatusPrivacy';
 
 // GET /api/friends?status=accepted|pending  (pending = incoming requests awaiting the caller)
 export async function GET(request: NextRequest) {
@@ -26,7 +27,11 @@ export async function GET(request: NextRequest) {
       )) as any[];
       const mutuals = await getMutualCountsMap(decoded.id, incoming.map((p) => p.id));
       for (const p of incoming) p.mutual_count = mutuals[p.id] || 0;
-      return NextResponse.json(incoming);
+      // Incoming requesters aren't friends yet, so this will always null
+      // out last_active_at (correct - active status is friends-only), but
+      // running it through the same shared filter keeps this route
+      // consistent with every other place last_active_at is returned.
+      return NextResponse.json(await filterLastActive(decoded.id, incoming));
     }
 
     const friends = (await query(
@@ -43,7 +48,7 @@ export async function GET(request: NextRequest) {
     const mutuals = await getMutualCountsMap(decoded.id, friends.map((p) => p.id));
     for (const p of friends) p.mutual_count = mutuals[p.id] || 0;
 
-    return NextResponse.json(friends);
+    return NextResponse.json(await filterLastActive(decoded.id, friends));
   } catch (error) {
     console.error('Get friends error:', error);
     return NextResponse.json({ error: 'Failed to fetch friends' }, { status: 500 });
