@@ -12,44 +12,6 @@ import { VerificationTab } from '@/components/settings/VerificationTab';
 type Tab = 'profile' | 'security' | 'blocked' | 'verification';
 
 interface UserDetails {
-  workplace: string | null;
-  job_title: string | null;
-  workplace_start_month: number | null;
-  workplace_start_year: number | null;
-  workplace_end_month: number | null;
-  workplace_end_year: number | null;
-  workplace_current: boolean | number | null;
-  college: string | null;
-  college_start_month: number | null;
-  college_start_year: number | null;
-  college_end_month: number | null;
-  college_end_year: number | null;
-  college_current: boolean | number | null;
-  university: string | null;
-  university_start_month: number | null;
-  university_start_year: number | null;
-  university_end_month: number | null;
-  university_end_year: number | null;
-  university_current: boolean | number | null;
-  high_school: string | null;
-  high_school_start_month: number | null;
-  high_school_start_year: number | null;
-  high_school_end_month: number | null;
-  high_school_end_year: number | null;
-  high_school_current: boolean | number | null;
-  current_city: string | null;
-  hometown: string | null;
-  relationship_status: string | null;
-  relationship_since_month: number | null;
-  relationship_since_year: number | null;
-  website: string | null;
-  nickname: string | null;
-  birthday: string | null;
-  birth_year_visible: boolean;
-  gender: string | null;
-  custom_gender: string | null;
-  pronouns: string | null;
-  contact_email: string | null;
   mobile_phone: string | null;
 }
 
@@ -57,128 +19,13 @@ interface FullUser {
   id: number;
   username: string;
   display_name: string;
+  display_name_changed_at: string | null;
   email: string;
   bio: string | null;
   details: UserDetails | null;
 }
 
-const RELATIONSHIP_OPTIONS = [
-  { value: '', label: 'Prefer not to say' },
-  { value: 'single', label: 'Single' },
-  { value: 'in_relationship', label: 'In a relationship' },
-  { value: 'engaged', label: 'Engaged' },
-  { value: 'married', label: 'Married' },
-  { value: 'complicated', label: "It's complicated" },
-  { value: 'separated', label: 'Separated' },
-  { value: 'divorced', label: 'Divorced' },
-  { value: 'widowed', label: 'Widowed' },
-];
-
-const GENDER_OPTIONS = [
-  { value: '', label: 'Prefer not to say' },
-  { value: 'female', label: 'Female' },
-  { value: 'male', label: 'Male' },
-  { value: 'custom', label: 'Custom' },
-];
-
-const MONTH_NAMES = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-];
-const CURRENT_YEAR = new Date().getFullYear();
-const YEAR_OPTIONS = Array.from({ length: CURRENT_YEAR - 1940 + 2 }, (_, i) => CURRENT_YEAR + 1 - i);
-
-// One start/end month-year pair + "still ongoing" checkbox, shared by the
-// workplace/college/university/high-school fields below. `value` holds the
-// five underlying columns for one prefix (e.g. workplace_start_month...);
-// `onChange` receives a partial patch to merge into the parent details state.
-function DateRangeFields({
-  startLabel,
-  currentLabel,
-  value,
-  onChange,
-}: {
-  startLabel: string;
-  currentLabel: string;
-  value: {
-    start_month: number | string | null;
-    start_year: number | string | null;
-    end_month: number | string | null;
-    end_year: number | string | null;
-    current: boolean | number | null;
-  };
-  onChange: (patch: Partial<typeof value>) => void;
-}) {
-  const selectClass = 'oc-input px-2.5 py-2 rounded-lg text-sm';
-  const isCurrent = !!value.current;
-
-  return (
-    <div className="sm:col-span-2 -mt-2 pl-0.5">
-      <span className="block text-xs oc-muted mb-1">{startLabel}</span>
-      <div className="flex flex-wrap gap-2 items-center">
-        <select
-          className={selectClass}
-          value={value.start_month ?? ''}
-          onChange={(e) => onChange({ start_month: e.target.value ? Number(e.target.value) : '' } as any)}
-        >
-          <option value="">Month</option>
-          {MONTH_NAMES.map((m, i) => (
-            <option key={m} value={i + 1}>{m}</option>
-          ))}
-        </select>
-        <select
-          className={selectClass}
-          value={value.start_year ?? ''}
-          onChange={(e) => onChange({ start_year: e.target.value ? Number(e.target.value) : '' } as any)}
-        >
-          <option value="">Year</option>
-          {YEAR_OPTIONS.map((y) => (
-            <option key={y} value={y}>{y}</option>
-          ))}
-        </select>
-
-        {!isCurrent && (
-          <>
-            <span className="text-xs oc-muted">to</span>
-            <select
-              className={selectClass}
-              value={value.end_month ?? ''}
-              onChange={(e) => onChange({ end_month: e.target.value ? Number(e.target.value) : '' } as any)}
-            >
-              <option value="">Month</option>
-              {MONTH_NAMES.map((m, i) => (
-                <option key={m} value={i + 1}>{m}</option>
-              ))}
-            </select>
-            <select
-              className={selectClass}
-              value={value.end_year ?? ''}
-              onChange={(e) => onChange({ end_year: e.target.value ? Number(e.target.value) : '' } as any)}
-            >
-              <option value="">Year</option>
-              {YEAR_OPTIONS.map((y) => (
-                <option key={y} value={y}>{y}</option>
-              ))}
-            </select>
-          </>
-        )}
-      </div>
-      <label className="flex items-center gap-2 mt-1.5 text-xs oc-muted">
-        <input
-          type="checkbox"
-          checked={isCurrent}
-          onChange={(e) =>
-            onChange({
-              current: e.target.checked,
-              ...(e.target.checked ? { end_month: '', end_year: '' } : {}),
-            } as any)
-          }
-        />
-        {currentLabel}
-      </label>
-    </div>
-  );
-}
+const NAME_CHANGE_COOLDOWN_DAYS = 60;
 
 function Field({
   label,
@@ -305,43 +152,12 @@ function ProfileTab({ userId, onSaved }: { userId: number; onSaved: () => void }
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
 
-  const [displayName, setDisplayName] = useState('');
-  const [bio, setBio] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [surname, setSurname] = useState('');
   const [email, setEmail] = useState('');
-  const [nickname, setNickname] = useState('');
-  const [birthday, setBirthday] = useState('');
-  const [gender, setGender] = useState('');
-  const [customGender, setCustomGender] = useState('');
-  const [pronouns, setPronouns] = useState('');
-  const [currentCity, setCurrentCity] = useState('');
-  const [hometown, setHometown] = useState('');
-  const [workplace, setWorkplace] = useState('');
-  const [jobTitle, setJobTitle] = useState('');
-  const [workplaceRange, setWorkplaceRange] = useState({
-    start_month: '' as number | string, start_year: '' as number | string,
-    end_month: '' as number | string, end_year: '' as number | string, current: false as boolean | number,
-  });
-  const [college, setCollege] = useState('');
-  const [collegeRange, setCollegeRange] = useState({
-    start_month: '' as number | string, start_year: '' as number | string,
-    end_month: '' as number | string, end_year: '' as number | string, current: false as boolean | number,
-  });
-  const [university, setUniversity] = useState('');
-  const [universityRange, setUniversityRange] = useState({
-    start_month: '' as number | string, start_year: '' as number | string,
-    end_month: '' as number | string, end_year: '' as number | string, current: false as boolean | number,
-  });
-  const [highSchool, setHighSchool] = useState('');
-  const [highSchoolRange, setHighSchoolRange] = useState({
-    start_month: '' as number | string, start_year: '' as number | string,
-    end_month: '' as number | string, end_year: '' as number | string, current: false as boolean | number,
-  });
-  const [relationshipStatus, setRelationshipStatus] = useState('');
-  const [relationshipSinceMonth, setRelationshipSinceMonth] = useState<number | string>('');
-  const [relationshipSinceYear, setRelationshipSinceYear] = useState<number | string>('');
-  const [website, setWebsite] = useState('');
-  const [contactEmail, setContactEmail] = useState('');
   const [mobilePhone, setMobilePhone] = useState('');
+  // When the name was last changed - drives the 60-day cooldown below.
+  const [nameChangedAt, setNameChangedAt] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -351,48 +167,14 @@ function ProfileTab({ userId, onSaved }: { userId: number; onSaved: () => void }
         if (!res.ok) throw new Error('Failed to load profile');
         const data: FullUser = await res.json();
         if (cancelled) return;
-        setDisplayName(data.display_name || '');
-        setBio(data.bio || '');
+        // Same split the signup form uses (first word / remainder) so the
+        // "Name" field here always matches what people typed at signup.
+        const parts = (data.display_name || '').trim().split(/\s+/);
+        setFirstName(parts[0] || '');
+        setSurname(parts.slice(1).join(' '));
         setEmail(data.email || '');
-        const d = data.details;
-        setNickname(d?.nickname || '');
-        setBirthday(d?.birthday ? d.birthday.slice(0, 10) : '');
-        setGender(d?.gender || '');
-        setCustomGender(d?.custom_gender || '');
-        setPronouns(d?.pronouns || '');
-        setCurrentCity(d?.current_city || '');
-        setHometown(d?.hometown || '');
-        setWorkplace(d?.workplace || '');
-        setJobTitle(d?.job_title || '');
-        setWorkplaceRange({
-          start_month: d?.workplace_start_month ?? '', start_year: d?.workplace_start_year ?? '',
-          end_month: d?.workplace_end_month ?? '', end_year: d?.workplace_end_year ?? '',
-          current: !!d?.workplace_current,
-        });
-        setCollege(d?.college || '');
-        setCollegeRange({
-          start_month: d?.college_start_month ?? '', start_year: d?.college_start_year ?? '',
-          end_month: d?.college_end_month ?? '', end_year: d?.college_end_year ?? '',
-          current: !!d?.college_current,
-        });
-        setUniversity(d?.university || '');
-        setUniversityRange({
-          start_month: d?.university_start_month ?? '', start_year: d?.university_start_year ?? '',
-          end_month: d?.university_end_month ?? '', end_year: d?.university_end_year ?? '',
-          current: !!d?.university_current,
-        });
-        setHighSchool(d?.high_school || '');
-        setHighSchoolRange({
-          start_month: d?.high_school_start_month ?? '', start_year: d?.high_school_start_year ?? '',
-          end_month: d?.high_school_end_month ?? '', end_year: d?.high_school_end_year ?? '',
-          current: !!d?.high_school_current,
-        });
-        setRelationshipStatus(d?.relationship_status || '');
-        setRelationshipSinceMonth(d?.relationship_since_month ?? '');
-        setRelationshipSinceYear(d?.relationship_since_year ?? '');
-        setWebsite(d?.website || '');
-        setContactEmail(d?.contact_email || '');
-        setMobilePhone(d?.mobile_phone || '');
+        setMobilePhone(data.details?.mobile_phone || '');
+        setNameChangedAt(data.display_name_changed_at || null);
       } catch (err: any) {
         if (!cancelled) setError(err.message || 'Failed to load profile');
       } finally {
@@ -404,60 +186,36 @@ function ProfileTab({ userId, onSaved }: { userId: number; onSaved: () => void }
     };
   }, [userId]);
 
+  // How many days until the name can be changed again, based on the last
+  // change timestamp - mirrors the server-side check in
+  // app/api/users/[id]/route.ts so the field can be disabled up front
+  // instead of only failing on submit.
+  const daysUntilNameChangeAllowed = (() => {
+    if (!nameChangedAt) return 0;
+    const nextAllowed = new Date(nameChangedAt).getTime() + NAME_CHANGE_COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
+    return Math.max(0, Math.ceil((nextAllowed - Date.now()) / (24 * 60 * 60 * 1000)));
+  })();
+  const nameLocked = daysUntilNameChangeAllowed > 0;
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     setError('');
     try {
+      const displayName = `${firstName.trim()} ${surname.trim()}`.trim();
       const res = await fetch(`/api/users/${userId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          user: { display_name: displayName, bio },
+          user: { display_name: displayName },
           details: {
-            nickname,
-            birthday,
-            gender,
-            custom_gender: gender === 'custom' ? customGender : '',
-            pronouns,
-            current_city: currentCity,
-            hometown,
-            workplace,
-            job_title: jobTitle,
-            workplace_start_month: workplaceRange.start_month,
-            workplace_start_year: workplaceRange.start_year,
-            workplace_end_month: workplaceRange.end_month,
-            workplace_end_year: workplaceRange.end_year,
-            workplace_current: workplaceRange.current ? 1 : 0,
-            college,
-            college_start_month: collegeRange.start_month,
-            college_start_year: collegeRange.start_year,
-            college_end_month: collegeRange.end_month,
-            college_end_year: collegeRange.end_year,
-            college_current: collegeRange.current ? 1 : 0,
-            university,
-            university_start_month: universityRange.start_month,
-            university_start_year: universityRange.start_year,
-            university_end_month: universityRange.end_month,
-            university_end_year: universityRange.end_year,
-            university_current: universityRange.current ? 1 : 0,
-            high_school: highSchool,
-            high_school_start_month: highSchoolRange.start_month,
-            high_school_start_year: highSchoolRange.start_year,
-            high_school_end_month: highSchoolRange.end_month,
-            high_school_end_year: highSchoolRange.end_year,
-            high_school_current: highSchoolRange.current ? 1 : 0,
-            relationship_status: relationshipStatus,
-            relationship_since_month: relationshipSinceMonth,
-            relationship_since_year: relationshipSinceYear,
-            website,
-            contact_email: contactEmail,
             mobile_phone: mobilePhone,
           },
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to save changes');
+      if (data.nextAllowedAt) setNameChangedAt(new Date(data.nextAllowedAt).toString());
       onSaved();
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
@@ -485,181 +243,44 @@ function ProfileTab({ userId, onSaved }: { userId: number; onSaved: () => void }
         </div>
       )}
 
-      <SectionCard title="Basic profile" description="Your name and bio are visible on your public profile.">
-        <Field label="Display name">
-          <input
-            className={inputClass}
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            maxLength={60}
-          />
-        </Field>
-        <Field label="Nickname">
-          <input className={inputClass} value={nickname} onChange={(e) => setNickname(e.target.value)} maxLength={60} />
-        </Field>
+      <SectionCard title="Basic profile" description="Your name is visible on your public profile.">
         <div className="sm:col-span-2">
-          <Field label="Bio">
-            <textarea
+          <span className="block text-sm font-medium mb-1.5" style={{ color: 'var(--oc-ink)' }}>
+            Name
+          </span>
+          <div className="grid grid-cols-2 gap-2">
+            <input
               className={inputClass}
-              rows={3}
-              value={bio}
-              onChange={(e) => setBio(e.target.value)}
-              maxLength={280}
+              value={firstName}
+              onChange={(e) => setFirstName(e.target.value)}
+              placeholder="First name"
+              maxLength={30}
+              disabled={nameLocked}
             />
-          </Field>
+            <input
+              className={inputClass}
+              value={surname}
+              onChange={(e) => setSurname(e.target.value)}
+              placeholder="Surname"
+              maxLength={30}
+              disabled={nameLocked}
+            />
+          </div>
+          <p className="text-xs oc-muted mt-1.5">
+            {nameLocked
+              ? `You can change your name again in ${daysUntilNameChangeAllowed} day${daysUntilNameChangeAllowed === 1 ? '' : 's'}.`
+              : `You can change your name once every ${NAME_CHANGE_COOLDOWN_DAYS} days.`}
+          </p>
         </div>
       </SectionCard>
 
-      <SectionCard title="Contact info" description="Used for account recovery — not shown publicly unless you choose to.">
+      <SectionCard title="Login info" description="Used for account recovery — not shown publicly.">
         <Field label="Login email">
           <input className={inputClass} value={email} disabled title="Contact support to change your login email" />
-        </Field>
-        <Field label="Contact email">
-          <input
-            type="email"
-            className={inputClass}
-            value={contactEmail}
-            onChange={(e) => setContactEmail(e.target.value)}
-          />
         </Field>
         <Field label="Mobile phone">
           <input className={inputClass} value={mobilePhone} onChange={(e) => setMobilePhone(e.target.value)} />
         </Field>
-        <Field label="Website">
-          <input className={inputClass} value={website} onChange={(e) => setWebsite(e.target.value)} />
-        </Field>
-      </SectionCard>
-
-      <SectionCard title="Basic info">
-        <Field label="Birthday">
-          <input
-            type="date"
-            className={inputClass}
-            value={birthday}
-            onChange={(e) => setBirthday(e.target.value)}
-          />
-        </Field>
-        <Field label="Gender">
-          <select className={inputClass} value={gender} onChange={(e) => setGender(e.target.value)}>
-            {GENDER_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </Field>
-        {gender === 'custom' && (
-          <Field label="Custom gender">
-            <input className={inputClass} value={customGender} onChange={(e) => setCustomGender(e.target.value)} />
-          </Field>
-        )}
-        <Field label="Pronouns">
-          <input className={inputClass} value={pronouns} onChange={(e) => setPronouns(e.target.value)} />
-        </Field>
-        <Field label="Relationship status">
-          <select
-            className={inputClass}
-            value={relationshipStatus}
-            onChange={(e) => setRelationshipStatus(e.target.value)}
-          >
-            {RELATIONSHIP_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </Field>
-        {['married', 'in_relationship', 'engaged'].includes(relationshipStatus) && (
-          <Field label={relationshipStatus === 'married' ? 'Married in' : 'Since'}>
-            <div className="flex gap-2">
-              <select
-                className={`${inputClass} w-auto`}
-                value={relationshipSinceMonth}
-                onChange={(e) => setRelationshipSinceMonth(e.target.value ? Number(e.target.value) : '')}
-              >
-                <option value="">Month</option>
-                {MONTH_NAMES.map((m, i) => (
-                  <option key={m} value={i + 1}>{m}</option>
-                ))}
-              </select>
-              <select
-                className={`${inputClass} w-auto`}
-                value={relationshipSinceYear}
-                onChange={(e) => setRelationshipSinceYear(e.target.value ? Number(e.target.value) : '')}
-              >
-                <option value="">Year</option>
-                {YEAR_OPTIONS.map((y) => (
-                  <option key={y} value={y}>{y}</option>
-                ))}
-              </select>
-            </div>
-          </Field>
-        )}
-      </SectionCard>
-
-      <SectionCard title="Places">
-        <Field label="Current city">
-          <input className={inputClass} value={currentCity} onChange={(e) => setCurrentCity(e.target.value)} />
-        </Field>
-        <Field label="Hometown">
-          <input className={inputClass} value={hometown} onChange={(e) => setHometown(e.target.value)} />
-        </Field>
-      </SectionCard>
-
-      <SectionCard title="Work & education" description="Add a start (and end) date to show a timeline on your profile.">
-        <Field label="Workplace">
-          <input className={inputClass} value={workplace} onChange={(e) => setWorkplace(e.target.value)} />
-        </Field>
-        <Field label="Job title">
-          <input className={inputClass} value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} />
-        </Field>
-        {workplace && (
-          <DateRangeFields
-            startLabel="Working from"
-            currentLabel="I currently work here"
-            value={workplaceRange as any}
-            onChange={(patch) => setWorkplaceRange((r) => ({ ...r, ...patch }))}
-          />
-        )}
-
-        <Field label="University">
-          <input className={inputClass} value={university} onChange={(e) => setUniversity(e.target.value)} />
-        </Field>
-        <div />
-        {university && (
-          <DateRangeFields
-            startLabel="Studied from"
-            currentLabel="I currently study here"
-            value={universityRange as any}
-            onChange={(patch) => setUniversityRange((r) => ({ ...r, ...patch }))}
-          />
-        )}
-
-        <Field label="College">
-          <input className={inputClass} value={college} onChange={(e) => setCollege(e.target.value)} />
-        </Field>
-        <div />
-        {college && (
-          <DateRangeFields
-            startLabel="Studied from"
-            currentLabel="I currently study here"
-            value={collegeRange as any}
-            onChange={(patch) => setCollegeRange((r) => ({ ...r, ...patch }))}
-          />
-        )}
-
-        <Field label="High school">
-          <input className={inputClass} value={highSchool} onChange={(e) => setHighSchool(e.target.value)} />
-        </Field>
-        <div />
-        {highSchool && (
-          <DateRangeFields
-            startLabel="Studied from"
-            currentLabel="I currently study here"
-            value={highSchoolRange as any}
-            onChange={(patch) => setHighSchoolRange((r) => ({ ...r, ...patch }))}
-          />
-        )}
       </SectionCard>
 
       <div className="flex justify-end">

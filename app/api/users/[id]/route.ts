@@ -27,7 +27,7 @@ export async function GET(
     const viewerId = decoded?.id ?? 0;
 
     const user = await queryOne(
-      `SELECT id, username, display_name, bio, avatar_url, avatar_position_x, avatar_position_y,
+      `SELECT id, username, display_name, display_name_changed_at, bio, avatar_url, avatar_position_x, avatar_position_y,
               cover_url, cover_position_x, cover_position_y, is_verified, is_private, role,
               friend_request_privacy, message_privacy, avatar_privacy, cover_privacy, bio_privacy,
               friends_list_privacy, accept_follow_requests, created_at, last_active_at, active_status_privacy
@@ -194,6 +194,9 @@ export async function GET(
     // The setting itself is only meaningful to the owner (drives the
     // Settings UI) - don't leak it to other viewers.
     if (!isOwnProfile) delete user.active_status_privacy;
+    // Same story for the name-change cooldown timestamp - only the owner's
+    // Settings > Profile page needs it to compute days-remaining.
+    if (!isOwnProfile) delete user.display_name_changed_at;
 
     // About-section sub-audiences (work/education, places, relationship, contact) —
     // same "friends floor when locked" rule as the field-level ones above.
@@ -253,6 +256,11 @@ const ALLOWED_USER_FIELDS = [
   'active_status_privacy',
 ];
 
+// A person can only change their display name once every this many days -
+// see Settings > Profile & Personal Details ("Name") and
+// migrations/2026-08-14_display_name_cooldown.sql.
+const DISPLAY_NAME_COOLDOWN_DAYS = 60;
+
 const ALLOWED_DETAIL_FIELDS = [
   'workplace', 'job_title', 'college', 'university', 'high_school', 'current_city', 'hometown',
   'relationship_status', 'website', 'nickname', 'birthday', 'birth_year_visible',
@@ -301,6 +309,41 @@ export async function PUT(
         updates.accept_follow_requests = false;
         if (!fields.includes('accept_follow_requests')) fields.push('accept_follow_requests');
       }
+
+      // Enforce the 60-day cooldown on display_name changes. Only blocks
+      // when the name is actually being changed - resubmitting the same
+      // value (e.g. saving other fields on the same form) is a no-op here.
+      if (fields.includes('display_name')) {
+        const current = await queryOne(
+          'SELECT display_name, display_name_changed_at FROM users WHERE id = ?',
+          [userId]
+        );
+        const newName = String(updates.display_name || '').trim();
+        if (current && newName && newName !== current.display_name && current.display_name_changed_at) {
+          const changedAt = new Date(current.display_name_changed_at);
+          const nextAllowed = new Date(changedAt.getTime() + DISPLAY_NAME_COOLDOWN_DAYS * 24 * 60 * 60 * 1000);
+          if (nextAllowed.getTime() > Date.now()) {
+            const daysLeft = Math.ceil((nextAllowed.getTime() - Date.now()) / (24 * 60 * 60 * 1000));
+            return NextResponse.json(
+              {
+                error: `You can change your name again in ${daysLeft} day${daysLeft === 1 ? '' : 's'}.`,
+                code: 'NAME_CHANGE_COOLDOWN',
+                nextAllowedAt: nextAllowed.toISOString(),
+              },
+              { status: 429 }
+            );
+          }
+        }
+        // Only stamp the cooldown when the name is genuinely changing.
+        if (current && newName && newName !== current.display_name) {
+          updates.display_name_changed_at = new Date();
+          fields.push('display_name_changed_at');
+        } else {
+          // Same value re-submitted - drop it so we don't touch the column.
+          updates.display_name = newName || current?.display_name;
+        }
+      }
+
       const setClause = fields.map((key) => `${key} = ?`).join(', ');
       const values = fields.map((key) => updates[key]);
       await query(`UPDATE users SET ${setClause}, updated_at = NOW() WHERE id = ?`, [
