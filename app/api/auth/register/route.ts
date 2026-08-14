@@ -21,7 +21,7 @@ import {
 import { checkNameWithAI } from '@/lib/aiNameCheck';
 import { checkPasswordStrength } from '@/lib/passwordPolicy';
 
-const APP_URL = process.env.APP_URL || 'https://onecircle-mu.vercel.app';
+const APP_URL = process.env.APP_URL || 'https://www.onecircle.dev';
 
 const USERNAME_RE = /^[a-zA-Z0-9._]{3,30}$/;
 const GENDER_VALUES = ['female', 'male', 'custom', 'prefer_not_to_say'];
