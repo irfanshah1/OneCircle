@@ -209,6 +209,7 @@ export function Feed({ initialPosts }: { initialPosts?: any[] } = {}) {
                     currentUserId={user?.id || 0}
                     shareCount={post.share_count || 0}
                     sharedPost={post.shared_post}
+                    isSaved={!!post.is_saved}
                     onReact={(type) => handleReact(post.id, type)}
                     onDeleted={() => mutatePosts((prev) => prev.filter((p) => p.id !== post.id))}
                   />

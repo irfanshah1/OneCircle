@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { MessageCircle, Share2, MoreVertical, Globe, Users, Lock, UserCheck, UserX, Copy } from 'lucide-react';
+import { MessageCircle, Share2, MoreVertical, Globe, Users, Lock, UserCheck, UserX, Copy, Bookmark, BookmarkCheck } from 'lucide-react';
 import { ReportModal } from './ReportModal';
 import { ReactionPicker, ReactionSummary } from './ReactionPicker';
 import { CommentThread, CommentNode } from './CommentThread';
@@ -56,6 +56,13 @@ interface PostProps {
   sharedPost?: any;
   onReact?: (type: string) => void;
   onDeleted?: () => void;
+  /** Whether the current viewer has this post in Saved. Optional since only
+   *  the main feed/profile/circle queries currently join saved_items -
+   *  falls back to false (button still fully works, just starts unlit). */
+  isSaved?: boolean;
+  /** Fires after a successful save/unsave so a parent list (e.g. the Saved
+   *  page) can drop the post immediately instead of waiting for a refetch. */
+  onSavedChange?: (saved: boolean) => void;
   /** Permalink page (/post/[id]) opens straight into the comment thread instead of the collapsed feed default. */
   initialShowComments?: boolean;
   /** Comment id to scroll to and highlight once comments are loaded, e.g. from a notification's ?comment= link. */
@@ -97,12 +104,37 @@ export function Post({
   sharedPost,
   onReact,
   onDeleted,
+  isSaved: isSavedProp = false,
+  onSavedChange,
   initialShowComments = false,
   highlightCommentId = null,
 }: PostProps) {
   const [showOptions, setShowOptions] = useState(false);
   const [showReport, setShowReport] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [isSaved, setIsSaved] = useState(isSavedProp);
+  const [savePending, setSavePending] = useState(false);
+  useEffect(() => setIsSaved(isSavedProp), [isSavedProp]);
+  const toggleSave = async () => {
+    if (savePending) return;
+    const next = !isSaved;
+    setIsSaved(next);
+    setSavePending(true);
+    setShowOptions(false);
+    try {
+      const res = await fetch('/api/saved', {
+        method: next ? 'POST' : 'DELETE',
+        headers: authHeaders(),
+        body: JSON.stringify({ itemType: 'post', itemId: id }),
+      });
+      if (!res.ok) throw new Error('failed');
+      onSavedChange?.(next);
+    } catch {
+      setIsSaved(!next); // revert on failure
+    } finally {
+      setSavePending(false);
+    }
+  };
   // Permalink always uses the opaque hex id when we have one, falling back
   // to the numeric id for feed rows loaded before public_id was backfilled.
   const permalinkPath = `/post/${publicId || id}`;
@@ -312,12 +344,15 @@ export function Post({
                 </>
               )}
               <button
-                className="block w-full text-left px-3 py-2 rounded-md text-sm"
-                style={{ color: 'var(--oc-ink)' }}
+                onClick={toggleSave}
+                disabled={savePending}
+                className="flex items-center gap-2 w-full text-left px-3 py-2 rounded-md text-sm"
+                style={{ color: isSaved ? 'var(--oc-violet)' : 'var(--oc-ink)' }}
                 onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--oc-line)')}
                 onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
               >
-                Save
+                {isSaved ? <BookmarkCheck size={14} /> : <Bookmark size={14} />}
+                {isSaved ? 'Saved' : 'Save'}
               </button>
               <button
                 onClick={copyPostLink}

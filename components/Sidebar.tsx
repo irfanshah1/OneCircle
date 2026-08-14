@@ -11,10 +11,10 @@ interface SidebarProps {
   user: User;
 }
 
-const SOON_ITEMS: { label: string; Icon: any }[] = [
-  { label: 'Memories', Icon: Clock },
-  { label: 'Saved', Icon: Bookmark },
-  { label: 'Events', Icon: CalendarDays },
+const NAV_ITEMS: { label: string; href: string; Icon: any }[] = [
+  { label: 'Memories', href: '/memories', Icon: Clock },
+  { label: 'Saved', href: '/saved', Icon: Bookmark },
+  { label: 'Events', href: '/events', Icon: CalendarDays },
 ];
 
 export function Sidebar({ user }: SidebarProps) {
@@ -79,22 +79,26 @@ export function Sidebar({ user }: SidebarProps) {
           </span>
         </Link>
 
-        {SOON_ITEMS.map(({ label, Icon }) => (
-          <div
-            key={label}
-            className="flex items-center gap-3 px-2 py-2 rounded-lg opacity-50 cursor-default"
-            title="Coming soon"
-          >
-            <span
-              className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
-              style={{ background: 'var(--oc-line)' }}
+        {NAV_ITEMS.map(({ label, href, Icon }) => {
+          const active = pathname === href;
+          return (
+            <Link
+              key={label}
+              href={href}
+              className="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-black/5 transition-colors"
             >
-              <Icon size={18} style={{ color: 'var(--oc-ink)' }} />
-            </span>
-            <span className="font-semibold text-sm" style={{ color: 'var(--oc-ink)' }}>{label}</span>
-            <span className="ml-auto text-[10px] font-semibold oc-muted uppercase tracking-wide">Soon</span>
-          </div>
-        ))}
+              <span
+                className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+                style={{ background: active ? 'var(--oc-violet)' : 'var(--oc-line)' }}
+              >
+                <Icon size={18} style={{ color: active ? '#fff' : 'var(--oc-ink)' }} />
+              </span>
+              <span className="font-semibold text-sm" style={{ color: active ? 'var(--oc-violet)' : 'var(--oc-ink)' }}>
+                {label}
+              </span>
+            </Link>
+          );
+        })}
       </div>
     </aside>
   );
