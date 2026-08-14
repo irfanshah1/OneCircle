@@ -12,7 +12,13 @@ import { query } from '@/lib/db';
 import { createEmailVerification } from '@/lib/emailVerifications';
 import { sendMail } from '@/lib/mailer';
 import { verifyEmailEmail } from '@/lib/emailTemplates';
-import { isDisposableEmail, checkSuspiciousName } from '@/lib/signupChecks';
+import {
+  isDisposableEmail,
+  isAllowedEmailProvider,
+  ALLOWED_EMAIL_PROVIDERS_LABEL,
+  checkSuspiciousName,
+} from '@/lib/signupChecks';
+import { checkNameWithAI } from '@/lib/aiNameCheck';
 import { checkPasswordStrength } from '@/lib/passwordPolicy';
 
 const APP_URL = process.env.APP_URL || 'https://onecircle-mu.vercel.app';
@@ -59,9 +65,23 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: strength.error || 'Password does not meet the requirements' }, { status: 400 });
     }
 
-    // Disposable/temp-mail addresses are the single biggest enabler of
-    // throwaway/bot accounts (no real ownership, no recovery path, used
-    // once and abandoned) - block at signup rather than after the fact.
+    // Email provider allow-list is the primary anti-abuse gate: signup is
+    // restricted to well-known, legitimate consumer mail providers rather
+    // than trying to keep a disposable-domain blocklist current. This
+    // rejects temp-mail *and* obscure/self-hosted domains in one check.
+    if (!isAllowedEmailProvider(email)) {
+      return NextResponse.json(
+        {
+          error: `Please sign up with an email from a supported provider: ${ALLOWED_EMAIL_PROVIDERS_LABEL}.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    // Belt-and-suspenders: also run the disposable-domain blocklist. This
+    // is redundant against the allow-list above for known providers, but
+    // gives a clearer, more specific error message when it fires, and
+    // stays useful as an extra layer if the allow-list is ever loosened.
     if (isDisposableEmail(email)) {
       return NextResponse.json(
         { error: 'Please use a permanent email address - temporary/disposable email providers are not allowed' },
@@ -70,10 +90,25 @@ export async function POST(request: NextRequest) {
     }
 
     // Best-effort abuse heuristics: keyboard-mash "garbage" names
-    // (hhsss aaakk) and exact impersonation of a well-known public figure.
-    // See lib/signupChecks.ts for what this does and doesn't catch - it's
-    // one signal among several, not a guarantee.
-    const nameCheck = checkSuspiciousName(displayName);
+    // (hhsss aaakk) and exact-or-fuzzy impersonation of a well-known
+    // public figure. See lib/signupChecks.ts for what this does and
+    // doesn't catch - it's one signal among several, not a guarantee.
+    let nameCheck = checkSuspiciousName(displayName);
+
+    // For the ambiguous middle ground the rule-based check doesn't
+    // confidently resolve (unusual real names it might be misreading, or
+    // gibberish/impersonation patterns it doesn't have a rule for),
+    // consult a small/fast Claude model as a second opinion. This is
+    // best-effort and fails open: no API key, a network hiccup, or a
+    // bad response just means we fall back to the rule-based verdict
+    // above, so it can never block someone from signing up on its own.
+    if (!nameCheck.suspicious || nameCheck.confidence < 0.85) {
+      const aiVerdict = await checkNameWithAI(displayName);
+      if (aiVerdict?.suspicious) {
+        nameCheck = { suspicious: true, reason: aiVerdict.reason, confidence: 0.6 };
+      }
+    }
+
     if (nameCheck.suspicious) {
       const message =
         nameCheck.reason === 'impersonation'
