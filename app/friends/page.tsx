@@ -103,6 +103,7 @@ function PersonCard({
 
 interface FriendsPageData {
   pending: PersonRow[];
+  sent: PersonRow[];
   friends: PersonRow[];
   suggestions: PersonRow[];
 }
@@ -110,13 +111,15 @@ interface FriendsPageData {
 const FRIENDS_PAGE_KEY = 'friends-page:data';
 
 async function fetchFriendsPageData(): Promise<FriendsPageData> {
-  const [pendingRes, friendsRes, suggestionsRes] = await Promise.all([
+  const [pendingRes, sentRes, friendsRes, suggestionsRes] = await Promise.all([
     fetch('/api/friends?status=pending'),
+    fetch('/api/friends?status=sent'),
     fetch('/api/friends?status=accepted'),
     fetch('/api/friends/suggestions?limit=20'),
   ]);
   return {
     pending: pendingRes.ok ? await pendingRes.json() : [],
+    sent: sentRes.ok ? await sentRes.json() : [],
     friends: friendsRes.ok ? sortByRecentActivity(await friendsRes.json()) : [],
     suggestions: suggestionsRes.ok ? await suggestionsRes.json() : [],
   };
@@ -126,7 +129,8 @@ export default function FriendsPage() {
   const router = useRouter();
   const { user, logout, isAuthenticated, loading: authLoading } = useAuth();
   const [sentTo, setSentTo] = useState<Set<number>>(new Set());
-  const [tab, setTab] = useState<'requests' | 'all' | 'suggestions'>('requests');
+  const [tab, setTab] = useState<'all' | 'requests' | 'suggestions'>('all');
+  const [requestsSubTab, setRequestsSubTab] = useState<'received' | 'sent'>('received');
 
   // Cached across mounts, so leaving /friends and coming back (or arriving
   // right after RightSidebar already warmed a similar fetch) paints
@@ -137,8 +141,10 @@ export default function FriendsPage() {
     { ttlMs: 15_000 }
   );
   const pending = data?.pending ?? [];
+  const sent = data?.sent ?? [];
   const friends = data?.friends ?? [];
   const suggestions = data?.suggestions ?? [];
+  const requestsCount = pending.length + sent.length;
 
   const sendRequest = async (friendId: number) => {
     setSentTo((prev) => new Set(prev).add(friendId));
@@ -191,6 +197,22 @@ export default function FriendsPage() {
     }
   };
 
+  // Cancel an outgoing request I sent (Requests > Sent tab). Distinct
+  // endpoint/verb from resolveRequest above - that's the recipient's
+  // accept/decline, this is the sender's own cancel.
+  const cancelRequest = async (requestId: number) => {
+    mutate((prev) => (prev ? { ...prev, sent: prev.sent.filter((p) => p.request_id !== requestId) } : prev));
+    try {
+      await fetch(`/api/friend-requests/${requestId}`, {
+        method: 'DELETE',
+        headers: authHeaders(),
+      });
+      refreshFriendState();
+    } catch {
+      refresh();
+    }
+  };
+
   if (authLoading || !user) {
     return <FriendsSkeleton />;
   }
@@ -204,16 +226,6 @@ export default function FriendsPage() {
 
         <div className="flex gap-2 mb-6">
           <button
-            onClick={() => setTab('requests')}
-            className="px-4 py-2 rounded-full text-sm font-semibold"
-            style={{
-              background: tab === 'requests' ? 'var(--oc-violet)' : 'var(--oc-line)',
-              color: tab === 'requests' ? '#fff' : 'var(--oc-ink)',
-            }}
-          >
-            Requests{pending.length > 0 ? ` (${pending.length})` : ''}
-          </button>
-          <button
             onClick={() => setTab('all')}
             className="px-4 py-2 rounded-full text-sm font-semibold"
             style={{
@@ -221,7 +233,17 @@ export default function FriendsPage() {
               color: tab === 'all' ? '#fff' : 'var(--oc-ink)',
             }}
           >
-            All friends ({friends.length})
+            Friends ({friends.length})
+          </button>
+          <button
+            onClick={() => setTab('requests')}
+            className="px-4 py-2 rounded-full text-sm font-semibold"
+            style={{
+              background: tab === 'requests' ? 'var(--oc-violet)' : 'var(--oc-line)',
+              color: tab === 'requests' ? '#fff' : 'var(--oc-ink)',
+            }}
+          >
+            Requests{requestsCount > 0 ? ` (${requestsCount})` : ''}
           </button>
           <button
             onClick={() => setTab('suggestions')}
@@ -235,6 +257,31 @@ export default function FriendsPage() {
           </button>
         </div>
 
+        {tab === 'requests' && !loading && (
+          <div className="flex gap-2 mb-4">
+            <button
+              onClick={() => setRequestsSubTab('received')}
+              className="px-3 py-1.5 rounded-full text-xs font-semibold"
+              style={{
+                background: requestsSubTab === 'received' ? 'var(--oc-ink)' : 'var(--oc-line)',
+                color: requestsSubTab === 'received' ? '#fff' : 'var(--oc-ink)',
+              }}
+            >
+              Received{pending.length > 0 ? ` (${pending.length})` : ''}
+            </button>
+            <button
+              onClick={() => setRequestsSubTab('sent')}
+              className="px-3 py-1.5 rounded-full text-xs font-semibold"
+              style={{
+                background: requestsSubTab === 'sent' ? 'var(--oc-ink)' : 'var(--oc-line)',
+                color: requestsSubTab === 'sent' ? '#fff' : 'var(--oc-ink)',
+              }}
+            >
+              Sent{sent.length > 0 ? ` (${sent.length})` : ''}
+            </button>
+          </div>
+        )}
+
         {loading ? (
           <div className="space-y-3">
             <PersonCardSkeleton />
@@ -242,26 +289,43 @@ export default function FriendsPage() {
             <PersonCardSkeleton />
           </div>
         ) : tab === 'requests' ? (
-          pending.length === 0 ? (
-            <p className="oc-muted text-center py-10">No pending friend requests.</p>
+          requestsSubTab === 'received' ? (
+            pending.length === 0 ? (
+              <p className="oc-muted text-center py-10">No pending friend requests.</p>
+            ) : (
+              <div className="space-y-3">
+                {pending.map((p) => (
+                  <PersonCard key={p.request_id} person={p}>
+                    <div className="flex gap-2 shrink-0">
+                      <button
+                        onClick={() => resolveRequest(p.request_id!, 'accept')}
+                        className="oc-btn-primary px-4 py-1.5 text-sm"
+                      >
+                        Confirm
+                      </button>
+                      <button
+                        onClick={() => resolveRequest(p.request_id!, 'decline')}
+                        className="oc-btn-ghost px-4 py-1.5 text-sm"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </PersonCard>
+                ))}
+              </div>
+            )
+          ) : sent.length === 0 ? (
+            <p className="oc-muted text-center py-10">You haven't sent any friend requests.</p>
           ) : (
             <div className="space-y-3">
-              {pending.map((p) => (
+              {sent.map((p) => (
                 <PersonCard key={p.request_id} person={p}>
-                  <div className="flex gap-2 shrink-0">
-                    <button
-                      onClick={() => resolveRequest(p.request_id!, 'accept')}
-                      className="oc-btn-primary px-4 py-1.5 text-sm"
-                    >
-                      Confirm
-                    </button>
-                    <button
-                      onClick={() => resolveRequest(p.request_id!, 'decline')}
-                      className="oc-btn-ghost px-4 py-1.5 text-sm"
-                    >
-                      Delete
-                    </button>
-                  </div>
+                  <button
+                    onClick={() => cancelRequest(p.request_id!)}
+                    className="oc-btn-ghost px-4 py-1.5 text-sm shrink-0"
+                  >
+                    Cancel
+                  </button>
                 </PersonCard>
               ))}
             </div>
