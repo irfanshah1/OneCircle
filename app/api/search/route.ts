@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 import { canViewField } from '@/lib/privacy';
+import { filterLastActive } from '@/lib/activeStatusPrivacy';
 
 // GET /api/search?q=&type=users|posts|all|quick&limit=
 //
@@ -70,6 +71,10 @@ export async function GET(request: NextRequest) {
       })
     );
 
+    // Same friends-only active-status gate as everywhere else - a search
+    // result card is still a "view" of that person.
+    const visibleUsers = await filterLastActive(viewerId, users as any[]);
+
     const posts =
       type === 'posts' || type === 'all'
         ? await query(
@@ -92,7 +97,7 @@ export async function GET(request: NextRequest) {
           )
         : [];
 
-    return NextResponse.json({ query: q, users, posts });
+    return NextResponse.json({ query: q, users: visibleUsers, posts });
   } catch (error) {
     console.error('Search error:', error);
     return NextResponse.json({ error: 'Search failed' }, { status: 500 });
