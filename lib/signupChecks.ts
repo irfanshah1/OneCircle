@@ -52,6 +52,50 @@ export function isDisposableEmail(email: string): boolean {
   return DISPOSABLE_HINTS.some((hint) => domain.includes(hint));
 }
 
+// -----------------------------------------------------------------------
+// Allow-listed email providers. Rather than trying to keep up with every
+// new disposable-mail domain that appears, signup is restricted to a
+// closed set of well-known, legitimate consumer mail providers - this is
+// a stronger guarantee than any blocklist and is the primary defense
+// against temp-mail signups. The disposable-domain blocklist above is
+// kept as a defense-in-depth / clearer-error-message layer.
+// -----------------------------------------------------------------------
+export const ALLOWED_EMAIL_DOMAINS = new Set([
+  // Gmail
+  'gmail.com',
+  // Outlook / Hotmail / Live (Microsoft)
+  'outlook.com', 'hotmail.com', 'live.com',
+  // Yahoo Mail
+  'yahoo.com',
+  // iCloud Mail (Apple)
+  'icloud.com', 'me.com', 'mac.com',
+  // Proton Mail
+  'proton.me', 'protonmail.com',
+  // Zoho Mail
+  'zohomail.com',
+  // GMX
+  'gmx.com',
+  // AOL Mail
+  'aol.com',
+  // Mail.com and its sibling domains (all operated by the same provider)
+  'mail.com', 'email.com', 'usa.com', 'europe.com', 'consultant.com',
+  'myself.com', 'iname.com', 'writeme.com', 'workmail.com', 'engineer.com',
+]);
+
+/** True if the email's domain is on the allow-list of legitimate,
+ *  well-known consumer mail providers. This is the primary signup gate -
+ *  it rejects disposable mail *and* any lesser-known/self-hosted domain
+ *  in one shot, since only recognized providers are accepted. */
+export function isAllowedEmailProvider(email: string): boolean {
+  const domain = email.split('@')[1]?.toLowerCase().trim();
+  if (!domain) return false;
+  return ALLOWED_EMAIL_DOMAINS.has(domain);
+}
+
+/** Human-readable list for error messages / UI hints. */
+export const ALLOWED_EMAIL_PROVIDERS_LABEL =
+  'Gmail, Outlook/Hotmail/Live, Yahoo, iCloud, Proton Mail, Zoho Mail, GMX, AOL, or Mail.com';
+
 // A representative set of the names most commonly used for impersonation
 // signups: history's most-searched scientists, classic and modern authors,
 // and top-tier celebrities/public figures. Matched as a normalized
@@ -86,9 +130,68 @@ const FAMOUS_NAMES = new Set(
     'angelina jolie', 'jennifer lawrence', 'tom hanks', 'morgan freeman',
     'keanu reeves', 'chris hemsworth', 'chris evans', 'ryan reynolds',
     'cristiano ronaldo', 'lionel messi', 'lebron james', 'michael jordan',
-    'muhammad ali', 'serena williams', 'usain bolt',
+    'muhammad ali', 'serena williams', 'usain bolt', 'roger federer',
+    'rafael nadal', 'novak djokovic', 'kylie jenner', 'kim kardashian',
+    'selena gomez', 'zendaya', 'timothee chalamet', 'tom holland',
+    'emma watson', 'natalie portman', 'meryl streep', 'oprah winfrey',
+    'snoop dogg', 'eminem', 'jay z', 'rihanna fenty', 'shakira',
+    'bruno mars', 'harry styles', 'olivia rodrigo', 'sabrina carpenter',
+    'donald trump', 'joe biden', 'kamala harris', 'vladimir putin',
+    'xi jinping', 'narendra modi', 'sam altman', 'satya nadella',
+    'sundar pichai', 'tim cook', 'warren buffett', 'jack ma',
+    // Bangladesh-relevant public figures (platform is Bangladesh-focused,
+    // so impersonation of local celebrities/leaders is just as likely as
+    // global ones)
+    'sheikh hasina', 'sheikh mujibur rahman', 'khaleda zia', 'shakib al hasan',
+    'tamim iqbal', 'mushfiqur rahim', 'mashrafe mortaza', 'kazi nazrul islam',
+    'rabindranath tagore', 'humayun ahmed', 'zafar iqbal', 'a p j abdul kalam',
+    'apj abdul kalam',
   ].map((n) => n.toLowerCase())
 );
+
+/** Standard Levenshtein edit distance - used to catch typo/lookalike
+ *  impersonation ("Elonn Musk", "Barak Obama") that an exact-match set
+ *  would miss, without being so loose it flags unrelated real names. */
+function levenshtein(a: string, b: string): number {
+  const m = a.length, n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) {
+      cur[j] = a[i - 1] === b[j - 1]
+        ? prev[j - 1]
+        : 1 + Math.min(prev[j - 1], prev[j], cur[j - 1]);
+    }
+    prev = cur;
+  }
+  return prev[n];
+}
+
+/** Fuzzy impersonation check: is `normalized` a near-miss typo of a known
+ *  public figure's name? Threshold scales with name length so short names
+ *  (where a distance-1 typo would change too much) aren't over-matched. */
+function findFuzzyFamousMatch(normalized: string): string | null {
+  const maxDist = normalized.length >= 12 ? 2 : normalized.length >= 6 ? 1 : 0;
+  if (maxDist === 0) return null;
+  for (const famous of FAMOUS_NAMES) {
+    if (Math.abs(famous.length - normalized.length) > maxDist) continue;
+    if (levenshtein(normalized, famous) <= maxDist) return famous;
+  }
+  return null;
+}
+
+// Common keyboard-row runs, checked as substrings against the *unspaced*
+// name - catches "asdf ghjk" / "qwerty zxcvb" style garbage that the
+// vowel-ratio heuristic alone can miss (these have real vowels/consonant
+// mixes in places, so they don't always trip the gibberish ratio check).
+const KEYBOARD_RUNS = ['qwert', 'werty', 'ertyu', 'asdfg', 'sdfgh', 'zxcvb', 'xcvbn', 'qazwsx', 'poiuy', 'lkjhg', 'mnbvc'];
+
+function hasKeyboardRun(word: string): boolean {
+  const w = word.toLowerCase();
+  return KEYBOARD_RUNS.some((run) => w.includes(run));
+}
 
 function normalizeName(name: string): string {
   return name
@@ -116,29 +219,46 @@ function looksLikeGibberish(word: string): boolean {
 export interface NameCheckResult {
   suspicious: boolean;
   reason: 'gibberish' | 'impersonation' | null;
+  /** For 'impersonation': the matched public figure name (useful for logs/AI fallback). */
+  matched?: string;
+  /** True if this was a fuzzy/typo match rather than an exact one - lower confidence. */
+  fuzzy?: boolean;
+  /** Rough confidence 0-1, used to decide whether the AI fallback should be consulted. */
+  confidence: number;
 }
 
 /** Flags a display name that's either keyboard-mash garbage ("hhsss aaakk")
- *  or an exact-match impersonation of a well-known public figure. Doesn't
- *  flag ordinary names that happen to share a word with someone famous -
- *  the impersonation check requires the *whole* name to match. */
+ *  or an impersonation (exact or near-typo) of a well-known public figure.
+ *  Doesn't flag ordinary names that happen to share a word with someone
+ *  famous - the impersonation check requires the *whole* name to match. */
 export function checkSuspiciousName(displayName: string): NameCheckResult {
   const normalized = normalizeName(displayName);
-  if (!normalized) return { suspicious: false, reason: null };
+  if (!normalized) return { suspicious: false, reason: null, confidence: 0 };
 
   if (FAMOUS_NAMES.has(normalized)) {
-    return { suspicious: true, reason: 'impersonation' };
+    return { suspicious: true, reason: 'impersonation', matched: normalized, confidence: 1 };
+  }
+
+  const withoutSpaces = normalized.replace(/\s+/g, '');
+  const fuzzyMatch = findFuzzyFamousMatch(normalized);
+  if (fuzzyMatch) {
+    return { suspicious: true, reason: 'impersonation', matched: fuzzyMatch, fuzzy: true, confidence: 0.7 };
   }
 
   const words = normalized.split(' ').filter(Boolean);
-  if (words.length === 0) return { suspicious: false, reason: null };
+  if (words.length === 0) return { suspicious: false, reason: null, confidence: 0 };
+
+  if (hasKeyboardRun(withoutSpaces)) {
+    return { suspicious: true, reason: 'gibberish', confidence: 0.9 };
+  }
+
   const gibberishWords = words.filter(looksLikeGibberish).length;
   // Flag if any single word is gibberish for a one-word name, or if at
   // least half the words are for a multi-word name (so "Jean Aakk" - one
   // real word, one mashed - still gets caught).
   if (words.length === 1 ? gibberishWords >= 1 : gibberishWords / words.length >= 0.5) {
-    return { suspicious: true, reason: 'gibberish' };
+    return { suspicious: true, reason: 'gibberish', confidence: 0.85 };
   }
 
-  return { suspicious: false, reason: null };
+  return { suspicious: false, reason: null, confidence: 0 };
 }

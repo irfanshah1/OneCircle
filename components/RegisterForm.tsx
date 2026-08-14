@@ -7,7 +7,12 @@ import { useRouter } from 'next/navigation';
 import { Check, X } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { checkPasswordStrength } from '@/lib/passwordPolicy';
-import { checkSuspiciousName, isDisposableEmail } from '@/lib/signupChecks';
+import {
+  checkSuspiciousName,
+  isDisposableEmail,
+  isAllowedEmailProvider,
+  ALLOWED_EMAIL_PROVIDERS_LABEL,
+} from '@/lib/signupChecks';
 
 const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
 const MONTHS = [
@@ -87,6 +92,10 @@ export function RegisterForm() {
     }
     if (password !== confirmPassword) {
       setError('Passwords do not match.');
+      return;
+    }
+    if (!isAllowedEmailProvider(email)) {
+      setError(`Please sign up with an email from a supported provider: ${ALLOWED_EMAIL_PROVIDERS_LABEL}.`);
       return;
     }
     if (isDisposableEmail(email)) {
@@ -246,9 +255,11 @@ export function RegisterForm() {
                 required
                 className={inputClass}
               />
-              {email.includes('@') && isDisposableEmail(email) && (
+              {email.includes('@') && !isAllowedEmailProvider(email) && (
                 <p className="text-xs mt-1" style={{ color: 'var(--oc-danger)' }}>
-                  Temporary/disposable email addresses aren't allowed - please use a permanent email.
+                  {isDisposableEmail(email)
+                    ? "Temporary/disposable email addresses aren't allowed - please use a permanent email."
+                    : `We only accept ${ALLOWED_EMAIL_PROVIDERS_LABEL} addresses.`}
                 </p>
               )}
             </div>
