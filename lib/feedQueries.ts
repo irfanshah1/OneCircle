@@ -22,7 +22,7 @@ export interface FeedResult {
   nextCursor: string | null;
 }
 
-async function attachMediaAndShares(posts: any[]) {
+export async function attachMediaAndShares(posts: any[]) {
   if (!posts.length) return;
   const ids = posts.map((p) => p.id);
   const placeholders = ids.map(() => '?').join(',');
@@ -101,14 +101,15 @@ export async function getGlobalFeed(opts: {
               p.link_url, p.link_title, p.link_description, p.link_image, p.link_site_name,
               p.is_edited, p.edited_at, p.created_at,
               u.username, u.display_name, u.avatar_url,
-              r.type AS my_reaction
+              r.type AS my_reaction, (si.id IS NOT NULL) AS is_saved
        FROM posts p
        JOIN users u ON p.user_id = u.id
        LEFT JOIN reactions r ON r.post_id = p.id AND r.user_id = ?
+       LEFT JOIN saved_items si ON si.item_type = 'post' AND si.item_id = p.id AND si.user_id = ?
        WHERE p.is_deleted = 0 AND p.circle_id IS NULL AND ${vis.where} ${ks.sql}
        ORDER BY p.created_at DESC, p.id DESC
        LIMIT ${limit + 20}`,
-      [viewerId, ...vis.params, ...ks.params]
+      [viewerId, viewerId, ...vis.params, ...ks.params]
     )) as any[];
 
     const visible: any[] = [];
@@ -149,7 +150,7 @@ export async function getCircleFeed(opts: {
   const ks = keysetWhere('p', cursor);
   const orderPinned = cursor ? '' : 'p.is_pinned DESC,';
 
-  const params: any[] = [viewerId, circleId];
+  const params: any[] = [viewerId, viewerId, circleId];
   let searchClause = '';
   if (search) {
     searchClause = 'AND p.body LIKE ?';
@@ -163,10 +164,11 @@ export async function getCircleFeed(opts: {
             p.comment_count AS comments_count, p.share_count, p.is_edited, p.created_at,
             p.link_url, p.link_title, p.link_description, p.link_image, p.link_site_name,
             u.username, u.display_name, u.avatar_url,
-            r.type AS my_reaction
+            r.type AS my_reaction, (si.id IS NOT NULL) AS is_saved
      FROM posts p
      JOIN users u ON p.user_id = u.id
      LEFT JOIN reactions r ON r.post_id = p.id AND r.user_id = ?
+     LEFT JOIN saved_items si ON si.item_type = 'post' AND si.item_id = p.id AND si.user_id = ?
      WHERE p.circle_id = ? AND p.is_deleted = 0
        ${onlyPinned ? 'AND p.is_pinned = 1' : ''}
        ${searchClause} ${ks.sql}
@@ -195,14 +197,15 @@ export async function getProfileFeed(opts: {
             p.comment_count AS comments_count, p.share_count, p.shared_post_id, p.created_at,
             p.link_url, p.link_title, p.link_description, p.link_image, p.link_site_name,
             u.username, u.display_name, u.avatar_url,
-            r.type AS my_reaction
+            r.type AS my_reaction, (si.id IS NOT NULL) AS is_saved
      FROM posts p
      JOIN users u ON p.user_id = u.id
      LEFT JOIN reactions r ON r.post_id = p.id AND r.user_id = ?
+     LEFT JOIN saved_items si ON si.item_type = 'post' AND si.item_id = p.id AND si.user_id = ?
      WHERE p.user_id = ? AND p.is_deleted = 0 AND p.circle_id IS NULL ${ks.sql}
      ORDER BY p.created_at DESC, p.id DESC
      LIMIT ${limit}`,
-    [viewerId, profileUserId, ...ks.params]
+    [viewerId, viewerId, profileUserId, ...ks.params]
   )) as any[];
 
   await attachMediaAndShares(posts);
