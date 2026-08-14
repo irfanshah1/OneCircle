@@ -5,6 +5,7 @@ import { X, Loader2, Trash2, Plus } from 'lucide-react';
 import { ImagePositionPicker } from './ImagePositionPicker';
 import { SearchableSelect } from './SearchableSelect';
 import { BD_SCHOOLS, BD_COLLEGES, BD_UNIVERSITIES, BD_DISTRICTS } from '../lib/bdData';
+import { FormattedText } from '../lib/richText';
 
 interface Props {
   profile: any;
@@ -411,6 +412,15 @@ export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Pro
               <div>
                 <label className="block font-medium mb-1">Bio</label>
                 <textarea className={inputClass} style={inputStyle} rows={3} maxLength={280} value={user.bio} onChange={(e) => setU({ bio: e.target.value })} />
+                {/* Live formatted preview, so people can see bold/italic/lists/mentions render as they type, same as the post composer. */}
+                {user.bio.trim() && (
+                  <div
+                    className="mt-2 text-sm rounded-lg p-2 border break-words"
+                    style={{ borderColor: 'var(--oc-line)', color: 'var(--oc-ink-muted)' }}
+                  >
+                    <FormattedText text={user.bio} />
+                  </div>
+                )}
               </div>
               <div>
                 <label className="block font-medium mb-1">Nickname</label>
