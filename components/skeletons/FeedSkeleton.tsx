@@ -2,7 +2,7 @@ import React from 'react';
 import { Skeleton } from '../Skeleton';
 import { HeaderSkeleton } from './HeaderSkeleton';
 
-function PostCardSkeleton() {
+export function PostCardSkeleton() {
   return (
     <div className="oc-card mb-4 p-4">
       <div className="flex items-center gap-3 mb-3">
