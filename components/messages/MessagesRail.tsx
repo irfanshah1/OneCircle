@@ -9,6 +9,7 @@ import { AccountMenu } from '@/components/AccountMenu';
 import { NotificationBell } from '@/components/NotificationBell';
 import { useActiveStatusPolling } from '@/lib/activeStatus';
 import { onConversationsChanged } from '@/lib/chatEvents';
+import { chatFetch } from '@/lib/chatDevice';
 
 interface MessagesRailProps {
   user: User;
@@ -39,7 +40,11 @@ export function MessagesRail({ user, onLogout }: MessagesRailProps) {
       // Badge counts are a nice-to-have; ignore failures silently.
     }
     try {
-      const res = await fetch('/api/conversations/unread-count');
+      // Guarded by requireChatAccess, which needs the X-Device-Id header
+      // to recognize this device as trusted - a bare fetch() here always
+      // looks untrusted and 428s forever, so this must go through
+      // chatFetch like every other chat-surface request.
+      const { res } = await chatFetch('/api/conversations/unread-count');
       if (res.ok) {
         const data = await res.json();
         setUnreadChats(Number(data?.conversationsWithUnread || 0));
