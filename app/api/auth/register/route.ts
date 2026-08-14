@@ -12,6 +12,8 @@ import { query } from '@/lib/db';
 import { createEmailVerification } from '@/lib/emailVerifications';
 import { sendMail } from '@/lib/mailer';
 import { verifyEmailEmail } from '@/lib/emailTemplates';
+import { isDisposableEmail, checkSuspiciousName } from '@/lib/signupChecks';
+import { checkPasswordStrength } from '@/lib/passwordPolicy';
 
 const APP_URL = process.env.APP_URL || 'https://onecircle-mu.vercel.app';
 
@@ -47,11 +49,37 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (password.length < 6) {
+    // Hard password guideline: length + all character classes + not a
+    // known-weak password + doesn't just embed the username/email. See
+    // lib/passwordPolicy.ts for the full rule set (also drives the live
+    // strength meter on the signup form, which nudges people toward this
+    // before they ever hit submit).
+    const strength = checkPasswordStrength(password, { username, email });
+    if (!strength.valid) {
+      return NextResponse.json({ error: strength.error || 'Password does not meet the requirements' }, { status: 400 });
+    }
+
+    // Disposable/temp-mail addresses are the single biggest enabler of
+    // throwaway/bot accounts (no real ownership, no recovery path, used
+    // once and abandoned) - block at signup rather than after the fact.
+    if (isDisposableEmail(email)) {
       return NextResponse.json(
-        { error: 'Password must be at least 6 characters' },
+        { error: 'Please use a permanent email address - temporary/disposable email providers are not allowed' },
         { status: 400 }
       );
+    }
+
+    // Best-effort abuse heuristics: keyboard-mash "garbage" names
+    // (hhsss aaakk) and exact impersonation of a well-known public figure.
+    // See lib/signupChecks.ts for what this does and doesn't catch - it's
+    // one signal among several, not a guarantee.
+    const nameCheck = checkSuspiciousName(displayName);
+    if (nameCheck.suspicious) {
+      const message =
+        nameCheck.reason === 'impersonation'
+          ? "That name matches a well-known public figure. If it's genuinely your legal name, please contact support to verify your account."
+          : 'Please enter your real first and last name rather than random characters.';
+      return NextResponse.json({ error: message }, { status: 400 });
     }
 
     // Optional, Facebook-style onboarding fields — both live in

@@ -1,10 +1,13 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
+import { Check, X } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { checkPasswordStrength } from '@/lib/passwordPolicy';
+import { checkSuspiciousName, isDisposableEmail } from '@/lib/signupChecks';
 
 const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
 const MONTHS = [
@@ -20,6 +23,40 @@ const GENDER_OPTIONS = [
   ['custom', 'Custom'],
   ['prefer_not_to_say', 'Prefer not to say'],
 ];
+
+const STRENGTH_COLORS = ['#E6484B', '#FF8A65', '#FBC02D', '#66BB6A', '#43A047'];
+
+function PasswordStrengthMeter({ password, username, email }: { password: string; username: string; email: string }) {
+  const result = useMemo(() => checkPasswordStrength(password, { username, email }), [password, username, email]);
+  if (!password) return null;
+
+  return (
+    <div className="mt-2 space-y-2">
+      <div className="flex items-center gap-2">
+        <div className="flex-1 h-1.5 rounded-full overflow-hidden flex gap-0.5" style={{ background: 'var(--oc-line)' }}>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div
+              key={i}
+              className="flex-1 rounded-full transition-colors"
+              style={{ background: i <= result.score ? STRENGTH_COLORS[result.score] : 'transparent' }}
+            />
+          ))}
+        </div>
+        <span className="text-xs font-semibold shrink-0" style={{ color: STRENGTH_COLORS[result.score] }}>
+          {result.label}
+        </span>
+      </div>
+      <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1">
+        {result.checks.map((c) => (
+          <li key={c.id} className="flex items-center gap-1.5 text-xs" style={{ color: c.pass ? 'var(--oc-ink-muted)' : 'var(--oc-danger)' }}>
+            {c.pass ? <Check size={12} style={{ color: 'var(--oc-teal, #2DD4BF)' }} /> : <X size={12} />}
+            {c.label}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 export function RegisterForm() {
   const router = useRouter();
@@ -50,6 +87,24 @@ export function RegisterForm() {
     }
     if (password !== confirmPassword) {
       setError('Passwords do not match.');
+      return;
+    }
+    if (isDisposableEmail(email)) {
+      setError('Please use a permanent email address - temporary/disposable email providers are not allowed.');
+      return;
+    }
+    const strength = checkPasswordStrength(password, { username, email });
+    if (!strength.valid) {
+      setError(strength.error || 'Password does not meet the requirements.');
+      return;
+    }
+    const nameCheck = checkSuspiciousName(displayName);
+    if (nameCheck.suspicious) {
+      setError(
+        nameCheck.reason === 'impersonation'
+          ? "That name matches a well-known public figure. If it's genuinely your legal name, please contact support to verify your account."
+          : 'Please enter your real first and last name rather than random characters.'
+      );
       return;
     }
 
@@ -123,6 +178,19 @@ export function RegisterForm() {
                   className={inputClass}
                 />
               </div>
+              {(() => {
+                const dn = `${firstName.trim()} ${surname.trim()}`.trim();
+                if (!dn) return null;
+                const check = checkSuspiciousName(dn);
+                if (!check.suspicious) return null;
+                return (
+                  <p className="text-xs mt-1" style={{ color: 'var(--oc-danger)' }}>
+                    {check.reason === 'impersonation'
+                      ? 'This looks like a well-known public figure\u2019s name.'
+                      : 'This looks like random characters rather than a real name.'}
+                  </p>
+                );
+              })()}
             </div>
 
             <div>
@@ -178,6 +246,11 @@ export function RegisterForm() {
                 required
                 className={inputClass}
               />
+              {email.includes('@') && isDisposableEmail(email) && (
+                <p className="text-xs mt-1" style={{ color: 'var(--oc-danger)' }}>
+                  Temporary/disposable email addresses aren't allowed - please use a permanent email.
+                </p>
+              )}
             </div>
 
             <div>
@@ -186,10 +259,11 @@ export function RegisterForm() {
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="At least 6 characters"
+                placeholder="Create a strong password"
                 required
                 className={inputClass}
               />
+              <PasswordStrengthMeter password={password} username={username} email={email} />
             </div>
 
             <div>
