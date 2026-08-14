@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 import { canViewField, canViewFullProfile, canShowFollowButton, canSendFriendRequest, canMessageUser, areFriends, getBlockScope } from '@/lib/privacy';
+import { canViewActiveStatus } from '@/lib/activeStatusPrivacy';
 import { reverseRelationshipLabel } from '@/lib/family';
 
 async function resolveUserId(idOrUsername: string): Promise<number | null> {
@@ -29,7 +30,7 @@ export async function GET(
       `SELECT id, username, display_name, bio, avatar_url, avatar_position_x, avatar_position_y,
               cover_url, cover_position_x, cover_position_y, is_verified, is_private, role,
               friend_request_privacy, message_privacy, avatar_privacy, cover_privacy, bio_privacy,
-              friends_list_privacy, accept_follow_requests, created_at, last_active_at
+              friends_list_privacy, accept_follow_requests, created_at, last_active_at, active_status_privacy
        FROM users WHERE id = ?`,
       [userId]
     );
@@ -184,6 +185,15 @@ export async function GET(
     if (!showAvatar) user.avatar_url = null;
     if (!showCover) user.cover_url = null;
     if (!showBio) user.bio = null;
+
+    // Active status: same rule everywhere it's shown across OneCircle and
+    // OneChat - friends-only by default, further narrowable to a subset
+    // of friends or off entirely, never visible to anyone else.
+    const showActiveStatus = isOwnProfile || (await canViewActiveStatus(viewerId, userId, user.active_status_privacy));
+    if (!showActiveStatus) user.last_active_at = null;
+    // The setting itself is only meaningful to the owner (drives the
+    // Settings UI) - don't leak it to other viewers.
+    if (!isOwnProfile) delete user.active_status_privacy;
 
     // About-section sub-audiences (work/education, places, relationship, contact) —
     // same "friends floor when locked" rule as the field-level ones above.

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 import { canViewField, canViewFullProfile } from '@/lib/privacy';
+import { filterLastActive } from '@/lib/activeStatusPrivacy';
 
 async function resolveUserId(idOrUsername: string): Promise<number | null> {
   if (/^\d+$/.test(idOrUsername)) return parseInt(idOrUsername, 10);
@@ -51,7 +52,12 @@ export async function GET(
       [profileUserId, profileUserId, profileUserId]
     )) as any[];
 
-    return NextResponse.json({ friends, restricted: false });
+    // Each listed friend's active status is gated by THEIR OWN privacy
+    // setting relative to the *viewer* - not relative to the profile
+    // owner whose friends list this is - same rule as everywhere else.
+    const visibleFriends = await filterLastActive(viewerId, friends);
+
+    return NextResponse.json({ friends: visibleFriends, restricted: false });
   } catch (error) {
     console.error('Get friends list error:', error);
     return NextResponse.json({ error: 'Failed to fetch friends' }, { status: 500 });
