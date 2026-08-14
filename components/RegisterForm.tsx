@@ -215,7 +215,7 @@ export function RegisterForm() {
                 className={inputClass}
               />
               <p className="text-xs mt-1" style={{ color: 'var(--oc-ink-muted)' }}>
-                This becomes your profile link: onecircle.com/profile/{username || 'username'}
+                This becomes your profile link: www.onecircle.dev/profile/{username || 'username'}
               </p>
             </div>
 
