@@ -4,7 +4,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Pin, Info, MoreVertical, Eye, EyeOff, Ban, Users, Settings } from 'lucide-react';
+import { ArrowLeft, Pin, Info } from 'lucide-react';
 import { chatFetch } from '@/lib/chatDevice';
 import { dateSeparatorLabel } from '@/lib/chatTime';
 import { useActiveStatus, useActiveStatusPolling } from '@/lib/activeStatus';
@@ -14,6 +14,7 @@ import { MessageBubble, type ChatMessage } from './MessageBubble';
 import { MessageComposer } from './MessageComposer';
 import { ForwardModal } from './ForwardModal';
 import { ChatDetailsPanel, CHAT_THEMES } from './ChatDetailsPanel';
+import { ChatOptionsMenu } from './ChatOptionsMenu';
 
 interface ConversationDetail {
   id: string;
@@ -71,22 +72,6 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
   const [editMessage, setEditMessage] = useState<ChatMessage | null>(null);
   const [editText, setEditText] = useState('');
   const [detailsOpen, setDetailsOpen] = useState(false);
-  // Header "..." menu (parallel/opposite the Info button): quick active-status
-  // toggle (reuses the same active_status_privacy column + PUT /api/users/:id
-  // that ProfileEditModal's full Privacy > Active Status control writes to),
-  // plus block/unblock for this chat and a "Blocked accounts" sub-panel
-  // (reuses GET /api/blocks and POST|DELETE /api/users/:id/block, same as
-  // Settings > Blocked Users).
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [menuView, setMenuView] = useState<'root' | 'blocked'>('root');
-  const [menuLoaded, setMenuLoaded] = useState(false);
-  const [menuBusy, setMenuBusy] = useState(false);
-  const [myActiveStatusPrivacy, setMyActiveStatusPrivacy] = useState<string | null>(null);
-  const [otherBlockScope, setOtherBlockScope] = useState<'full' | 'message' | null>(null);
-  const [blockedUsers, setBlockedUsers] = useState<
-    { id: number; username: string; display_name: string; avatar_url: string | null; scope: 'full' | 'message' }[] | null
-  >(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   const [typingUsers, setTypingUsers] = useState<{ userId: number; displayName: string }[]>([]);
   const [viewOnceMedia, setViewOnceMedia] = useState<{ url: string; type: string } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -431,98 +416,6 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
 
   const { online, label: activeLabel } = useActiveStatus(detail?.otherUser?.lastActiveAt);
 
-  // Close the "..." menu on an outside click, same pattern as other popovers.
-  useEffect(() => {
-    if (!menuOpen) return;
-    function onDown(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
-    }
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, [menuOpen]);
-
-  const loadMenuData = useCallback(async () => {
-    if (!me) return;
-    try {
-      const [meRes, blocksRes] = await Promise.all([
-        fetch(`/api/users/${me.username}`),
-        fetch('/api/blocks'),
-      ]);
-      const meData = meRes.ok ? await meRes.json() : null;
-      const blocks = blocksRes.ok ? await blocksRes.json() : [];
-      setMyActiveStatusPrivacy(meData?.active_status_privacy || 'friends');
-      setBlockedUsers(blocks);
-      const otherId = detail?.otherUser?.id;
-      const mine = otherId != null ? blocks.find((b: any) => b.id === otherId) : null;
-      setOtherBlockScope(mine ? mine.scope : null);
-    } catch {
-      setMyActiveStatusPrivacy((v) => v ?? 'friends');
-      setBlockedUsers((v) => v ?? []);
-    } finally {
-      setMenuLoaded(true);
-    }
-  }, [me, detail]);
-
-  async function toggleActiveStatus() {
-    if (!me || menuBusy) return;
-    setMenuBusy(true);
-    const next = myActiveStatusPrivacy === 'off' ? 'friends' : 'off';
-    try {
-      const res = await fetch(`/api/users/${me.username}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user: { active_status_privacy: next } }),
-      });
-      if (res.ok) setMyActiveStatusPrivacy(next);
-    } finally {
-      setMenuBusy(false);
-    }
-  }
-
-  async function toggleBlockOther() {
-    const other = detail?.otherUser;
-    if (!other || menuBusy) return;
-    setMenuBusy(true);
-    try {
-      if (otherBlockScope) {
-        const res = await fetch(`/api/users/${other.id}/block`, { method: 'DELETE' });
-        if (res.ok) {
-          setOtherBlockScope(null);
-          setBlockedUsers((prev) => (prev ? prev.filter((u) => u.id !== other.id) : prev));
-        }
-      } else {
-        const res = await fetch(`/api/users/${other.id}/block`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ scope: 'message' }),
-        });
-        if (res.ok) {
-          setOtherBlockScope('message');
-          setBlockedUsers((prev) => [
-            ...(prev || []).filter((u) => u.id !== other.id),
-            { id: other.id, username: other.username, display_name: other.displayName, avatar_url: other.avatarUrl, scope: 'message' },
-          ]);
-        }
-      }
-    } finally {
-      setMenuBusy(false);
-    }
-  }
-
-  async function unblockFromList(id: number) {
-    if (menuBusy) return;
-    setMenuBusy(true);
-    try {
-      const res = await fetch(`/api/users/${id}/block`, { method: 'DELETE' });
-      if (res.ok) {
-        setBlockedUsers((prev) => (prev ? prev.filter((u) => u.id !== id) : prev));
-        if (detail?.otherUser?.id === id) setOtherBlockScope(null);
-      }
-    } finally {
-      setMenuBusy(false);
-    }
-  }
-
   if (loading || !detail) {
     return (
       <div className="flex-1 flex items-center justify-center">
@@ -579,126 +472,9 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
           </div>
         </div>
         <div className="flex items-center gap-1 relative shrink-0">
-          <div className="relative" ref={menuRef}>
-            <button
-              className="oc-btn-ghost p-2 rounded-full"
-              onClick={() => {
-                const next = !menuOpen;
-                setMenuOpen(next);
-                setMenuView('root');
-                if (next && !menuLoaded) loadMenuData();
-              }}
-              title="More options"
-              style={{ color: menuOpen ? 'var(--oc-violet)' : undefined }}
-            >
-              <MoreVertical size={20} />
-            </button>
-
-            {menuOpen && (
-              <div
-                className="absolute right-0 top-full mt-2 w-72 rounded-xl shadow-lg z-30 p-2"
-                style={{ background: 'var(--oc-paper-raised)', border: '1px solid var(--oc-line)' }}
-              >
-                {menuView === 'root' ? (
-                  <>
-                    <div className="px-2 py-1.5 text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--oc-ink-muted)' }}>
-                      Active status
-                    </div>
-                    <button
-                      type="button"
-                      disabled={menuBusy}
-                      onClick={toggleActiveStatus}
-                      className="w-full flex items-center gap-2 px-2 py-2 rounded-lg text-sm text-left oc-btn-ghost disabled:opacity-50"
-                    >
-                      {myActiveStatusPrivacy === 'off' ? <Eye size={16} /> : <EyeOff size={16} />}
-                      {myActiveStatusPrivacy === null
-                        ? 'Loading…'
-                        : myActiveStatusPrivacy === 'off'
-                        ? 'Turn on active status'
-                        : 'Turn off active status'}
-                    </button>
-                    <Link
-                      href={me ? `/profile/${me.username}` : '/settings'}
-                      className="w-full flex items-center gap-2 px-2 py-2 rounded-lg text-sm oc-btn-ghost"
-                      onClick={() => setMenuOpen(false)}
-                    >
-                      <Settings size={16} /> Customize active status…
-                    </Link>
-
-                    <div className="my-2" style={{ borderTop: '1px solid var(--oc-line)' }} />
-
-                    <div className="px-2 py-1.5 text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--oc-ink-muted)' }}>
-                      Messages
-                    </div>
-                    {detail.type === 'direct' && detail.otherUser && (
-                      <button
-                        type="button"
-                        disabled={menuBusy}
-                        onClick={toggleBlockOther}
-                        className="w-full flex items-center gap-2 px-2 py-2 rounded-lg text-sm text-left oc-btn-ghost disabled:opacity-50"
-                        style={{ color: otherBlockScope ? undefined : '#dc2626' }}
-                      >
-                        <Ban size={16} />
-                        {otherBlockScope === 'full'
-                          ? `Unblock ${title} (blocked from profile)`
-                          : otherBlockScope === 'message'
-                          ? `Unblock ${title}`
-                          : `Block ${title} from messages`}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setMenuView('blocked')}
-                      className="w-full flex items-center gap-2 px-2 py-2 rounded-lg text-sm text-left oc-btn-ghost"
-                    >
-                      <Users size={16} /> Blocked accounts{blockedUsers ? ` (${blockedUsers.length})` : ''}
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setMenuView('root')}
-                      className="flex items-center gap-1 px-2 py-1.5 text-xs mb-1"
-                      style={{ color: 'var(--oc-ink-muted)' }}
-                    >
-                      <ArrowLeft size={14} /> Back
-                    </button>
-                    <div className="max-h-64 overflow-y-auto">
-                      {blockedUsers === null ? (
-                        <p className="px-2 py-2 text-sm" style={{ color: 'var(--oc-ink-muted)' }}>Loading…</p>
-                      ) : blockedUsers.length === 0 ? (
-                        <p className="px-2 py-2 text-sm" style={{ color: 'var(--oc-ink-muted)' }}>No blocked accounts.</p>
-                      ) : (
-                        blockedUsers.map((u) => (
-                          <div key={u.id} className="flex items-center gap-2 px-2 py-2 rounded-lg">
-                            <div className="relative w-8 h-8 rounded-full overflow-hidden shrink-0" style={{ background: 'var(--oc-line)' }}>
-                              <Image src={u.avatar_url || '/placeholder-user.svg'} alt="" fill className="object-cover" unoptimized />
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <p className="text-sm font-medium truncate">{u.display_name}</p>
-                              <p className="text-xs truncate" style={{ color: 'var(--oc-ink-muted)' }}>
-                                {u.scope === 'full' ? 'Blocked from profile' : 'Blocked from messages'}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              disabled={menuBusy}
-                              onClick={() => unblockFromList(u.id)}
-                              className="oc-btn-ghost text-xs px-2 py-1 rounded-full shrink-0 disabled:opacity-50"
-                            >
-                              Unblock
-                            </button>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-
+          {/* Sits opposite the avatar/title, parallel to Info: active
+              status + blocked-accounts management without leaving Messages. */}
+          {me?.id && <ChatOptionsMenu myUserId={me.id} />}
           <button
             className="oc-btn-ghost p-2 rounded-full"
             onClick={() => setDetailsOpen((v) => !v)}
