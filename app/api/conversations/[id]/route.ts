@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { requireChatAccess } from '@/lib/chatSecurity';
 import { getConversationIdByPublicId, applySharedChatTheme, applyChatNickname } from '@/lib/conversations';
+import { filterLastActive } from '@/lib/activeStatusPrivacy';
 
 async function assertParticipant(conversationId: number, userId: number) {
   return queryOne(
@@ -41,7 +42,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   ]);
   if (!me) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
 
-  const other = convo.type === 'direct' ? participants.find((p) => p.id !== decoded.id) : null;
+  // Same friends-only active-status gate as everywhere else in OneCircle -
+  // group members and the other DM participant are only shown a live
+  // last_active_at if the viewer is actually allowed to see it.
+  const visibleParticipants = await filterLastActive(decoded.id, participants);
+
+  const other = convo.type === 'direct' ? visibleParticipants.find((p) => p.id !== decoded.id) : null;
   const shapeUser = (u: any) => u && {
     id: u.id,
     username: u.username,
@@ -63,7 +69,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     title: convo.type === 'direct' ? (otherRow?.nickname || otherShaped?.displayName) : convo.title,
     avatarUrl: convo.type === 'direct' ? otherShaped?.avatarUrl : convo.avatar_url,
     otherUser: otherShaped,
-    participants: participants.map(shapeUser),
+    participants: visibleParticipants.map(shapeUser),
     settings: {
       isMuted: !!me.is_muted && (!me.muted_until || new Date(me.muted_until).getTime() > Date.now()),
       mutedUntil: me.is_muted ? me.muted_until : null,

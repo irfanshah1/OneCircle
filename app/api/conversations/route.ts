@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { requireChatAccess } from '@/lib/chatSecurity';
 import { getOrCreateDirectConversation, ChatError } from '@/lib/conversations';
+import { filterLastActive } from '@/lib/activeStatusPrivacy';
 
 // GET /api/conversations?search=&filter=archived|pinned
 export async function GET(request: NextRequest) {
@@ -64,7 +65,7 @@ export async function GET(request: NextRequest) {
   )) as any[];
 
   return NextResponse.json(
-    list.map((r) => ({
+    (await filterLastActive(decoded.id, list, { idKey: 'other_user_id', activeKey: 'other_last_active_at' })).map((r) => ({
       id: r.public_id,
       type: r.type,
       title: r.title,

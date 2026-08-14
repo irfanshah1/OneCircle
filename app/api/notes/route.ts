@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { requireChatAccess } from '@/lib/chatSecurity';
+import { filterLastActive } from '@/lib/activeStatusPrivacy';
 
 const NOTE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_NOTE_LEN = 60;
@@ -32,8 +33,14 @@ export async function GET(request: NextRequest) {
     [decoded.id, decoded.id, decoded.id, decoded.id, decoded.id]
   )) as any[];
 
+  // Note authors here are all friends (or the viewer themself) by
+  // construction, but a friend's active_status_privacy might still be
+  // 'off', 'some_friends', or 'except_friends' - same gate as everywhere
+  // else, not just a blanket "they're a friend so show it".
+  const visibleRows = await filterLastActive(decoded.id, rows, { idKey: 'user_id' });
+
   return NextResponse.json(
-    rows.map((r) => ({
+    visibleRows.map((r) => ({
       id: r.id,
       text: r.text,
       emoji: r.emoji,
