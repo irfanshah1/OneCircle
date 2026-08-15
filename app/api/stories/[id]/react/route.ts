@@ -3,6 +3,7 @@ import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 import { createNotification } from '@/lib/notifications';
 import { canViewStory } from '@/lib/storyAudience';
+import { resolveStoryId } from '@/lib/storyId';
 
 const VALID_TYPES = ['like', 'love', 'haha', 'wow', 'sad', 'angry', 'care'];
 
@@ -18,7 +19,8 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
     const decoded = verifyToken(token);
     if (!decoded) return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
 
-    const storyId = parseInt(params.id);
+    const storyId = await resolveStoryId(params.id);
+    if (!storyId) return NextResponse.json({ error: 'Story not found or expired' }, { status: 404 });
     const body = await request.json().catch(() => ({}));
     const reactionType = VALID_TYPES.includes(body.reactionType) ? body.reactionType : 'love';
 
