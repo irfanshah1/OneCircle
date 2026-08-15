@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
+import { ensureStoryPublicId } from '@/lib/storyId';
 
 // GET /api/stories/mine — every story the current user has ever posted,
 // active or expired, for the Archive page (Facebook's "Story Archive").
@@ -16,7 +17,7 @@ export async function GET(request: NextRequest) {
     if (!decoded) return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
 
     const rows = (await query(
-      `SELECT s.id, s.media_url, s.caption, s.visibility, s.view_count, s.created_at, s.expires_at,
+      `SELECT s.id, s.public_id, s.media_url, s.caption, s.visibility, s.view_count, s.created_at, s.expires_at,
               (s.expires_at <= NOW()) AS is_expired
        FROM stories s
        WHERE s.user_id = ?
@@ -24,16 +25,18 @@ export async function GET(request: NextRequest) {
       [decoded.id]
     )) as any[];
 
-    const stories = rows.map((s) => ({
-      id: s.id,
-      media_url: s.media_url,
-      caption: s.caption,
-      visibility: s.visibility,
-      view_count: s.view_count,
-      created_at: s.created_at,
-      expires_at: s.expires_at,
-      is_expired: !!s.is_expired,
-    }));
+    const stories = await Promise.all(
+      rows.map(async (s) => ({
+        id: s.public_id || (await ensureStoryPublicId(s.id)),
+        media_url: s.media_url,
+        caption: s.caption,
+        visibility: s.visibility,
+        view_count: s.view_count,
+        created_at: s.created_at,
+        expires_at: s.expires_at,
+        is_expired: !!s.is_expired,
+      }))
+    );
 
     return NextResponse.json({ stories });
   } catch (error) {

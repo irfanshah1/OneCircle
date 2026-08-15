@@ -3,6 +3,7 @@ import { query } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 import { notifyFriendsOfNewStory } from '@/lib/notifications';
 import { canViewStory, saveStoryAudience, storyVisibilitySqlForViewer, type StoryAudienceType } from '@/lib/storyAudience';
+import { generateStoryPublicId, ensureStoryPublicId } from '@/lib/storyId';
 
 export async function GET(request: NextRequest) {
   try {
@@ -17,7 +18,7 @@ export async function GET(request: NextRequest) {
     // with 'specific'/'except' rows passed through for a per-row check
     // below, same two-stage pattern the posts feed uses.
     const rows = (await query(
-      `SELECT s.id, s.user_id, s.media_url, s.caption, s.visibility, s.view_count, s.expires_at,
+      `SELECT s.id, s.public_id, s.user_id, s.media_url, s.caption, s.visibility, s.view_count, s.expires_at,
               s.created_at, u.username, u.display_name, u.avatar_url,
               EXISTS(
                 SELECT 1 FROM story_views sv WHERE sv.story_id = s.id AND sv.user_id = ?
@@ -35,6 +36,8 @@ export async function GET(request: NextRequest) {
       if (s.visibility === 'specific' || s.visibility === 'except') {
         if (!(await canViewStory(viewerId, s.user_id, s.id, s.visibility))) continue;
       }
+      // Legacy rows created before the public_id migration - backfill lazily.
+      if (!s.public_id) s.public_id = await ensureStoryPublicId(s.id);
       visible.push(s);
     }
 
@@ -52,7 +55,7 @@ export async function GET(request: NextRequest) {
         };
       }
       grouped[s.user_id].stories.push({
-        id: s.id,
+        id: s.public_id,
         media_url: s.media_url,
         caption: s.caption,
         visibility: s.visibility,
@@ -108,11 +111,23 @@ export async function POST(request: NextRequest) {
       ? visibility
       : 'friends';
 
-    const result = await query(
-      `INSERT INTO stories (user_id, media_url, caption, visibility, expires_at)
-       VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 24 HOUR))`,
-      [decoded.id, mediaUrl, caption || null, resolvedVisibility]
-    );
+    let publicId = generateStoryPublicId();
+    let result;
+    try {
+      result = await query(
+        `INSERT INTO stories (user_id, media_url, caption, visibility, expires_at, public_id)
+         VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 24 HOUR), ?)`,
+        [decoded.id, mediaUrl, caption || null, resolvedVisibility, publicId]
+      );
+    } catch {
+      // Astronomically unlikely unique-index collision - retry once with a fresh id.
+      publicId = generateStoryPublicId();
+      result = await query(
+        `INSERT INTO stories (user_id, media_url, caption, visibility, expires_at, public_id)
+         VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 24 HOUR), ?)`,
+        [decoded.id, mediaUrl, caption || null, resolvedVisibility, publicId]
+      );
+    }
 
     const storyId = (result as any).insertId;
 
@@ -134,7 +149,7 @@ export async function POST(request: NextRequest) {
     notifyFriendsOfNewStory(decoded.id, storyId).catch(() => {});
 
     return NextResponse.json(
-      { message: 'Story created', storyId, visibility: resolvedVisibility },
+      { message: 'Story created', storyId: publicId, visibility: resolvedVisibility },
       { status: 201 }
     );
   } catch (error) {
