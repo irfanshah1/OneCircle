@@ -1,32 +1,18 @@
 'use client';
 
-import React, { useEffect, useState, useRef } from 'react';
-import { Plus, Loader2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { Plus } from 'lucide-react';
 import type { User } from '@/hooks/useAuth';
 import { useActiveStatusPolling } from '@/lib/activeStatus';
 import { Skeleton } from './Skeleton';
-
-interface StoryGroup {
-  user_id: number;
-  username: string;
-  display_name: string;
-  avatar_url: string | null;
-  has_unseen: boolean;
-  stories: { id: number; media_url: string; caption: string | null }[];
-}
+import { StoryComposer } from './StoryComposer';
+import { StoryViewer, type StoryGroup } from './StoryViewer';
 
 export function StoriesTray({ user }: { user: User | null }) {
   const [groups, setGroups] = useState<StoryGroup[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeGroup, setActiveGroup] = useState<StoryGroup | null>(null);
-
   const [showCreate, setShowCreate] = useState(false);
-  const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
-  const [caption, setCaption] = useState('');
-  const [posting, setPosting] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const fetchStories = async () => {
     try {
@@ -48,70 +34,7 @@ export function StoriesTray({ user }: { user: User | null }) {
   // friend's newly-shared story shows up in the tray on its own.
   useActiveStatusPolling(fetchStories);
 
-  const openCreate = () => {
-    setCreateError(null);
-    setShowCreate(true);
-  };
-
-  const closeCreate = () => {
-    setShowCreate(false);
-    setFile(null);
-    if (preview) URL.revokeObjectURL(preview);
-    setPreview(null);
-    setCaption('');
-    setCreateError(null);
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  };
-
-  const handlePickFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    setFile(f);
-    setPreview(URL.createObjectURL(f));
-  };
-
-  const submitStory = async () => {
-    if (!file) {
-      setCreateError('Choose a photo first.');
-      return;
-    }
-
-    setPosting(true);
-    setCreateError(null);
-    try {
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('type', 'stories');
-      const uploadRes = await fetch('/api/upload', {
-        method: 'POST',
-        body: formData,
-      });
-      if (!uploadRes.ok) {
-        const d = await uploadRes.json().catch(() => ({}));
-        setCreateError(d.error || 'Failed to upload image');
-        return;
-      }
-      const { url } = await uploadRes.json();
-
-      const storyRes = await fetch('/api/stories', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mediaUrl: url, caption: caption.trim() || null }),
-      });
-      if (!storyRes.ok) {
-        const d = await storyRes.json().catch(() => ({}));
-        setCreateError(d.error || 'Failed to post story');
-        return;
-      }
-
-      closeCreate();
-      fetchStories();
-    } catch {
-      setCreateError('Something went wrong — check your connection.');
-    } finally {
-      setPosting(false);
-    }
-  };
+  const openCreate = () => setShowCreate(true);
 
   if (loading) {
     // Reserve the tray's real footprint with a skeleton instead of
@@ -197,108 +120,11 @@ export function StoriesTray({ user }: { user: User | null }) {
 
       {/* Create-story modal */}
       {showCreate && (
-        <div
-          className="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-4"
-          onClick={closeCreate}
-        >
-          <div className="oc-card w-full max-w-sm p-5" onClick={(e) => e.stopPropagation()}>
-            <h2 className="font-display font-semibold mb-3" style={{ color: 'var(--oc-ink)' }}>
-              Add to your story
-            </h2>
-
-            {preview ? (
-              <div className="relative rounded-lg overflow-hidden bg-gray-100 mb-3">
-                <img src={preview} alt="Selected" className="w-full max-h-72 object-contain" />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFile(null);
-                    if (preview) URL.revokeObjectURL(preview);
-                    setPreview(null);
-                  }}
-                  className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 text-white flex items-center justify-center text-sm"
-                >
-                  ×
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="oc-btn-ghost w-full py-8 mb-3 flex flex-col items-center gap-2"
-              >
-                <Plus size={24} />
-                Choose a photo
-              </button>
-            )}
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/gif"
-              onChange={handlePickFile}
-              className="hidden"
-            />
-
-            <input
-              value={caption}
-              onChange={(e) => setCaption(e.target.value)}
-              placeholder="Add a caption (optional)"
-              className="oc-input w-full px-4 py-2 text-sm mb-3"
-            />
-
-            {createError && (
-              <p className="text-sm mb-3" style={{ color: 'var(--oc-danger)' }}>{createError}</p>
-            )}
-
-            <div className="flex gap-2">
-              <button type="button" onClick={closeCreate} className="oc-btn-ghost flex-1 py-2 text-sm">
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={submitStory}
-                disabled={!file || posting}
-                className="oc-btn-primary flex-1 py-2 text-sm flex items-center justify-center gap-2"
-              >
-                {posting ? <Loader2 size={16} className="animate-spin" /> : 'Share'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <StoryComposer onClose={() => setShowCreate(false)} onPosted={fetchStories} />
       )}
 
       {/* Simple full-screen story viewer */}
-      {activeGroup && (
-        <div
-          className="fixed inset-0 bg-black/90 z-[100] flex items-center justify-center"
-          onClick={() => setActiveGroup(null)}
-        >
-          <div className="relative max-w-md w-full mx-4" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center gap-2 mb-2 px-1">
-              <div className="w-8 h-8 rounded-full overflow-hidden bg-gray-700">
-                {activeGroup.avatar_url && (
-                  <img src={activeGroup.avatar_url} alt="" className="w-full h-full object-cover" />
-                )}
-              </div>
-              <span className="text-white font-semibold text-sm">{activeGroup.display_name}</span>
-              <button
-                className="ml-auto text-white text-xl px-2"
-                onClick={() => setActiveGroup(null)}
-              >
-                ×
-              </button>
-            </div>
-            <img
-              src={activeGroup.stories[0]?.media_url}
-              alt=""
-              className="w-full max-h-[80vh] object-contain rounded-lg bg-black"
-            />
-            {activeGroup.stories[0]?.caption && (
-              <p className="text-white text-center mt-2">{activeGroup.stories[0].caption}</p>
-            )}
-          </div>
-        </div>
-      )}
+      {activeGroup && <StoryViewer group={activeGroup} onClose={() => setActiveGroup(null)} />}
     </div>
   );
 }
