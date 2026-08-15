@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Plus, Archive, Settings as SettingsIcon } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useSWRLite } from '@/hooks/useSWRLite';
+import { useActiveStatusPolling } from '@/lib/activeStatus';
 import { Header } from '@/components/Header';
 import { StoryComposer } from '@/components/StoryComposer';
 import { StoryViewer, type StoryGroup } from '@/components/StoryViewer';
@@ -68,9 +69,22 @@ function StoriesPageInner() {
     setManuallyClosed(false);
   }, [requestedUser, requestedStory]);
 
+  const viewerOpen = !!requestedUser && !manuallyClosed;
+
+  // Same shared polling clock the feed's StoriesTray uses - without this,
+  // a friend's new story never showed up here until you left the page and
+  // came back (the one-shot useSWRLite fetch above only runs once on mount
+  // and otherwise only refreshes after you post something yourself). Skip
+  // it while the full-screen viewer is open so a background list refresh
+  // can't reshuffle group order/indices out from under someone mid-story.
+  useActiveStatusPolling(useCallback(() => {
+    if (!isAuthenticated || viewerOpen) return;
+    refresh();
+  }, [isAuthenticated, viewerOpen, refresh]));
+
   let activeGroupIndex: number | null = null;
   let activeItemIndex = 0;
-  if (requestedUser && !manuallyClosed) {
+  if (viewerOpen) {
     activeGroupIndex = list.findIndex((g) => g.username === requestedUser);
     if (activeGroupIndex >= 0 && requestedStory) {
       const ii = list[activeGroupIndex].stories.findIndex((s) => String(s.id) === requestedStory);
