@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useState } from 'react';
+import React, { Suspense, useCallback, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Plus, Archive, Settings as SettingsIcon } from 'lucide-react';
@@ -20,6 +20,18 @@ import { timeAgo } from '@/lib/notificationDisplay';
  * from anywhere else.
  */
 export default function StoriesPage() {
+  return (
+    <Suspense fallback={null}>
+      <StoriesPageInner />
+    </Suspense>
+  );
+}
+
+// useSearchParams() opts the whole tree into client-only rendering during
+// prerender - Next.js requires it be wrapped in a Suspense boundary (the
+// default fallback={null} is fine here since the page is 'use client' and
+// this only affects the static export/build step, not runtime UX).
+function StoriesPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user, logout, isAuthenticated } = useAuth();
