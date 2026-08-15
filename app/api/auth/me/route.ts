@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
     const user = await queryOne(
       `SELECT id, username, display_name, email, avatar_url, avatar_position_x,
               avatar_position_y, bio, is_verified, two_factor_enabled, role,
-              email_verified_at, messaging_restricted_until
+              email_verified_at, messaging_restricted_until, default_story_privacy
        FROM users WHERE id = ?`,
       [decoded.id]
     );
@@ -46,6 +46,7 @@ export async function GET(request: NextRequest) {
         // chat composer show a banner up front instead of the person only
         // finding out when a send silently fails.
         messagingRestrictedUntil: restrictedUntil,
+        defaultStoryPrivacy: user.default_story_privacy || 'friends',
       },
     });
   } catch (error: any) {
