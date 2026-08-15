@@ -6,7 +6,7 @@ import { X, Send, Eye, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { REACTIONS } from './ReactionPicker';
 
 export interface StoryItem {
-  id: number;
+  id: string;
   media_url: string;
   caption: string | null;
   visibility?: string;
@@ -77,7 +77,7 @@ export function StoryViewer({
 
   const groupsRef = useRef(groups);
   groupsRef.current = groups;
-  const seenRef = useRef<Set<number>>(new Set());
+  const seenRef = useRef<Set<string>>(new Set());
   const tickRef = useRef<any>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -196,21 +196,32 @@ export function StoryViewer({
 
   const react = async (type: string) => {
     if (!item) return;
-    const removing = item.my_reaction === type;
-    const next = groupsRef.current.map((g, gi) => {
-      if (gi !== groupIndex) return g;
-      const stories = g.stories.map((s) => (s.id === item.id ? { ...s, my_reaction: removing ? null : type } : s));
-      return { ...g, stories };
-    });
-    onGroupsChange(next);
+    const storyId = item.id;
+    const previousReaction = item.my_reaction ?? null;
+    const removing = previousReaction === type;
+    const applyReaction = (value: string | null) => {
+      const next = groupsRef.current.map((g, gi) => {
+        if (gi !== groupIndex) return g;
+        const stories = g.stories.map((s) => (s.id === storyId ? { ...s, my_reaction: value } : s));
+        return { ...g, stories };
+      });
+      onGroupsChange(next);
+    };
+    // Optimistic update so the tap feels instant, but we roll it back below
+    // if the request didn't actually succeed - previously a failed/denied
+    // reaction (expired story, revoked audience, network blip) still looked
+    // "sent" in this browser forever while never reaching the DB, which is
+    // why the story owner could see who viewed but never who reacted.
+    applyReaction(removing ? null : type);
     try {
-      await fetch(`/api/stories/${item.id}/react`, {
+      const res = await fetch(`/api/stories/${storyId}/react`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reactionType: type }),
       });
+      if (!res.ok) applyReaction(previousReaction);
     } catch {
-      // Best-effort - a failed reaction isn't worth interrupting the story with an error.
+      applyReaction(previousReaction);
     }
   };
 
