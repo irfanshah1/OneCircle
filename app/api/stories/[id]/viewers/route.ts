@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
+import { resolveStoryId } from '@/lib/storyId';
 
 // GET /api/stories/[id]/viewers — owner-only. Lists everyone who has
 // watched this story (most recent first), each with their reaction (if
@@ -17,7 +18,8 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
     const decoded = verifyToken(token);
     if (!decoded) return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
 
-    const storyId = parseInt(params.id);
+    const storyId = await resolveStoryId(params.id);
+    if (!storyId) return NextResponse.json({ error: 'Story not found' }, { status: 404 });
     const story = await queryOne('SELECT id, user_id, view_count FROM stories WHERE id = ?', [storyId]);
     if (!story) return NextResponse.json({ error: 'Story not found' }, { status: 404 });
     if (story.user_id !== decoded.id) {

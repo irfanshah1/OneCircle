@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 import { canViewStory } from '@/lib/storyAudience';
+import { resolveStoryId } from '@/lib/storyId';
 
 // POST /api/stories/[id]/view — records that the current user watched this
 // story. Idempotent (INSERT IGNORE on the (story_id, user_id) primary key),
@@ -14,7 +15,8 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
     const decoded = verifyToken(token);
     if (!decoded) return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
 
-    const storyId = parseInt(params.id);
+    const storyId = await resolveStoryId(params.id);
+    if (!storyId) return NextResponse.json({ error: 'Story not found or expired' }, { status: 404 });
     const story = await queryOne(
       'SELECT id, user_id, visibility FROM stories WHERE id = ? AND expires_at > NOW()',
       [storyId]

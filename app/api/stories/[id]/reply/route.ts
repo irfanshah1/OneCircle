@@ -4,6 +4,7 @@ import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 import { createNotification } from '@/lib/notifications';
 import { canViewStory } from '@/lib/storyAudience';
 import { getOrCreateDirectConversation, ChatError } from '@/lib/conversations';
+import { resolveStoryId } from '@/lib/storyId';
 
 // POST /api/stories/[id]/reply { text } — same "reply to a story" flow as
 // Instagram/Facebook: the reply doesn't live on the story itself, it lands
@@ -18,7 +19,8 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
     const decoded = verifyToken(token);
     if (!decoded) return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
 
-    const storyId = parseInt(params.id);
+    const storyId = await resolveStoryId(params.id);
+    if (!storyId) return NextResponse.json({ error: 'Story not found or expired' }, { status: 404 });
     const body = await request.json().catch(() => ({}));
     const text = typeof body.text === 'string' ? body.text.trim().slice(0, 2000) : '';
     if (!text) return NextResponse.json({ error: 'Reply text is required' }, { status: 400 });
