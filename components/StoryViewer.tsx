@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { X, Send, Eye, Trash2 } from 'lucide-react';
+import { X, Send, Eye, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { REACTIONS } from './ReactionPicker';
 
 export interface StoryItem {
@@ -26,8 +26,15 @@ export interface StoryGroup {
   stories: StoryItem[];
 }
 
-const ITEM_DURATION_MS = 5000;
+// Facebook/Instagram-style timing: photos hold for a flat duration, videos
+// play for their own length (so viewers see the whole clip) but are still
+// capped so one long upload can't stall the whole tray indefinitely.
+const PHOTO_DURATION_MS = 10000;
+const VIDEO_MAX_DURATION_MS = 30000;
+const VIDEO_FALLBACK_DURATION_MS = 10000; // used if we can't read the video's real length in time
 const TICK_MS = 50;
+
+const VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v|ogg)(\?|#|$)/i;
 
 interface ViewerEntry {
   userId: number;
@@ -59,6 +66,7 @@ export function StoryViewer({
   const [itemIndex, setItemIndex] = useState(startItemIndex);
   const [progress, setProgress] = useState(0); // 0-100 within the current item
   const [paused, setPaused] = useState(false);
+  const [durationMs, setDurationMs] = useState(PHOTO_DURATION_MS);
   const [showViewers, setShowViewers] = useState(false);
   const [viewers, setViewers] = useState<ViewerEntry[] | null>(null);
   const [viewersLoading, setViewersLoading] = useState(false);
@@ -71,10 +79,12 @@ export function StoryViewer({
   groupsRef.current = groups;
   const seenRef = useRef<Set<number>>(new Set());
   const tickRef = useRef<any>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
 
   const group = groups[groupIndex] || null;
   const item = group?.stories[itemIndex] || null;
   const isOwner = !!group && group.user_id === currentUserId;
+  const isVideo = !!item && VIDEO_EXT_RE.test(item.media_url);
 
   const goToItem = useCallback((gi: number, ii: number) => {
     setShowViewers(false);
@@ -108,6 +118,14 @@ export function StoryViewer({
   const goNext = useCallback(() => goToItem(groupIndex, itemIndex + 1), [goToItem, groupIndex, itemIndex]);
   const goPrev = useCallback(() => goToItem(groupIndex, itemIndex - 1), [goToItem, groupIndex, itemIndex]);
 
+  // Reset to this item's expected duration whenever the active item changes.
+  // Photos always get the flat duration; videos start at the fallback and
+  // get corrected to their real (capped) length once metadata loads.
+  useEffect(() => {
+    if (!item) return;
+    setDurationMs(isVideo ? VIDEO_FALLBACK_DURATION_MS : PHOTO_DURATION_MS);
+  }, [item?.id, isVideo]);
+
   // Autoplay clock. Ticks every TICK_MS and advances to the next item once
   // an item's full duration has elapsed - paused while the user is
   // holding down (tap-and-hold) or has the reply box focused.
@@ -115,7 +133,7 @@ export function StoryViewer({
     if (paused || replyFocused || showViewers || !item) return;
     tickRef.current = setInterval(() => {
       setProgress((p) => {
-        const next = p + (TICK_MS / ITEM_DURATION_MS) * 100;
+        const next = p + (TICK_MS / durationMs) * 100;
         if (next >= 100) {
           goNext();
           return 0;
@@ -125,7 +143,7 @@ export function StoryViewer({
     }, TICK_MS);
     return () => clearInterval(tickRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paused, replyFocused, showViewers, groupIndex, itemIndex, item?.id]);
+  }, [paused, replyFocused, showViewers, groupIndex, itemIndex, item?.id, durationMs]);
 
   // Record a view (and optimistically mark it seen locally) whenever a
   // new item becomes the active one. Idempotent server-side, but we still
@@ -159,6 +177,22 @@ export function StoryViewer({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose, goNext, goPrev]);
+
+  // Keep an actual <video> element's play state in sync with hold-to-pause,
+  // and correct the progress-bar duration to the clip's real length (capped)
+  // once the browser reports it.
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v || !isVideo) return;
+    if (paused || replyFocused || showViewers) v.pause();
+    else v.play().catch(() => {});
+  }, [paused, replyFocused, showViewers, isVideo]);
+
+  const handleVideoLoadedMetadata = () => {
+    const v = videoRef.current;
+    if (!v || !isFinite(v.duration) || v.duration <= 0) return;
+    setDurationMs(Math.min(v.duration * 1000, VIDEO_MAX_DURATION_MS));
+  };
 
   const react = async (type: string) => {
     if (!item) return;
@@ -298,14 +332,29 @@ export function StoryViewer({
           </div>
         </div>
 
-        {/* Tap zones + media */}
+        {/* Tap zones + media - bottom-16 leaves the footer's reaction/reply
+            row entirely outside the tap area so those buttons can never be
+            shadowed by the "next story" zone sitting on top of them. */}
         <div
-          className="absolute inset-0"
+          className="absolute inset-x-0 top-0 bottom-16"
           onPointerDown={() => setPaused(true)}
           onPointerUp={() => setPaused(false)}
           onPointerLeave={() => setPaused(false)}
         >
-          <img src={item.media_url} alt="" className="w-full h-full object-contain bg-black" draggable={false} />
+          {isVideo ? (
+            <video
+              ref={videoRef}
+              src={item.media_url}
+              className="w-full h-full object-contain bg-black"
+              autoPlay
+              muted
+              playsInline
+              onLoadedMetadata={handleVideoLoadedMetadata}
+              onEnded={goNext}
+            />
+          ) : (
+            <img src={item.media_url} alt="" className="w-full h-full object-contain bg-black" draggable={false} />
+          )}
           <button
             type="button"
             className="absolute left-0 top-0 w-1/3 h-full"
@@ -319,6 +368,26 @@ export function StoryViewer({
             onClick={goNext}
           />
         </div>
+
+        {/* Explicit skip controls - not everyone realizes tapping the edges
+            works, and this is the fast way to blow past a story you're not
+            interested in without waiting out the full duration. */}
+        <button
+          type="button"
+          onClick={goPrev}
+          aria-label="Previous story"
+          className="absolute left-1.5 top-1/2 -translate-y-1/2 z-30 w-9 h-9 rounded-full bg-black/30 text-white flex items-center justify-center hover:bg-black/50"
+        >
+          <ChevronLeft size={20} />
+        </button>
+        <button
+          type="button"
+          onClick={goNext}
+          aria-label="Next story"
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 z-30 w-9 h-9 rounded-full bg-black/30 text-white flex items-center justify-center hover:bg-black/50"
+        >
+          <ChevronRight size={20} />
+        </button>
 
         {item.caption && (
           <div className="absolute bottom-24 left-0 right-0 z-20 px-4">
@@ -405,8 +474,10 @@ export function StoryViewer({
                 {!viewersLoading && viewers?.length === 0 && (
                   <p className="text-sm text-gray-500 text-center py-6">No views yet.</p>
                 )}
-                {!viewersLoading &&
-                  viewers?.map((v) => (
+                {!viewersLoading && viewers && viewers.length > 0 && (() => {
+                  const reacted = viewers.filter((v) => v.reaction);
+                  const viewedOnly = viewers.filter((v) => !v.reaction);
+                  const row = (v: ViewerEntry) => (
                     <button
                       key={v.userId}
                       type="button"
@@ -423,9 +494,35 @@ export function StoryViewer({
                         <img src={v.avatarUrl || '/placeholder-user.svg'} alt="" className="w-full h-full object-cover" />
                       </div>
                       <span className="text-sm font-medium text-gray-900 flex-1 truncate">{v.displayName}</span>
-                      {v.reaction && <span className="text-lg">{REACTIONS[v.reaction]?.emoji}</span>}
+                      {v.reaction && (
+                        <span className="flex items-center gap-1 text-sm text-gray-500">
+                          <span className="text-lg leading-none">{REACTIONS[v.reaction]?.emoji}</span>
+                          {REACTIONS[v.reaction]?.label}
+                        </span>
+                      )}
                     </button>
-                  ))}
+                  );
+                  return (
+                    <>
+                      {reacted.length > 0 && (
+                        <>
+                          <p className="px-4 pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-400">
+                            Reactions · {reacted.length}
+                          </p>
+                          {reacted.map(row)}
+                        </>
+                      )}
+                      {viewedOnly.length > 0 && (
+                        <>
+                          <p className="px-4 pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-400">
+                            Views
+                          </p>
+                          {viewedOnly.map(row)}
+                        </>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
             </div>
           </div>
