@@ -7,13 +7,12 @@ import type { User } from '@/hooks/useAuth';
 import { useActiveStatusPolling } from '@/lib/activeStatus';
 import { Skeleton } from './Skeleton';
 import { StoryComposer } from './StoryComposer';
-import { StoryViewer, type StoryGroup } from './StoryViewer';
+import { type StoryGroup } from './StoryViewer';
 
 export function StoriesTray({ user }: { user: User | null }) {
   const router = useRouter();
   const [groups, setGroups] = useState<StoryGroup[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeGroupIndex, setActiveGroupIndex] = useState<number | null>(null);
   const [showCreate, setShowCreate] = useState(false);
 
   const fetchStories = async () => {
@@ -110,7 +109,7 @@ export function StoriesTray({ user }: { user: User | null }) {
           return (
             <button
               key={g.user_id}
-              onClick={() => setActiveGroupIndex(gi)}
+              onClick={() => router.push(`/stories?u=${g.username}&story=${g.stories[0]?.id ?? ''}`)}
               className="relative flex-shrink-0 w-28 h-48 rounded-xl overflow-hidden"
               style={{ background: '#000' }}
             >
@@ -140,17 +139,6 @@ export function StoriesTray({ user }: { user: User | null }) {
       {/* Create-story modal */}
       {showCreate && (
         <StoryComposer onClose={() => setShowCreate(false)} onPosted={fetchStories} />
-      )}
-
-      {/* Full-screen story viewer, with autoplay across every group in the tray */}
-      {activeGroupIndex !== null && (
-        <StoryViewer
-          groups={groups}
-          startGroupIndex={activeGroupIndex}
-          currentUserId={user?.id || 0}
-          onClose={() => setActiveGroupIndex(null)}
-          onGroupsChange={setGroups}
-        />
       )}
     </div>
   );
