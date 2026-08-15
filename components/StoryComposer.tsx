@@ -1,21 +1,39 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Plus, Loader2 } from 'lucide-react';
+import { AudienceSelector, type AudienceValue } from './AudienceSelector';
+
+const DEFAULT_AUDIENCE: AudienceValue = { visibility: 'friends', userIds: [], listIds: [] };
 
 /**
- * "Add to your story" modal - upload a photo, optional caption, share.
- * Pulled out of StoriesTray so the exact same flow can be launched from
- * other places (the profile page's "Add to story" button) without
+ * "Add to your story" modal - upload a photo, choose who can see it
+ * (same AudienceSelector posts use, so story privacy follows the exact
+ * same public/friends/only_me/specific/except rules), optional caption,
+ * share. Pulled out of StoriesTray so the exact same flow can be launched
+ * from other places (the profile page's "Add to story" button) without
  * duplicating the upload/post logic in two components.
  */
 export function StoryComposer({ onClose, onPosted }: { onClose: () => void; onPosted: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [caption, setCaption] = useState('');
+  const [audience, setAudience] = useState<AudienceValue>(DEFAULT_AUDIENCE);
   const [posting, setPosting] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Default to whatever audience the user picked last time, matching
+  // Facebook's "remembers your last story audience" behavior.
+  useEffect(() => {
+    fetch('/api/auth/me')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const v = d?.user?.defaultStoryPrivacy;
+        if (v) setAudience({ visibility: v, userIds: [], listIds: [] });
+      })
+      .catch(() => {});
+  }, []);
 
   const close = () => {
     if (preview) URL.revokeObjectURL(preview);
@@ -55,7 +73,13 @@ export function StoryComposer({ onClose, onPosted }: { onClose: () => void; onPo
       const storyRes = await fetch('/api/stories', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mediaUrl: url, caption: caption.trim() || null }),
+        body: JSON.stringify({
+          mediaUrl: url,
+          caption: caption.trim() || null,
+          visibility: audience.visibility,
+          userIds: audience.userIds,
+          listIds: audience.listIds,
+        }),
       });
       if (!storyRes.ok) {
         const d = await storyRes.json().catch(() => ({}));
@@ -75,9 +99,12 @@ export function StoryComposer({ onClose, onPosted }: { onClose: () => void; onPo
   return (
     <div className="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-4" onClick={close}>
       <div className="oc-card w-full max-w-sm p-5" onClick={(e) => e.stopPropagation()}>
-        <h2 className="font-display font-semibold mb-3" style={{ color: 'var(--oc-ink)' }}>
-          Add to your story
-        </h2>
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="font-display font-semibold" style={{ color: 'var(--oc-ink)' }}>
+            Add to your story
+          </h2>
+          <AudienceSelector value={audience} onChange={setAudience} />
+        </div>
 
         {preview ? (
           <div className="relative rounded-lg overflow-hidden bg-gray-100 mb-3">

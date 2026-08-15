@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Plus } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Plus, Archive } from 'lucide-react';
 import type { User } from '@/hooks/useAuth';
 import { useActiveStatusPolling } from '@/lib/activeStatus';
 import { Skeleton } from './Skeleton';
@@ -9,9 +10,10 @@ import { StoryComposer } from './StoryComposer';
 import { StoryViewer, type StoryGroup } from './StoryViewer';
 
 export function StoriesTray({ user }: { user: User | null }) {
+  const router = useRouter();
   const [groups, setGroups] = useState<StoryGroup[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeGroup, setActiveGroup] = useState<StoryGroup | null>(null);
+  const [activeGroupIndex, setActiveGroupIndex] = useState<number | null>(null);
   const [showCreate, setShowCreate] = useState(false);
 
   const fetchStories = async () => {
@@ -57,6 +59,23 @@ export function StoriesTray({ user }: { user: User | null }) {
 
   return (
     <div className="oc-card mb-4 p-3">
+      <div className="flex items-center justify-between mb-2 px-0.5">
+        <button
+          type="button"
+          onClick={() => router.push('/stories')}
+          className="text-sm font-semibold hover:underline"
+          style={{ color: 'var(--oc-ink)' }}
+        >
+          Stories
+        </button>
+        <button
+          type="button"
+          onClick={() => router.push('/stories/archive')}
+          className="flex items-center gap-1 text-xs oc-muted hover:underline"
+        >
+          <Archive size={13} /> Archive
+        </button>
+      </div>
       <div className="flex gap-2.5 overflow-x-auto pb-1">
         {/* "Create story" tile */}
         <button
@@ -86,12 +105,12 @@ export function StoriesTray({ user }: { user: User | null }) {
           </span>
         </button>
 
-        {groups.map((g) => {
+        {groups.map((g, gi) => {
           const previewMedia = g.stories[0]?.media_url;
           return (
             <button
               key={g.user_id}
-              onClick={() => setActiveGroup(g)}
+              onClick={() => setActiveGroupIndex(gi)}
               className="relative flex-shrink-0 w-28 h-48 rounded-xl overflow-hidden"
               style={{ background: '#000' }}
             >
@@ -123,8 +142,16 @@ export function StoriesTray({ user }: { user: User | null }) {
         <StoryComposer onClose={() => setShowCreate(false)} onPosted={fetchStories} />
       )}
 
-      {/* Simple full-screen story viewer */}
-      {activeGroup && <StoryViewer group={activeGroup} onClose={() => setActiveGroup(null)} />}
+      {/* Full-screen story viewer, with autoplay across every group in the tray */}
+      {activeGroupIndex !== null && (
+        <StoryViewer
+          groups={groups}
+          startGroupIndex={activeGroupIndex}
+          currentUserId={user?.id || 0}
+          onClose={() => setActiveGroupIndex(null)}
+          onGroupsChange={setGroups}
+        />
+      )}
     </div>
   );
 }
