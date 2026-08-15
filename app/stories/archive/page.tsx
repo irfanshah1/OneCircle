@@ -3,13 +3,13 @@
 import React, { useCallback, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Trash2, Eye } from 'lucide-react';
+import { ArrowLeft, Trash2, Eye, X } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useSWRLite } from '@/hooks/useSWRLite';
 import { Header } from '@/components/Header';
 
 interface ArchivedStory {
-  id: number;
+  id: string;
   media_url: string;
   caption: string | null;
   visibility: string;
@@ -51,7 +51,7 @@ export default function StoryArchivePage() {
 
   const stories = data?.stories || [];
 
-  const deleteStory = async (id: number) => {
+  const deleteStory = async (id: string) => {
     if (!confirm('Delete this story? This cannot be undone.')) return;
     const res = await fetch(`/api/stories/${id}`, { method: 'DELETE' });
     if (res.ok) {
@@ -114,6 +114,17 @@ export default function StoryArchivePage() {
           onClick={() => setLightbox(null)}
         >
           <div className="relative max-w-sm w-full" onClick={(e) => e.stopPropagation()}>
+            {/* Close button matches the same top-right in-frame placement/style
+                as StoryViewer's header X, so closing a story looks and behaves
+                the same whether it's opened here or from the live tray. */}
+            <button
+              type="button"
+              onClick={() => setLightbox(null)}
+              aria-label="Close"
+              className="absolute top-1.5 right-1.5 z-10 text-white p-1.5 hover:bg-black/30 rounded-full"
+            >
+              <X size={22} />
+            </button>
             <img src={lightbox.media_url} alt="" className="w-full max-h-[75vh] object-contain rounded-lg bg-black" />
             {lightbox.caption && <p className="text-white text-center mt-2 text-sm">{lightbox.caption}</p>}
             <div className="flex items-center justify-between mt-3">
@@ -129,13 +140,6 @@ export default function StoryArchivePage() {
                 <Trash2 size={14} /> Delete
               </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setLightbox(null)}
-              className="absolute -top-3 -right-3 w-8 h-8 rounded-full bg-white text-black flex items-center justify-center text-sm"
-            >
-              ×
-            </button>
           </div>
         </div>
       )}
