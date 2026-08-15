@@ -78,7 +78,7 @@ function StoriesPageInner() {
     }
   }
 
-  const openGroup = (username: string, storyId?: number) => {
+  const openGroup = (username: string, storyId?: string) => {
     setManuallyClosed(false);
     const qs = storyId ? `?u=${username}&story=${storyId}` : `?u=${username}`;
     // replace (not push) - each story you open shouldn't pile up its own
@@ -118,7 +118,7 @@ function StoriesPageInner() {
           <p className="text-xs font-semibold oc-muted mb-2 px-0.5">YOUR STORY</p>
           <button
             type="button"
-            onClick={() => (myGroup ? openGroup(myGroup.username) : setShowCreate(true))}
+            onClick={() => (myGroup ? openGroup(myGroup.username, myGroup.stories[0]?.id) : setShowCreate(true))}
             className="w-full flex items-center gap-3 p-2 rounded-lg hover:bg-black/5 mb-4"
           >
             <div className="relative w-12 h-12 flex-shrink-0">
@@ -153,7 +153,7 @@ function StoriesPageInner() {
               <button
                 key={g.user_id}
                 type="button"
-                onClick={() => openGroup(g.username)}
+                onClick={() => openGroup(g.username, g.stories[0]?.id)}
                 className={`w-full flex items-center gap-3 p-2 rounded-lg hover:bg-black/5 ${
                   requestedUser === g.username ? 'bg-black/5' : ''
                 }`}
