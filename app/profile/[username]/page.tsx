@@ -16,11 +16,17 @@ import { chatFetch } from '@/lib/chatDevice';
 import {
   BadgeCheck, Lock, Briefcase, GraduationCap, School, MapPin,
   Home as HomeIcon, Heart, Link as LinkIcon, Cake, Languages, Calendar,
-  Users as UsersIcon, Image as ImageIcon, UserPlus, MessageCircle, Flag,
+  Users as UsersIcon, Image as ImageIcon, UserPlus, UserCheck, UserX,
+  MessageCircle, Flag, ChevronDown, MoreHorizontal, ShieldOff, Camera,
+  BookOpen, UserCircle2, Plus,
 } from 'lucide-react';
 import { ProfileSkeleton } from '@/components/skeletons/ProfileSkeleton';
 import { Skeleton } from '@/components/Skeleton';
 import { ReportModal } from '@/components/ReportModal';
+import { FormattedText } from '@/lib/richText';
+import { QuickPhotoEditor } from '@/components/QuickPhotoEditor';
+import { StoryComposer } from '@/components/StoryComposer';
+import { StoryViewer, type StoryGroup } from '@/components/StoryViewer';
 
 const RELATIONSHIP_LABELS: Record<string, string> = {
   single: 'Single', in_relationship: 'In a relationship', engaged: 'Engaged', married: 'Married',
@@ -93,6 +99,49 @@ function FriendGridItem({ f }: { f: any }) {
   );
 }
 
+// Small "click outside to close" dropdown, shared by the Friends button and
+// the profile "..." menu below. Facebook doesn't use window.confirm() for
+// either of these - the dropdown itself, with an explicit destructive-styled
+// item, is the confirmation - so this replaces the old confirm() popups.
+function ActionDropdown({
+  trigger,
+  children,
+  align = 'left',
+}: {
+  trigger: (opts: { open: boolean; toggle: () => void }) => React.ReactNode;
+  children: (close: () => void) => React.ReactNode;
+  align?: 'left' | 'right';
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = React.useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onClick = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onClick);
+    return () => document.removeEventListener('mousedown', onClick);
+  }, [open]);
+
+  return (
+    <div className="relative" ref={ref}>
+      {trigger({ open, toggle: () => setOpen((o) => !o) })}
+      {open && (
+        <div
+          role="menu"
+          className={`absolute top-full mt-2 ${align === 'right' ? 'right-0' : 'left-0'} w-56 oc-card p-1.5 z-30 shadow-lg`}
+        >
+          {children(() => setOpen(false))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const dropdownItemClass =
+  'flex items-center gap-2.5 w-full px-3 py-2 rounded-lg text-sm font-medium text-left transition-colors hover:bg-black/5';
+
 export default function ProfilePage() {
   const params = useParams<{ username: string }>();
   const router = useRouter();
@@ -104,6 +153,11 @@ export default function ProfilePage() {
   const [messageBusy, setMessageBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editOpen, setEditOpen] = useState(false);
+  const [showAvatarEditor, setShowAvatarEditor] = useState(false);
+  const [showCoverEditor, setShowCoverEditor] = useState(false);
+  const [showAvatarLightbox, setShowAvatarLightbox] = useState(false);
+  const [showStoryComposer, setShowStoryComposer] = useState(false);
+  const [viewingStory, setViewingStory] = useState<StoryGroup | null>(null);
 
   // The session lives in the httpOnly cookie and is attached automatically -
   // this used to also send an Authorization header built from a localStorage
@@ -210,6 +264,20 @@ export default function ProfilePage() {
     }, [profile?.id, authHeaders])
   );
 
+  // The stories endpoint already scopes results to "me + accepted friends",
+  // so reusing it here for the profile's story ring/viewer gets the same
+  // privacy behaviour as the feed's StoriesTray for free - no separate
+  // per-profile privacy check needed.
+  const { data: storyGroups, refresh: refreshStories } = useSWRLite<StoryGroup[]>(
+    isAuthenticated ? 'stories:all' : null,
+    useCallback(async () => {
+      const res = await fetch('/api/stories');
+      if (!res.ok) return [];
+      return res.json();
+    }, [])
+  );
+  const profileStoryGroup = profile?.id ? storyGroups?.find((g) => g.user_id === profile.id) || null : null;
+
   // Active status isn't push-based (no websocket/live channel), so this
   // joins the app-wide polling clock: the profile being viewed silently
   // re-fetches, keeping the "Active now" dot/label current without the
@@ -218,6 +286,7 @@ export default function ProfilePage() {
   useActiveStatusPolling(() => {
     refreshProfile();
     refreshFriendsList();
+    refreshStories();
   });
 
   const posts = timelinePosts;
@@ -280,9 +349,8 @@ export default function ProfilePage() {
       }
     });
 
-  const cancelOrUnfriend = (confirmMsg?: string) =>
+  const cancelOrUnfriend = () =>
     runAction(async () => {
-      if (confirmMsg && !window.confirm(confirmMsg)) return;
       const res = await fetch(`/api/users/${profile!.id}/friend-request`, { method: 'DELETE', headers: authHeaders() });
       if (!res.ok) throw new Error('Failed to update friend status');
     });
@@ -398,39 +466,133 @@ export default function ProfilePage() {
       <main className="max-w-5xl mx-auto px-4 py-6">
         {/* Cover + avatar + actions + sub-nav, Facebook-style */}
         <section className="oc-card overflow-hidden mb-4">
-          <div className="w-full h-48 sm:h-64 md:h-80" style={{ background: 'var(--oc-line)' }}>
+          <div
+            className="w-full h-56 sm:h-72 md:h-96 relative group/cover"
+            style={{ background: 'var(--oc-line)' }}
+          >
             <img
               src={profile.cover_url || '/default-cover.svg'}
               alt=""
-              className="w-full h-full object-cover"
-              style={profile.cover_url ? { objectPosition: `${profile.cover_position_x ?? 50}% ${profile.cover_position_y ?? 50}%` } : undefined}
+              onClick={viewer.isOwnProfile ? () => setShowCoverEditor(true) : undefined}
+              className={`w-full h-full object-cover ${viewer.isOwnProfile ? 'cursor-pointer' : ''}`}
+              style={
+                profile.cover_url
+                  ? { objectPosition: `${profile.cover_position_x ?? 50}% ${profile.cover_position_y ?? 35}%` }
+                  : undefined
+              }
             />
+            {viewer.isOwnProfile && (
+              <button
+                type="button"
+                onClick={() => setShowCoverEditor(true)}
+                className="absolute bottom-3 right-3 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold shadow-md transition-opacity opacity-90 sm:opacity-0 sm:group-hover/cover:opacity-100"
+                style={{ background: 'var(--oc-paper-raised)', color: 'var(--oc-ink)' }}
+              >
+                <Camera size={13} /> Edit cover photo
+              </button>
+            )}
           </div>
 
           <div className="px-5 pb-5">
-            <div className="flex items-end justify-between -mt-12 sm:-mt-14">
-              <span
-                className="w-24 h-24 sm:w-28 sm:h-28 rounded-full border-4 overflow-hidden flex items-center justify-center relative flex-shrink-0"
-                style={{ borderColor: 'var(--oc-paper-raised)', background: 'var(--oc-paper-raised)', zIndex: 10, boxShadow: '0 2px 10px rgba(0,0,0,0.18)' }}
-              >
-                <img
-                  src={profile.avatar_url || '/placeholder-user.svg'}
-                  alt=""
-                  className="w-full h-full object-cover"
-                  style={profile.avatar_url ? { objectPosition: `${profile.avatar_position_x ?? 50}% ${profile.avatar_position_y ?? 50}%` } : undefined}
-                />
-                {profileOnline && (
-                  <span
-                    className="absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full"
-                    style={{ background: 'var(--oc-teal)', border: '2.5px solid var(--oc-paper-raised)', zIndex: 11 }}
-                    aria-label="Active now"
-                  />
+            <div className="flex items-end justify-between -mt-16 sm:-mt-20">
+              <ActionDropdown
+                trigger={({ toggle }) => (
+                  <button
+                    type="button"
+                    onClick={toggle}
+                    aria-label="Profile picture options"
+                    className="relative flex-shrink-0 block"
+                  >
+                    <span
+                      className={
+                        profileStoryGroup
+                          ? profileStoryGroup.has_unseen
+                            ? 'oc-orbit-ring w-32 h-32 sm:w-40 sm:h-40'
+                            : 'oc-orbit-ring oc-orbit-ring--seen w-32 h-32 sm:w-40 sm:h-40'
+                          : 'block w-32 h-32 sm:w-40 sm:h-40'
+                      }
+                    >
+                      <span className={profileStoryGroup ? 'oc-orbit-inner block w-full h-full' : 'block w-full h-full'}>
+                        <span
+                          className="w-full h-full rounded-full border-4 overflow-hidden flex items-center justify-center relative"
+                          style={{ borderColor: 'var(--oc-paper-raised)', background: 'var(--oc-paper-raised)', zIndex: 10, boxShadow: '0 2px 10px rgba(0,0,0,0.18)' }}
+                        >
+                          <img
+                            src={profile.avatar_url || '/placeholder-user.svg'}
+                            alt=""
+                            className="w-full h-full object-cover"
+                            style={profile.avatar_url ? { objectPosition: `${profile.avatar_position_x ?? 50}% ${profile.avatar_position_y ?? 50}%` } : undefined}
+                          />
+                          {profileOnline && (
+                            <span
+                              className="absolute bottom-1 right-1 w-4 h-4 rounded-full"
+                              style={{ background: 'var(--oc-teal)', border: '2.5px solid var(--oc-paper-raised)', zIndex: 11 }}
+                              aria-label="Active now"
+                            />
+                          )}
+                        </span>
+                      </span>
+                    </span>
+                    {viewer.isOwnProfile && (
+                      <span
+                        className="pointer-events-none absolute bottom-1.5 right-1.5 w-8 h-8 rounded-full flex items-center justify-center border-2"
+                        style={{ background: 'var(--oc-paper-raised)', borderColor: 'var(--oc-paper-raised)', zIndex: 12, boxShadow: '0 1px 4px rgba(0,0,0,0.25)' }}
+                      >
+                        <Camera size={14} style={{ color: 'var(--oc-ink)' }} />
+                      </span>
+                    )}
+                  </button>
                 )}
-              </span>
+              >
+                {(close) => (
+                  <>
+                    {profileStoryGroup && (
+                      <button
+                        onClick={() => {
+                          close();
+                          setViewingStory(profileStoryGroup);
+                        }}
+                        className={dropdownItemClass}
+                        role="menuitem"
+                      >
+                        <BookOpen size={15} /> View story
+                      </button>
+                    )}
+                    <button
+                      onClick={() => {
+                        close();
+                        setShowAvatarLightbox(true);
+                      }}
+                      className={dropdownItemClass}
+                      role="menuitem"
+                    >
+                      <UserCircle2 size={15} /> See profile picture
+                    </button>
+                    {viewer.isOwnProfile && (
+                      <button
+                        onClick={() => {
+                          close();
+                          setShowAvatarEditor(true);
+                        }}
+                        className={dropdownItemClass}
+                        role="menuitem"
+                      >
+                        <ImageIcon size={15} /> Choose profile picture
+                      </button>
+                    )}
+                  </>
+                )}
+              </ActionDropdown>
 
               <div className="flex items-center gap-2 mb-1 flex-wrap justify-end">
                 {viewer.isOwnProfile ? (
                   <>
+                    <button
+                      onClick={() => setShowStoryComposer(true)}
+                      className="oc-btn-ghost px-4 py-2 text-sm flex items-center gap-1.5"
+                    >
+                      <Plus size={14} /> Add to story
+                    </button>
                     <button onClick={() => setEditOpen(true)} className="oc-btn-ghost px-4 py-2 text-sm">
                       Edit profile
                     </button>
@@ -441,9 +603,32 @@ export default function ProfilePage() {
                 ) : (
                   <>
                     {viewer.friendStatus === 'accepted' && (
-                      <button disabled={actionBusy} onClick={() => cancelOrUnfriend(`Remove ${profile.display_name} as a friend?`)} className="oc-btn-ghost px-4 py-2 text-sm">
-                        Friends
-                      </button>
+                      <ActionDropdown
+                        trigger={({ open, toggle }) => (
+                          <button
+                            disabled={actionBusy}
+                            onClick={toggle}
+                            aria-expanded={open}
+                            className="oc-btn-ghost px-4 py-2 text-sm flex items-center gap-1.5"
+                          >
+                            <UserCheck size={14} /> Friends <ChevronDown size={14} />
+                          </button>
+                        )}
+                      >
+                        {(close) => (
+                          <button
+                            disabled={actionBusy}
+                            onClick={() => {
+                              close();
+                              cancelOrUnfriend();
+                            }}
+                            className={`${dropdownItemClass} text-red-600`}
+                            role="menuitem"
+                          >
+                            <UserX size={15} /> Unfriend
+                          </button>
+                        )}
+                      </ActionDropdown>
                     )}
                     {viewer.friendStatus === 'incoming_pending' && (
                       <>
@@ -469,18 +654,110 @@ export default function ProfilePage() {
                         <MessageCircle size={14} /> Message
                       </button>
                     )}
-                    <button disabled={actionBusy} onClick={blockFromProfile} className="oc-btn-ghost px-4 py-2 text-sm text-red-600">
-                      Block
-                    </button>
-                    <button onClick={() => setShowReport(true)} className="oc-btn-ghost px-4 py-2 text-sm text-red-600 flex items-center gap-1.5">
-                      <Flag size={14} /> Report
-                    </button>
+                    <ActionDropdown
+                      align="right"
+                      trigger={({ open, toggle }) => (
+                        <button
+                          disabled={actionBusy}
+                          onClick={toggle}
+                          aria-expanded={open}
+                          aria-label="More options"
+                          className="oc-btn-ghost px-2.5 py-2 text-sm"
+                        >
+                          <MoreHorizontal size={16} />
+                        </button>
+                      )}
+                    >
+                      {(close) => (
+                        <>
+                          <button
+                            onClick={() => {
+                              close();
+                              setShowReport(true);
+                            }}
+                            className={dropdownItemClass}
+                            role="menuitem"
+                          >
+                            <Flag size={15} /> Report profile
+                          </button>
+                          <button
+                            disabled={actionBusy}
+                            onClick={() => {
+                              close();
+                              blockFromProfile();
+                            }}
+                            className={`${dropdownItemClass} text-red-600`}
+                            role="menuitem"
+                          >
+                            <ShieldOff size={15} /> Block
+                          </button>
+                        </>
+                      )}
+                    </ActionDropdown>
                   </>
                 )}
               </div>
 
               {showReport && (
                 <ReportModal targetType="user" targetId={profile.id} onClose={() => setShowReport(false)} />
+              )}
+
+              {showAvatarLightbox && (
+                <div
+                  className="fixed inset-0 bg-black/80 z-[100] flex items-center justify-center p-4"
+                  onClick={() => setShowAvatarLightbox(false)}
+                >
+                  <img
+                    src={profile.avatar_url || '/placeholder-user.svg'}
+                    alt=""
+                    className="max-w-full max-h-[85vh] rounded-lg object-contain"
+                    onClick={(e) => e.stopPropagation()}
+                  />
+                </div>
+              )}
+
+              {showAvatarEditor && (
+                <QuickPhotoEditor
+                  kind="avatar"
+                  userId={profile.id}
+                  authHeaders={authHeaders}
+                  initialUrl={profile.avatar_url}
+                  initialPosX={Number(profile.avatar_position_x ?? 50)}
+                  initialPosY={Number(profile.avatar_position_y ?? 50)}
+                  onClose={() => setShowAvatarEditor(false)}
+                  onSaved={() => {
+                    invalidateSWRCache(`profile:${params.username}`);
+                    refreshProfile();
+                    refreshUser();
+                  }}
+                />
+              )}
+
+              {showCoverEditor && (
+                <QuickPhotoEditor
+                  kind="cover"
+                  userId={profile.id}
+                  authHeaders={authHeaders}
+                  initialUrl={profile.cover_url}
+                  initialPosX={Number(profile.cover_position_x ?? 50)}
+                  initialPosY={Number(profile.cover_position_y ?? 35)}
+                  onClose={() => setShowCoverEditor(false)}
+                  onSaved={() => {
+                    invalidateSWRCache(`profile:${params.username}`);
+                    refreshProfile();
+                  }}
+                />
+              )}
+
+              {showStoryComposer && (
+                <StoryComposer
+                  onClose={() => setShowStoryComposer(false)}
+                  onPosted={refreshStories}
+                />
+              )}
+
+              {viewingStory && (
+                <StoryViewer group={viewingStory} onClose={() => setViewingStory(null)} />
               )}
             </div>
 
@@ -535,7 +812,9 @@ export default function ProfilePage() {
             <aside className="w-full lg:w-[340px] shrink-0 space-y-4 order-2 lg:order-1">
               <section className="oc-card p-5">
                 <h2 className="font-display font-semibold mb-3">Intro</h2>
-                {profile.bio && <p className="text-sm leading-relaxed mb-3">{profile.bio}</p>}
+                {profile.bio && (
+                  <FormattedText text={profile.bio} className="text-sm leading-relaxed mb-3 whitespace-pre-wrap break-words" />
+                )}
                 {profile.details?.nickname && (
                   <p className="text-sm oc-muted mb-2">Also known as <strong>{profile.details.nickname}</strong></p>
                 )}
