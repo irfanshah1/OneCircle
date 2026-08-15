@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
-import { useSWRLite, invalidateSWRCache } from '@/hooks/useSWRLite';
+import { useSWRLite, invalidateSWRCache, primeSWRCache } from '@/hooks/useSWRLite';
 import { useInfiniteFeed, useLoadMoreSentinel } from '@/hooks/useInfiniteFeed';
 import { useQueryClient } from '@tanstack/react-query';
 import { Header } from '@/components/Header';
@@ -157,7 +157,7 @@ export default function ProfilePage() {
   const [showCoverEditor, setShowCoverEditor] = useState(false);
   const [showAvatarLightbox, setShowAvatarLightbox] = useState(false);
   const [showStoryComposer, setShowStoryComposer] = useState(false);
-  const [viewingStory, setViewingStory] = useState<StoryGroup | null>(null);
+  const [viewingStory, setViewingStory] = useState(false);
 
   // The session lives in the httpOnly cookie and is attached automatically -
   // this used to also send an Authorization header built from a localStorage
@@ -550,7 +550,7 @@ export default function ProfilePage() {
                       <button
                         onClick={() => {
                           close();
-                          setViewingStory(profileStoryGroup);
+                          setViewingStory(true);
                         }}
                         className={dropdownItemClass}
                         role="menuitem"
@@ -756,8 +756,23 @@ export default function ProfilePage() {
                 />
               )}
 
-              {viewingStory && (
-                <StoryViewer group={viewingStory} onClose={() => setViewingStory(null)} />
+              {viewingStory && profileStoryGroup && (
+                <StoryViewer
+                  groups={[profileStoryGroup]}
+                  currentUserId={currentUser?.id || 0}
+                  onClose={() => setViewingStory(false)}
+                  onGroupsChange={(next) => {
+                    // Keep the shared stories cache (used by StoriesTray too)
+                    // in sync with any view/react/delete made from here.
+                    if (!storyGroups) return;
+                    const updated = next[0];
+                    primeSWRCache(
+                      'stories:all',
+                      updated ? storyGroups.map((g) => (g.user_id === updated.user_id ? updated : g)) : storyGroups
+                    );
+                    refreshStories();
+                  }}
+                />
               )}
             </div>
 
