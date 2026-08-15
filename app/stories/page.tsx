@@ -54,9 +54,23 @@ function StoriesPageInner() {
   const requestedUser = searchParams.get('u');
   const requestedStory = searchParams.get('story');
 
+  // Closing the viewer shouldn't have to wait on a router navigation to
+  // round-trip before the modal disappears - that round trip (and the
+  // re-render it causes on this component) was the "X does nothing / it
+  // loops" symptom: pressing close hid nothing until the URL update landed,
+  // and if a chevron-tap re-triggered a mount from the URL still carrying
+  // ?u=/&story= in the same tick, it could look like the viewer reopened
+  // itself. Tracking closed-ness locally makes close instant and
+  // unconditional; the URL update below is just for shareable links/back
+  // button, not what actually drives the modal's visibility.
+  const [manuallyClosed, setManuallyClosed] = useState(false);
+  useEffect(() => {
+    setManuallyClosed(false);
+  }, [requestedUser, requestedStory]);
+
   let activeGroupIndex: number | null = null;
   let activeItemIndex = 0;
-  if (requestedUser) {
+  if (requestedUser && !manuallyClosed) {
     activeGroupIndex = list.findIndex((g) => g.username === requestedUser);
     if (activeGroupIndex >= 0 && requestedStory) {
       const ii = list[activeGroupIndex].stories.findIndex((s) => String(s.id) === requestedStory);
@@ -65,10 +79,17 @@ function StoriesPageInner() {
   }
 
   const openGroup = (username: string, storyId?: number) => {
+    setManuallyClosed(false);
     const qs = storyId ? `?u=${username}&story=${storyId}` : `?u=${username}`;
-    router.push(`/stories${qs}`);
+    // replace (not push) - each story you open shouldn't pile up its own
+    // back-button entry; the one entry for "/stories" is enough to return
+    // to the feed from wherever you are in the tray.
+    router.replace(`/stories${qs}`, { scroll: false });
   };
-  const closeViewer = () => router.push('/stories');
+  const closeViewer = () => {
+    setManuallyClosed(true);
+    router.replace('/stories', { scroll: false });
+  };
 
   const myGroup = user ? list.find((g) => g.user_id === user.id) : null;
   const others = user ? list.filter((g) => g.user_id !== user.id) : list;
