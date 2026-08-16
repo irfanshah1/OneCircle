@@ -11,7 +11,7 @@ import { NotificationBell } from './NotificationBell';
 import { useActiveStatusPolling } from '@/lib/activeStatus';
 import { onFriendStateChanged } from '@/lib/friendEvents';
 import { onConversationsChanged } from '@/lib/chatEvents';
-import { chatFetch } from '@/lib/chatDevice';
+import { chatFetch, isChatLocked, onChatLockChanged } from '@/lib/chatDevice';
 
 interface HeaderProps {
   user: User | null;
@@ -74,6 +74,13 @@ export function Header({ user, onLogout }: HeaderProps) {
     } catch {
       // Badge counts are a nice-to-have; ignore failures silently.
     }
+    if (isChatLocked()) {
+      // OneChat is PIN-locked on this device - this request is guaranteed
+      // to 428 until the person unlocks it, so skip it instead of
+      // hammering the API (and the console) every 5s for nothing.
+      // onChatLockChanged below re-fires this fetch the instant it unlocks.
+      return;
+    }
     try {
       // Guarded by requireChatAccess, which needs the X-Device-Id header
       // to recognize this device as trusted - a bare fetch() here always
@@ -96,6 +103,8 @@ export function Header({ user, onLogout }: HeaderProps) {
   useActiveStatusPolling(fetchBadgeCounts);
   useEffect(() => onFriendStateChanged(fetchBadgeCounts), [fetchBadgeCounts]);
   useEffect(() => onConversationsChanged(fetchBadgeCounts), [fetchBadgeCounts]);
+  // Resume immediately on unlock rather than waiting up to 5s for the next tick.
+  useEffect(() => onChatLockChanged((locked) => { if (!locked) fetchBadgeCounts(); }), [fetchBadgeCounts]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
