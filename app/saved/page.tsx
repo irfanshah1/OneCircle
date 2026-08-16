@@ -63,7 +63,7 @@ export default function SavedPage() {
   };
 
   if (authLoading || !user) {
-    return <SavedSkeleton />;
+    return <SavedSkeleton user={user} onLogout={() => { logout(); router.push('/login'); }} />;
   }
 
   const postItems = (items || []).filter((it) => it.itemType === 'post' && it.post);
