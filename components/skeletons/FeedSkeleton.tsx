@@ -1,6 +1,7 @@
 import React from 'react';
 import { Skeleton } from '../Skeleton';
-import { HeaderSkeleton } from './HeaderSkeleton';
+import { Header } from '../Header';
+import type { User } from '@/hooks/useAuth';
 
 export function PostCardSkeleton() {
   return (
@@ -30,10 +31,10 @@ export function PostCardSkeleton() {
   );
 }
 
-export function FeedSkeleton() {
+export function FeedSkeleton({ user, onLogout }: { user: User | null; onLogout: () => void }) {
   return (
     <div className="min-h-screen" style={{ background: 'var(--oc-paper)' }}>
-      <HeaderSkeleton />
+      <Header user={user} onLogout={onLogout} />
 
       <div className="max-w-[1440px] mx-auto px-3 py-6 flex gap-6 items-start">
         {/* Left rail */}

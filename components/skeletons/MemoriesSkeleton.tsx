@@ -1,6 +1,7 @@
 import React from 'react';
 import { Skeleton } from '../Skeleton';
-import { HeaderSkeleton } from './HeaderSkeleton';
+import { Header } from '../Header';
+import type { User } from '@/hooks/useAuth';
 
 /** Mirrors app/memories/page.tsx: Header, page title, then 1-2 memory
  *  cards shaped like a simplified post (avatar+meta, media block, caption).
@@ -23,10 +24,10 @@ export function MemoryCardSkeleton() {
   );
 }
 
-export function MemoriesSkeleton() {
+export function MemoriesSkeleton({ user, onLogout }: { user: User | null; onLogout: () => void }) {
   return (
     <div className="min-h-screen" style={{ background: 'var(--oc-paper)' }}>
-      <HeaderSkeleton />
+      <Header user={user} onLogout={onLogout} />
       <div className="max-w-3xl mx-auto px-4 py-8 space-y-4">
         <Skeleton className="h-7 w-40 rounded" />
         <Skeleton className="h-4 w-64 rounded mb-2" />

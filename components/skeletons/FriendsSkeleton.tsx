@@ -1,6 +1,7 @@
 import React from 'react';
 import { Skeleton } from '../Skeleton';
-import { HeaderSkeleton } from './HeaderSkeleton';
+import { Header } from '../Header';
+import type { User } from '@/hooks/useAuth';
 
 export function PersonCardSkeleton() {
   return (
@@ -15,10 +16,10 @@ export function PersonCardSkeleton() {
   );
 }
 
-export function FriendsSkeleton() {
+export function FriendsSkeleton({ user, onLogout }: { user: User | null; onLogout: () => void }) {
   return (
     <div className="min-h-screen" style={{ background: 'var(--oc-paper)' }}>
-      <HeaderSkeleton />
+      <Header user={user} onLogout={onLogout} />
       <div className="max-w-3xl mx-auto px-4 py-8">
         <Skeleton className="h-7 w-32 rounded mb-4" />
 

@@ -423,7 +423,7 @@ export default function ProfilePage() {
   // First-ever load (no cache yet) -> skeleton. Every later visit renders
   // cached data instantly while this silently revalidates in the background.
   if (authLoading || (profileLoading && !profile)) {
-    return <ProfileSkeleton />;
+    return <ProfileSkeleton user={currentUser} onLogout={handleLogout} />;
   }
 
   if (!authLoading && !isAuthenticated) {

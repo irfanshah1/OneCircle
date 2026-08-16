@@ -1,11 +1,12 @@
 import React from 'react';
 import { Skeleton } from '../Skeleton';
-import { HeaderSkeleton } from './HeaderSkeleton';
+import { Header } from '../Header';
+import type { User } from '@/hooks/useAuth';
 
-export function ProfileSkeleton() {
+export function ProfileSkeleton({ user, onLogout }: { user: User | null; onLogout: () => void }) {
   return (
     <div className="min-h-screen" style={{ background: 'var(--oc-paper)' }}>
-      <HeaderSkeleton />
+      <Header user={user} onLogout={onLogout} />
       <main className="max-w-5xl mx-auto px-4 py-6">
         {/* Cover + avatar + name + sub-nav, mirroring the real profile header */}
         <section className="oc-card overflow-hidden mb-4">

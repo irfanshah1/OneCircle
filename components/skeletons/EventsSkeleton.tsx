@@ -1,6 +1,7 @@
 import React from 'react';
 import { Skeleton } from '../Skeleton';
-import { HeaderSkeleton } from './HeaderSkeleton';
+import { Header } from '../Header';
+import type { User } from '@/hooks/useAuth';
 
 export function EventCardSkeleton() {
   return (
@@ -19,10 +20,10 @@ export function EventCardSkeleton() {
 /** Mirrors app/events/page.tsx: title + create button row, tab pills, then
  *  a responsive card grid - 1 column on mobile, 2 on sm, 3 on lg, same
  *  breakpoints as the real page's grid so nothing reflows once data loads. */
-export function EventsSkeleton() {
+export function EventsSkeleton({ user, onLogout }: { user: User | null; onLogout: () => void }) {
   return (
     <div className="min-h-screen" style={{ background: 'var(--oc-paper)' }}>
-      <HeaderSkeleton />
+      <Header user={user} onLogout={onLogout} />
       <div className="max-w-5xl mx-auto px-4 py-8">
         <div className="flex items-center justify-between mb-4">
           <Skeleton className="h-7 w-28 rounded" />
