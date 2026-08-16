@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 
@@ -106,7 +107,7 @@ export default function Page() {
         <div className="w-full max-w-sm mx-auto lg:mx-0 lg:ml-auto">
           <div className="oc-card p-6 sm:p-8">
             <div className="flex items-center gap-2 mb-6">
-              <span className="oc-logo-mark" aria-hidden="true" />
+              <Image src="/icon.svg" alt="" width={32} height={32} aria-hidden="true" />
               <span className="font-display font-semibold text-xl" style={{ color: 'var(--oc-ink)' }}>
                 OneCircle
               </span>
