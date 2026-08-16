@@ -188,6 +188,22 @@ export async function stripPrivateAvatars<T extends { id: number; is_private?: a
     delete row.avatar_privacy;
   }
 }
+/**
+ * Locked (private) accounts can't post/story Public - mirrors Facebook's
+ * "You've locked your profile" gate. Downgrades a 'public' visibility to
+ * 'friends' for a locked user; every other visibility passes through
+ * untouched. This is the server-side source of truth - AudienceSelector's
+ * `disablePublic` prop only mirrors it in the UI, so this must be called
+ * from every post/story create (and edit) route regardless of what the
+ * client sent.
+ */
+export function clampAudienceForLockedUser<V extends string>(isLocked: boolean, visibility: V): V {
+  if (isLocked && (visibility as unknown as string) === 'public') {
+    return 'friends' as unknown as V;
+  }
+  return visibility;
+}
+
 export function canShowFollowButton(profile: PrivacyProfile): boolean {
   if ((profile.role || 'user') === 'admin') return true;
   return !!profile.accept_follow_requests && !isPrivate(profile);
