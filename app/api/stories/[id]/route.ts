@@ -15,12 +15,10 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
 
     const story = await queryOne(
       `SELECT s.id, s.public_id, s.user_id, s.media_url, s.caption, s.visibility, s.view_count, s.expires_at,
-              s.created_at, u.username, u.display_name, u.avatar_url,
-              EXISTS(SELECT 1 FROM story_views sv WHERE sv.story_id = s.id AND sv.user_id = ?) AS viewed_by_me,
-              (SELECT r.type FROM reactions r WHERE r.story_id = s.id AND r.user_id = ?) AS my_reaction
+              s.created_at, u.username, u.display_name, u.avatar_url
        FROM stories s JOIN users u ON s.user_id = u.id
        WHERE s.id = ? AND s.expires_at > NOW()`,
-      [viewerId, viewerId, storyId]
+      [storyId]
     );
     if (!story) {
       return NextResponse.json({ error: 'Story not found or expired' }, { status: 404 });
@@ -29,12 +27,25 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
       return NextResponse.json({ error: 'Not allowed to view this story' }, { status: 403 });
     }
 
+    // Two small follow-up lookups instead of correlated subqueries in the
+    // SELECT above - see the comment in GET /api/stories for why.
+    let viewedByMe = false;
+    let myReaction: string | null = null;
+    if (viewerId) {
+      const [viewedRow, reactionRow] = await Promise.all([
+        queryOne('SELECT 1 AS x FROM story_views WHERE story_id = ? AND user_id = ?', [story.id, viewerId]),
+        queryOne('SELECT type FROM reactions WHERE story_id = ? AND user_id = ?', [story.id, viewerId]),
+      ]);
+      viewedByMe = !!viewedRow;
+      myReaction = reactionRow?.type || null;
+    }
+
     const { id: _internalId, ...rest } = story;
     return NextResponse.json({
       ...rest,
       id: story.public_id,
-      viewed_by_me: !!story.viewed_by_me,
-      my_reaction: story.my_reaction || null,
+      viewed_by_me: viewedByMe,
+      my_reaction: myReaction,
     });
   } catch (error) {
     console.error('Get story error:', error);

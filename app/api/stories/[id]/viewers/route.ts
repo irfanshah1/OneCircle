@@ -26,19 +26,45 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
       return NextResponse.json({ error: 'Only the story owner can see viewers' }, { status: 403 });
     }
 
+    // No correlated subqueries in the SELECT list - same reasoning as
+    // GET /api/stories: batch the reaction and conversation lookups
+    // separately instead, since that shape is known to be unreliable
+    // against Aiven's managed MySQL over the prepared-statement protocol.
     const viewers = (await query(
-      `SELECT sv.user_id, sv.viewed_at, u.username, u.display_name, u.avatar_url,
-              (SELECT r.type FROM reactions r WHERE r.story_id = sv.story_id AND r.user_id = sv.user_id) AS reaction,
-              (SELECT c.public_id FROM conversations c
-                 WHERE c.type = 'direct'
-                   AND c.direct_key = CONCAT(LEAST(sv.user_id, ?), '_', GREATEST(sv.user_id, ?))
-               LIMIT 1) AS conversation_public_id
+      `SELECT sv.user_id, sv.viewed_at, u.username, u.display_name, u.avatar_url
        FROM story_views sv
        JOIN users u ON u.id = sv.user_id
        WHERE sv.story_id = ?
        ORDER BY sv.viewed_at DESC`,
-      [decoded.id, decoded.id, storyId]
+      [storyId]
     )) as any[];
+
+    let reactionByUser: Record<number, string> = {};
+    let conversationByUser: Record<number, string> = {};
+    if (viewers.length) {
+      const viewerIds = viewers.map((v) => v.user_id);
+      const placeholders = viewerIds.map(() => '?').join(',');
+      const [reactionRows, conversationRows] = await Promise.all([
+        query(
+          `SELECT user_id, type FROM reactions WHERE story_id = ? AND user_id IN (${placeholders})`,
+          [storyId, ...viewerIds]
+        ) as Promise<any[]>,
+        query(
+          `SELECT public_id, direct_key FROM conversations
+           WHERE type = 'direct' AND direct_key IN (${viewerIds.map(() => '?').join(',')})`,
+          viewerIds.map((vid) => [decoded.id, vid].sort((a, b) => a - b).join('_'))
+        ) as Promise<any[]>,
+      ]);
+      reactionByUser = Object.fromEntries(reactionRows.map((r) => [r.user_id, r.type]));
+      const keyToViewer: Record<string, number> = {};
+      for (const vid of viewerIds) {
+        keyToViewer[[decoded.id, vid].sort((a, b) => a - b).join('_')] = vid;
+      }
+      for (const c of conversationRows) {
+        const vid = keyToViewer[c.direct_key];
+        if (vid) conversationByUser[vid] = c.public_id;
+      }
+    }
 
     return NextResponse.json({
       viewCount: story.view_count,
@@ -48,8 +74,8 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
         displayName: v.display_name,
         avatarUrl: v.avatar_url,
         viewedAt: v.viewed_at,
-        reaction: v.reaction || null,
-        conversationPublicId: v.conversation_public_id || null,
+        reaction: reactionByUser[v.user_id] || null,
+        conversationPublicId: conversationByUser[v.user_id] || null,
       })),
     });
   } catch (error) {
