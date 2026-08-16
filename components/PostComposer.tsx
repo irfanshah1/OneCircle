@@ -37,7 +37,11 @@ export function PostComposer({ user, onCreated, placeholderName }: PostComposerP
   const [creatingPost, setCreatingPost] = useState(false);
   const [media, setMedia] = useState<PendingMedia[]>([]);
   const [uploadingMedia, setUploadingMedia] = useState(false);
-  const [audience, setAudience] = useState<AudienceValue>({ visibility: 'public', userIds: [], listIds: [] });
+  const [audience, setAudience] = useState<AudienceValue>({
+    visibility: user.isLocked ? 'friends' : 'public',
+    userIds: [],
+    listIds: [],
+  });
   const [error, setError] = useState<string | null>(null);
   const [linkPreview, setLinkPreview] = useState<LinkPreview | null>(null);
   const [loadingLink, setLoadingLink] = useState(false);
@@ -113,7 +117,7 @@ export function PostComposer({ user, onCreated, placeholderName }: PostComposerP
     media.forEach((m) => URL.revokeObjectURL(m.previewUrl));
     setMedia([]);
     setComposerOpen(false);
-    setAudience({ visibility: 'public', userIds: [], listIds: [] });
+    setAudience({ visibility: user.isLocked ? 'friends' : 'public', userIds: [], listIds: [] });
     setLinkPreview(null);
     setDismissedLinkFor(null);
   };
@@ -227,7 +231,7 @@ export function PostComposer({ user, onCreated, placeholderName }: PostComposerP
           </div>
 
           <div className="mb-3">
-            <AudienceSelector value={audience} onChange={setAudience} />
+            <AudienceSelector value={audience} onChange={setAudience} disablePublic={user.isLocked} />
           </div>
 
           <div className="flex items-start gap-3 mb-2">

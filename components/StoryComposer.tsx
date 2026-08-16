@@ -21,16 +21,23 @@ export function StoryComposer({ onClose, onPosted }: { onClose: () => void; onPo
   const [audience, setAudience] = useState<AudienceValue>(DEFAULT_AUDIENCE);
   const [posting, setPosting] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [isLocked, setIsLocked] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Default to whatever audience the user picked last time, matching
-  // Facebook's "remembers your last story audience" behavior.
+  // Facebook's "remembers your last story audience" behavior. Locked
+  // profiles can't story Public, so a stale 'public' default gets
+  // downgraded to Friends here too (server still clamps independently).
   useEffect(() => {
     fetch('/api/auth/me')
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
+        const locked = !!d?.user?.isLocked;
+        setIsLocked(locked);
         const v = d?.user?.defaultStoryPrivacy;
-        if (v) setAudience({ visibility: v, userIds: [], listIds: [] });
+        if (v) {
+          setAudience({ visibility: locked && v === 'public' ? 'friends' : v, userIds: [], listIds: [] });
+        }
       })
       .catch(() => {});
   }, []);
@@ -103,7 +110,7 @@ export function StoryComposer({ onClose, onPosted }: { onClose: () => void; onPo
           <h2 className="font-display font-semibold" style={{ color: 'var(--oc-ink)' }}>
             Add to your story
           </h2>
-          <AudienceSelector value={audience} onChange={setAudience} />
+          <AudienceSelector value={audience} onChange={setAudience} disablePublic={isLocked} />
         </div>
 
         {preview ? (
