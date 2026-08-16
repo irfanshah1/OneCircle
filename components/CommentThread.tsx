@@ -60,11 +60,16 @@ function CommentItem({
   currentUserId,
   onChanged,
   highlightCommentId,
+  isPostOwner,
 }: {
   node: CommentNode;
   currentUserId: number;
   onChanged: () => void;
   highlightCommentId?: number | null;
+  /** Whether the current viewer owns the post this comment thread belongs
+   *  to - post owners can delete (moderate) any comment on their own post,
+   *  same as the server-side rule in app/api/comments/[commentId]/route.ts. */
+  isPostOwner?: boolean;
 }) {
   const [replying, setReplying] = useState(false);
   const [replyText, setReplyText] = useState('');
@@ -75,6 +80,10 @@ function CommentItem({
   const [reactionCount, setReactionCount] = useState(node.reaction_count || 0);
   const [showReport, setShowReport] = useState(false);
   const isMine = node.user_id === currentUserId;
+  // Only the comment's own author can edit it, but either the comment
+  // author OR the post owner can delete it (post owners moderate their own
+  // post's comments) - anyone else gets neither button.
+  const canDelete = isMine || !!isPostOwner;
   const isHighlighted = highlightCommentId != null && node.id === highlightCommentId;
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -184,24 +193,19 @@ function CommentItem({
             Reply
           </button>
           {isMine && (
-            <>
-              <button onClick={() => setEditing(true)} className="font-semibold hover:underline">
-                Edit
-              </button>
-              <button onClick={remove} className="font-semibold hover:underline text-red-500">
-                Delete
-              </button>
-            </>
+            <button onClick={() => setEditing(true)} className="font-semibold hover:underline">
+              Edit
+            </button>
+          )}
+          {canDelete && (
+            <button onClick={remove} className="font-semibold hover:underline text-red-500">
+              Delete
+            </button>
           )}
           {!isMine && (
-            <>
-              <button onClick={remove} className="font-semibold hover:underline text-gray-400">
-                Delete
-              </button>
-              <button onClick={() => setShowReport(true)} className="font-semibold hover:underline text-gray-400">
-                Report
-              </button>
-            </>
+            <button onClick={() => setShowReport(true)} className="font-semibold hover:underline text-gray-400">
+              Report
+            </button>
           )}
         </div>
 
@@ -235,6 +239,7 @@ function CommentItem({
                     currentUserId={currentUserId}
                     onChanged={onChanged}
                     highlightCommentId={highlightCommentId}
+                    isPostOwner={isPostOwner}
                   />
                 ))}
                 {node.children.length > 1 && (
@@ -260,12 +265,16 @@ export function CommentThread({
   currentUserId,
   onChanged,
   highlightCommentId,
+  isPostOwner,
 }: {
   comments: CommentNode[];
   currentUserId: number;
   onChanged: () => void;
   /** Comment id to scroll to and briefly highlight, e.g. from a notification's ?comment= link. */
   highlightCommentId?: number | null;
+  /** Whether the current viewer owns the post - lets them delete (moderate)
+   *  any comment on it, not just their own. See CommentItem's canDelete. */
+  isPostOwner?: boolean;
 }) {
   const tree = useMemo(() => buildTree(comments), [comments]);
   if (tree.length === 0) return null;
@@ -278,6 +287,7 @@ export function CommentThread({
           currentUserId={currentUserId}
           onChanged={onChanged}
           highlightCommentId={highlightCommentId}
+          isPostOwner={isPostOwner}
         />
       ))}
     </div>
