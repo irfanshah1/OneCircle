@@ -14,7 +14,6 @@ import { MessageBubble, type ChatMessage } from './MessageBubble';
 import { MessageComposer } from './MessageComposer';
 import { ForwardModal } from './ForwardModal';
 import { ChatDetailsPanel, CHAT_THEMES } from './ChatDetailsPanel';
-import { ChatOptionsMenu } from './ChatOptionsMenu';
 
 interface ConversationDetail {
   id: string;
@@ -472,9 +471,6 @@ export function ChatWindow({ conversationId }: { conversationId: string }) {
           </div>
         </div>
         <div className="flex items-center gap-1 relative shrink-0">
-          {/* Sits opposite the avatar/title, parallel to Info: active
-              status + blocked-accounts management without leaving Messages. */}
-          {me?.id && <ChatOptionsMenu myUserId={me.id} />}
           <button
             className="oc-btn-ghost p-2 rounded-full"
             onClick={() => setDetailsOpen((v) => !v)}

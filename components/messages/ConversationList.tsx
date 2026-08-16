@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { Search, Pin, PinOff, BellOff, Archive, ArchiveRestore, ChevronLeft, MoreHorizontal, Check, Trash2 } from 'lucide-react';
 import { chatFetch } from '@/lib/chatDevice';
+import { ChatOptionsMenu } from './ChatOptionsMenu';
 import { isOnline, useActiveStatusPolling } from '@/lib/activeStatus';
 import { onConversationsChanged, notifyConversationsChanged } from '@/lib/chatEvents';
 
@@ -55,10 +56,14 @@ export function ConversationList({
   activeId,
   onlyArchived = false,
   belowBranding,
+  myUserId,
 }: {
   activeId?: string;
   onlyArchived?: boolean;
   belowBranding?: React.ReactNode;
+  /** Renders the account-wide "..." options menu (active status + blocked
+   *  users) next to the OneChat title when provided - see ChatOptionsMenu. */
+  myUserId?: number;
 }) {
   const [tab, setTab] = useState<'chats' | 'requests'>('chats');
   // Archived chats live as a sub-section of Requests (tab === 'requests'),
@@ -251,7 +256,14 @@ export function ConversationList({
   return (
     <div className="flex flex-col h-full min-h-0" style={{ borderRight: '1px solid var(--oc-line)' }}>
       <div className="p-4 pb-2">
-        <h1 className="font-display font-bold text-xl mb-3" style={{ color: 'var(--oc-ink)' }}>OneChat</h1>
+        <div className="flex items-center justify-between mb-3">
+          <h1 className="font-display font-bold text-xl" style={{ color: 'var(--oc-ink)' }}>OneChat</h1>
+          {/* Account-wide chat settings (active status + blocked users) -
+              not tied to whichever conversation happens to be open, so it
+              lives here opposite the OneChat title instead of in the
+              per-conversation ChatWindow header. */}
+          {myUserId != null && <ChatOptionsMenu myUserId={myUserId} />}
+        </div>
         <div className="relative mb-3">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 oc-muted" />
           <input
