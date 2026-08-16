@@ -118,7 +118,7 @@ export function PinGate({ children }: { children: React.ReactNode }) {
         </h2>
         <p className="text-sm oc-muted mb-5">
           {isSetup
-            ? 'Set a 6-digit PIN to protect your messages. This device will stay unlocked for 7 days.'
+            ? 'Set a 6-digit PIN to protect your messages. This device will stay unlocked until you log out.'
             : "This is a new device or your 7-day unlock expired. Enter your PIN to continue."}
         </p>
 
