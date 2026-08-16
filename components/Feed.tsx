@@ -10,7 +10,6 @@ import { Sidebar } from './Sidebar';
 import { RightSidebar } from './RightSidebar';
 import { FeedSkeleton } from './skeletons/FeedSkeleton';
 import { useRouter } from 'next/navigation';
-import { PostComposer } from './PostComposer';
 import { useInfiniteFeed, useLoadMoreSentinel } from '@/hooks/useInfiniteFeed';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -129,10 +128,6 @@ export function Feed({ initialPosts }: { initialPosts?: any[] } = {}) {
     router.push('/login');
   };
 
-  const handlePostCreated = () => {
-    queryClient.invalidateQueries({ queryKey: FEED_QUERY_KEY });
-  };
-
   if (authLoading || (isLoading && posts.length === 0) || !user) {
     return <FeedSkeleton user={user} onLogout={handleLogout} />;
   }
@@ -147,7 +142,6 @@ export function Feed({ initialPosts }: { initialPosts?: any[] } = {}) {
         <div className="flex-1 min-w-0 max-w-3xl mx-auto lg:mx-0">
           <StoriesTray user={user} />
           <PeopleYouMayKnow />
-          <PostComposer user={user} onCreated={handlePostCreated} />
 
           {error && (
             <div className="oc-card mb-4 p-3 text-sm" style={{ color: 'var(--oc-danger)' }}>
