@@ -35,9 +35,16 @@ export function audienceLabel(a: AudienceValue | Audience) {
 export function AudienceSelector({
   value,
   onChange,
+  disablePublic,
 }: {
   value: AudienceValue;
   onChange: (v: AudienceValue) => void;
+  /** Locked profiles can't post/story Public - grays out that option and
+   *  auto-downgrades an incoming 'public' value to 'friends' so a stale
+   *  default never sits selected-but-unusable. Server-side enforcement
+   *  lives in lib/privacy.ts (clampAudienceForLockedUser) regardless of
+   *  this prop, so this is purely a UI affordance. */
+  disablePublic?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState<Audience | null>(null); // which mode is open in the friend picker
@@ -47,6 +54,17 @@ export function AudienceSelector({
   const [selectedLists, setSelectedLists] = useState<Set<number>>(new Set(value.listIds));
 
   const current = OPTIONS.find((o) => o.value === value.visibility) || OPTIONS[0];
+
+  // If the profile is locked after 'public' was already selected (e.g. the
+  // default audience loaded before the /api/auth/me isLocked check
+  // resolved), fall back to Friends rather than leaving a disabled option
+  // selected. Backend still clamps this independently on submit.
+  useEffect(() => {
+    if (disablePublic && value.visibility === 'public') {
+      onChange({ visibility: 'friends', userIds: [], listIds: [] });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [disablePublic]);
 
   useEffect(() => {
     if (!picking) return;
@@ -61,6 +79,7 @@ export function AudienceSelector({
   }, [picking]);
 
   const choose = (opt: Audience) => {
+    if (opt === 'public' && disablePublic) return;
     if (opt === 'specific' || opt === 'except') {
       setPicking(opt);
       setOpen(false);
@@ -94,20 +113,29 @@ export function AudienceSelector({
 
       {open && (
         <div className="absolute z-20 mt-1 w-64 bg-white border border-gray-200 rounded-lg shadow-lg py-1">
-          {OPTIONS.map((o) => (
-            <button
-              key={o.value}
-              type="button"
-              onClick={() => choose(o.value)}
-              className="w-full flex items-start gap-3 px-3 py-2 hover:bg-gray-100 text-left"
-            >
-              <span className="mt-0.5 text-gray-500">{o.icon}</span>
-              <span>
-                <span className="block font-medium text-gray-900">{o.label}</span>
-                <span className="block text-xs text-gray-500">{o.desc}</span>
-              </span>
-            </button>
-          ))}
+          {OPTIONS.map((o) => {
+            const locked = o.value === 'public' && disablePublic;
+            return (
+              <button
+                key={o.value}
+                type="button"
+                onClick={() => choose(o.value)}
+                disabled={locked}
+                title={locked ? 'Your profile is locked. Unlock it to post Public.' : undefined}
+                className={`w-full flex items-start gap-3 px-3 py-2 text-left ${
+                  locked ? 'opacity-40 cursor-not-allowed' : 'hover:bg-gray-100'
+                }`}
+              >
+                <span className="mt-0.5 text-gray-500">{locked ? <Lock size={16} /> : o.icon}</span>
+                <span>
+                  <span className="block font-medium text-gray-900">{o.label}</span>
+                  <span className="block text-xs text-gray-500">
+                    {locked ? 'Unlock your profile to post Public' : o.desc}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
           <button
             type="button"
             onClick={() => {
