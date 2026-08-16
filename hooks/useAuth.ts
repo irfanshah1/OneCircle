@@ -16,6 +16,8 @@ export interface User {
   twoFactorEnabled?: boolean;
   role?: 'user' | 'moderator' | 'admin';
   emailVerified?: boolean;
+  /** True when the profile is locked - Public is disabled for posts/stories. */
+  isLocked?: boolean;
 }
 
 // The session itself lives in an httpOnly cookie set by /api/auth/login,
