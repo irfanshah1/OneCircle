@@ -47,6 +47,7 @@ export default function MessagesLayout({ children }: { children: React.ReactNode
             <div className={activeId ? 'hidden md:block w-[360px] shrink-0 h-full min-h-0' : 'w-full md:w-[360px] shrink-0 h-full min-h-0'}>
               <ConversationList
                 activeId={activeId}
+                myUserId={user.id}
                 belowBranding={
                   <NotesTray
                     currentUserId={user.id}
