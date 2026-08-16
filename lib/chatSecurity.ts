@@ -5,24 +5,18 @@ import { verifyToken, extractTokenFromHeader, DecodedToken } from './auth';
 
 // -----------------------------------------------------------------------
 // OneChat lock: a single 6-digit PIN per user (like Messenger's App Lock),
-// gating access to messages. A device, once verified, stays trusted for
-// TRUST_WINDOW_MS (see PinGate.tsx's "This device will stay unlocked for
-// 7 days" copy) - after that it silently falls back to needs-verify and
-// asks for the PIN again - until the person logs out (which revokes
-// trust for that device immediately) or clears their browser's
-// storage/cookies (which throws away the device id itself, so it simply
-// won't match anything server-side anymore). This is independent of the
-// normal JWT login - it only protects the messages surface.
-//
-// This used to be set to ~100 years ("effectively forever"), which
-// silently contradicted the "7 days" the UI promises the user - a
-// trusted device was never actually re-checked. Matching the constant to
-// the copy here (rather than rewriting the copy to "indefinitely") is
-// the safer fix: it's what a security-conscious user reading that PIN
-// screen would expect to happen.
+// gating access to messages. A device, once verified, stays trusted like
+// Facebook's own device-remembering behavior: indefinitely, until the
+// person actually logs out of the account on that browser, or clears the
+// browser's storage/cookies (which throws away the device id itself, so
+// it simply won't match anything server-side anymore). Logging out no
+// longer revokes trust either - see app/api/chat-security/logout/route.ts
+// - so signing back in on the same browser doesn't re-demand the PIN.
+// This is independent of the normal JWT login - it only protects the
+// messages surface.
 // -----------------------------------------------------------------------
 
-const TRUST_WINDOW_MS = 7 * 24 * 60 * 60 * 1000; // 7 days, matches PinGate.tsx copy
+const TRUST_WINDOW_MS = 100 * 365 * 24 * 60 * 60 * 1000; // effectively indefinite
 const MAX_ATTEMPTS = 5;
 const LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
 

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { HEARTBEAT_INTERVAL_MS } from '@/lib/activeStatus';
-import { chatHeaders } from '@/lib/chatDevice';
 import { invalidateSWRCache } from '@/hooks/useSWRLite';
 
 export interface User {
@@ -203,11 +202,12 @@ export function useAuth() {
   };
 
   const logout = () => {
-    // Fire-and-forget, while the session cookie is still valid: clears the
-    // httpOnly session cookie itself, and separately revokes this device's
-    // chat-PIN trust so the next login on this browser needs the PIN again.
+    // Fire-and-forget: clears the httpOnly session cookie. Chat-PIN device
+    // trust is intentionally left alone - logging out shouldn't demand the
+    // PIN again on the next login from this same browser, matching
+    // Facebook's "remember this browser" behavior for its own device
+    // checks. See app/api/chat-security/logout/route.ts.
     fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
-    fetch('/api/chat-security/logout', { method: 'POST', headers: chatHeaders() }).catch(() => {});
     setUser(null);
     localStorage.removeItem('user');
     localStorage.removeItem('token');

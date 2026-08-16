@@ -13,7 +13,14 @@ const JWT_SECRET = process.env.JWT_SECRET || 'default-secret-change-me';
 // and re-exposes it to route handlers as a normal Authorization header, so
 // nothing below this file needs to change.
 export const SESSION_COOKIE = 'oc_session';
-const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60; // 7 days, matches the JWT's own expiry
+// Facebook-style persistent login: a session survives closing the browser
+// and lasts until the person actually logs out (or the browser's own
+// cookie storage is cleared). 400 days is the practical ceiling here -
+// Chrome silently caps any cookie's Max-Age at 400 days and clamps longer
+// values down to it, so setting something like "10 years" wouldn't do
+// anything a browser actually honors; 400 days is effectively "forever,
+// re-upped on every fresh login" for a person who's still using the app.
+const SESSION_MAX_AGE_SECONDS = 400 * 24 * 60 * 60; // ~400 days, matches the JWT's own expiry
 
 // Device binding: `oc_session` alone must NOT be enough to log in from a
 // different browser (that's exactly what copying the cookie into a fresh
@@ -119,7 +126,7 @@ export function generateToken(
   return jwt.sign(
     { id: userId, email, username, dsh: deviceSecretHash, role, ev: emailVerified },
     JWT_SECRET,
-    { expiresIn: '7d' }
+    { expiresIn: '400d' }
   );
 }
 
