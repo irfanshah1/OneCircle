@@ -5,6 +5,7 @@ import { saveAudience, getAudience, canViewPost, AudienceType } from '@/lib/audi
 import { notifyMentions, notifyCircleMentions, notifyTaggedUsers } from '@/lib/notifications';
 import { invalidateFeedCaches } from '@/lib/feedQueries';
 import { resolvePostId, ensurePostPublicId } from '@/lib/posts';
+import { clampAudienceForLockedUser } from '@/lib/privacy';
 
 const VALID_VISIBILITY: AudienceType[] = ['public', 'friends', 'only_me', 'specific', 'except'];
 
@@ -118,6 +119,8 @@ export async function PATCH(request: NextRequest, props: { params: Promise<{ id:
     let privacy: AudienceType | undefined;
     if (body.privacy && VALID_VISIBILITY.includes(body.privacy)) {
       privacy = body.privacy;
+      const author = await queryOne('SELECT is_private FROM users WHERE id = ?', [decoded.id]);
+      privacy = clampAudienceForLockedUser(!!author?.is_private, privacy);
       updates.push('visibility = ?');
       values.push(privacy);
       if (

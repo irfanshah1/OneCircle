@@ -3,6 +3,7 @@ import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 import { notifyMentions, notifyCircleMentions, notifyTaggedUsers, createNotification } from '@/lib/notifications';
 import { saveAudience, canViewPost, AudienceType } from '@/lib/audience';
+import { clampAudienceForLockedUser } from '@/lib/privacy';
 import { getGlobalFeed, invalidateFeedCaches } from '@/lib/feedQueries';
 import { decodeCursor, clampLimit } from '@/lib/pagination';
 import { generatePostPublicId } from '@/lib/posts';
@@ -53,6 +54,12 @@ export async function POST(request: NextRequest) {
       taggedUserIds,
     } = body;
     let privacy: AudienceType = VALID_VISIBILITY.includes(body.privacy) ? body.privacy : 'public';
+
+    // Locked accounts can't post Public - clamp regardless of what the
+    // client sent (the composer already disables the option, but this is
+    // the enforcement layer that actually matters).
+    const author = await queryOne('SELECT is_private FROM users WHERE id = ?', [decoded.id]);
+    privacy = clampAudienceForLockedUser(!!author?.is_private, privacy);
 
     // --- Share flow: create a lightweight "share" post pointing at the original ---
     if (sharePostId) {
