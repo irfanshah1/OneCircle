@@ -214,7 +214,7 @@ export default function FriendsPage() {
   };
 
   if (authLoading || !user) {
-    return <FriendsSkeleton />;
+    return <FriendsSkeleton user={user} onLogout={() => { logout(); router.push('/login'); }} />;
   }
 
   return (

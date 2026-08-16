@@ -120,7 +120,7 @@ export default function NotificationsPage() {
   const unreadCount = items.filter((n) => !n.is_read).length;
 
   if (authLoading || !user) {
-    return <NotificationsSkeleton />;
+    return <NotificationsSkeleton user={user} onLogout={() => { logout(); router.push('/login'); }} />;
   }
 
   return (
