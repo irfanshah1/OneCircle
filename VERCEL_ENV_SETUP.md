@@ -16,7 +16,7 @@ DB_PASSWORD = AVNS_GCg1_cM6RIl2io7CAjW
 DB_NAME = defaultdb
 DB_PORT = 25135
 JWT_SECRET = onecircle_super_secret_jwt_key_2026_change_this_in_production
-NEXT_PUBLIC_API_URL = https://onecircle-mu.vercel.app/
+NEXT_PUBLIC_API_URL = https://www.onecircle.dev
 ```
 
 5. Click "Save"
