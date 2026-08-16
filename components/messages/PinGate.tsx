@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Lock, ShieldCheck } from 'lucide-react';
-import { chatFetch } from '@/lib/chatDevice';
+import { chatFetch, markChatUnlocked } from '@/lib/chatDevice';
 
 type Status = 'checking' | 'unlocked' | 'needs-setup' | 'needs-verify';
 
@@ -39,7 +39,7 @@ export function PinGate({ children }: { children: React.ReactNode }) {
     }
     const data = await res.json();
     if (!data.hasPin) setStatus(skipSetup ? 'unlocked' : 'needs-setup');
-    else if (data.deviceTrusted) setStatus('unlocked');
+    else if (data.deviceTrusted) { setStatus('unlocked'); markChatUnlocked(); }
     else setStatus('needs-verify');
   };
 
@@ -64,6 +64,7 @@ export function PinGate({ children }: { children: React.ReactNode }) {
         return;
       }
       setStatus('unlocked');
+      markChatUnlocked();
     } finally {
       setBusy(false);
     }
@@ -85,6 +86,7 @@ export function PinGate({ children }: { children: React.ReactNode }) {
         return;
       }
       setStatus('unlocked');
+      markChatUnlocked();
     } finally {
       setBusy(false);
     }
@@ -145,6 +147,7 @@ export function PinGate({ children }: { children: React.ReactNode }) {
               onClick={() => {
                 setSkipSetup(true);
                 setStatus('unlocked');
+                markChatUnlocked();
               }}
             >
               Skip for now

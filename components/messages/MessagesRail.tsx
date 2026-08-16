@@ -9,7 +9,7 @@ import { AccountMenu } from '@/components/AccountMenu';
 import { NotificationBell } from '@/components/NotificationBell';
 import { useActiveStatusPolling } from '@/lib/activeStatus';
 import { onConversationsChanged } from '@/lib/chatEvents';
-import { chatFetch } from '@/lib/chatDevice';
+import { chatFetch, isChatLocked, onChatLockChanged } from '@/lib/chatDevice';
 
 interface MessagesRailProps {
   user: User;
@@ -39,6 +39,11 @@ export function MessagesRail({ user, onLogout }: MessagesRailProps) {
     } catch {
       // Badge counts are a nice-to-have; ignore failures silently.
     }
+    if (isChatLocked()) {
+      // Same reasoning as Header.tsx: don't poll a request that's
+      // guaranteed to 428 while OneChat is PIN-locked on this device.
+      return;
+    }
     try {
       // Guarded by requireChatAccess, which needs the X-Device-Id header
       // to recognize this device as trusted - a bare fetch() here always
@@ -56,6 +61,7 @@ export function MessagesRail({ user, onLogout }: MessagesRailProps) {
 
   useActiveStatusPolling(fetchBadgeCounts);
   useEffect(() => onConversationsChanged(fetchBadgeCounts), [fetchBadgeCounts]);
+  useEffect(() => onChatLockChanged((locked) => { if (!locked) fetchBadgeCounts(); }), [fetchBadgeCounts]);
 
   const item = (href: string, label: string, Icon: any, opts?: { active?: boolean; badge?: number; filled?: boolean }) => {
     const active = opts?.active ?? pathname === href;
