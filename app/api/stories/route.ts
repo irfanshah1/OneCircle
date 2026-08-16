@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, queryOne } from '@/lib/db';
 import { verifyToken, extractTokenFromHeader } from '@/lib/auth';
 import { notifyFriendsOfNewStory } from '@/lib/notifications';
+import { clampAudienceForLockedUser } from '@/lib/privacy';
 import { canViewStory, saveStoryAudience, storyVisibilitySqlForViewer, type StoryAudienceType } from '@/lib/storyAudience';
 import { generateStoryPublicId, ensureStoryPublicId } from '@/lib/storyId';
 
@@ -139,9 +140,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Media is required' }, { status: 400 });
     }
 
-    const resolvedVisibility: StoryAudienceType = VALID_VISIBILITY.includes(visibility)
+    let resolvedVisibility: StoryAudienceType = VALID_VISIBILITY.includes(visibility)
       ? visibility
       : 'friends';
+
+    // Locked accounts can't story Public - same enforcement as posts.
+    const author = await queryOne('SELECT is_private FROM users WHERE id = ?', [decoded.id]);
+    resolvedVisibility = clampAudienceForLockedUser(!!author?.is_private, resolvedVisibility);
 
     let publicId = generateStoryPublicId();
     let result;
