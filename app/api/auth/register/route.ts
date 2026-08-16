@@ -20,8 +20,7 @@ import {
 } from '@/lib/signupChecks';
 import { checkNameWithAI } from '@/lib/aiNameCheck';
 import { checkPasswordStrength } from '@/lib/passwordPolicy';
-
-const APP_URL = process.env.APP_URL || 'https://www.onecircle.dev';
+import { APP_URL } from '@/lib/appUrl';
 
 const USERNAME_RE = /^[a-zA-Z0-9._]{3,30}$/;
 const GENDER_VALUES = ['female', 'male', 'custom', 'prefer_not_to_say'];
