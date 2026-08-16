@@ -134,7 +134,7 @@ export function Feed({ initialPosts }: { initialPosts?: any[] } = {}) {
   };
 
   if (authLoading || (isLoading && posts.length === 0) || !user) {
-    return <FeedSkeleton />;
+    return <FeedSkeleton user={user} onLogout={handleLogout} />;
   }
 
   return (
