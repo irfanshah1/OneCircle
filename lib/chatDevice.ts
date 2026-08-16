@@ -43,5 +43,51 @@ export async function chatFetch(input: string, init?: RequestInit): Promise<{ re
     ...init,
     headers: { ...chatHeaders(), ...(init?.headers || {}) },
   });
-  return { res, pinRequired: res.status === 428 };
+  const pinRequired = res.status === 428;
+  // Remember this across every chat-surface caller (Header, MessagesRail,
+  // PinGate, ...) so background pollers - unread-count in particular -
+  // can stop hammering the API with requests that are guaranteed to keep
+  // 428ing every 5s until the person actually unlocks OneChat. See
+  // isChatLocked()/onChatLockChanged() below.
+  setChatLocked(pinRequired);
+  return { res, pinRequired };
+}
+
+// -----------------------------------------------------------------------
+// Shared "is OneChat currently PIN-locked" flag + tiny event bus.
+//
+// Background pollers (Header's and MessagesRail's unread-count badge
+// fetch) used to call chatFetch on a blind 5s timer with no idea whether
+// the device was PIN-locked, so once a device's 7-day trust window
+// expired they'd retry a request that was guaranteed to 428 forever,
+// every 5 seconds, on every page, logging a failed network request each
+// time - pure noise and wasted round trips until the person happened to
+// open /messages and clear the PinGate. Pollers now skip the request
+// entirely while locked, and PinGate calls markChatUnlocked() the moment
+// the person clears the gate so any paused poller resumes immediately
+// instead of waiting for its next tick.
+// -----------------------------------------------------------------------
+let chatLocked = false;
+const lockListeners = new Set<(locked: boolean) => void>();
+
+function setChatLocked(locked: boolean): void {
+  if (locked === chatLocked) return;
+  chatLocked = locked;
+  lockListeners.forEach((fn) => fn(chatLocked));
+}
+
+export function isChatLocked(): boolean {
+  return chatLocked;
+}
+
+/** Called by PinGate once status/verify/setup confirms the device is
+ *  unlocked, so paused pollers don't have to wait out their own interval. */
+export function markChatUnlocked(): void {
+  setChatLocked(false);
+}
+
+/** Subscribe to lock/unlock transitions. Returns an unsubscribe function. */
+export function onChatLockChanged(fn: (locked: boolean) => void): () => void {
+  lockListeners.add(fn);
+  return () => lockListeners.delete(fn);
 }
