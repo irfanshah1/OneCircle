@@ -16,7 +16,8 @@ export async function GET(request: NextRequest) {
     const user = await queryOne(
       `SELECT id, username, display_name, email, avatar_url, avatar_position_x,
               avatar_position_y, bio, is_verified, two_factor_enabled, role,
-              email_verified_at, messaging_restricted_until, default_story_privacy
+              email_verified_at, messaging_restricted_until, default_story_privacy,
+              is_private
        FROM users WHERE id = ?`,
       [decoded.id]
     );
@@ -47,6 +48,9 @@ export async function GET(request: NextRequest) {
         // finding out when a send silently fails.
         messagingRestrictedUntil: restrictedUntil,
         defaultStoryPrivacy: user.default_story_privacy || 'friends',
+        // Locked profile: Public is disabled for posts/stories, same as
+        // the "You've locked your profile" dialog on Facebook.
+        isLocked: !!user.is_private,
       },
     });
   } catch (error: any) {
