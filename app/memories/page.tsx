@@ -138,7 +138,7 @@ export default function MemoriesPage() {
   }, [user]);
 
   if (authLoading || !user) {
-    return <MemoriesSkeleton />;
+    return <MemoriesSkeleton user={user} onLogout={() => { logout(); router.push('/login'); }} />;
   }
 
   return (

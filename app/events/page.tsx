@@ -126,7 +126,7 @@ export default function EventsPage() {
   };
 
   if (authLoading || !user) {
-    return <EventsSkeleton />;
+    return <EventsSkeleton user={user} onLogout={() => { logout(); router.push('/login'); }} />;
   }
 
   return (
