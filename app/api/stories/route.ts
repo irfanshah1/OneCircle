@@ -17,18 +17,21 @@ export async function GET(request: NextRequest) {
     // prefiltered by storyVisibilitySqlForViewer (public/friends/own),
     // with 'specific'/'except' rows passed through for a per-row check
     // below, same two-stage pattern the posts feed uses.
+    //
+    // viewed_by_me/my_reaction are deliberately NOT correlated subqueries
+    // in the SELECT list here - that shape (EXISTS(...)/scalar subquery
+    // per row) is exactly the pattern lib/feedQueries.ts avoids for posts,
+    // because Aiven's managed MySQL can fail prepared-statement execution
+    // on it. Batched separately below instead, same as reaction_counts in
+    // attachMediaAndShares().
     const rows = (await query(
       `SELECT s.id, s.public_id, s.user_id, s.media_url, s.caption, s.visibility, s.view_count, s.expires_at,
-              s.created_at, u.username, u.display_name, u.avatar_url,
-              EXISTS(
-                SELECT 1 FROM story_views sv WHERE sv.story_id = s.id AND sv.user_id = ?
-              ) AS viewed_by_me,
-              (SELECT r.type FROM reactions r WHERE r.story_id = s.id AND r.user_id = ?) AS my_reaction
+              s.created_at, u.username, u.display_name, u.avatar_url
        FROM stories s
        JOIN users u ON s.user_id = u.id
        WHERE s.expires_at > NOW() AND ${where}
        ORDER BY s.created_at DESC`,
-      [viewerId, viewerId, ...params]
+      [...params]
     )) as any[];
 
     const visible: any[] = [];
@@ -39,6 +42,35 @@ export async function GET(request: NextRequest) {
       // Legacy rows created before the public_id migration - backfill lazily.
       if (!s.public_id) s.public_id = await ensureStoryPublicId(s.id);
       visible.push(s);
+    }
+
+    // Batched viewed-by-me / my-reaction lookups for the visible page,
+    // instead of a correlated subquery per row (see comment above).
+    if (visible.length && viewerId) {
+      const ids = visible.map((s) => s.id);
+      const placeholders = ids.map(() => '?').join(',');
+      const [viewedRows, reactionRows] = await Promise.all([
+        query(
+          `SELECT story_id FROM story_views WHERE user_id = ? AND story_id IN (${placeholders})`,
+          [viewerId, ...ids]
+        ) as Promise<any[]>,
+        query(
+          `SELECT story_id, type FROM reactions WHERE user_id = ? AND story_id IN (${placeholders})`,
+          [viewerId, ...ids]
+        ) as Promise<any[]>,
+      ]);
+      const viewedSet = new Set(viewedRows.map((r) => r.story_id));
+      const reactionByStory: Record<number, string> = {};
+      for (const r of reactionRows) reactionByStory[r.story_id] = r.type;
+      for (const s of visible) {
+        s.viewed_by_me = viewedSet.has(s.id);
+        s.my_reaction = reactionByStory[s.id] || null;
+      }
+    } else {
+      for (const s of visible) {
+        s.viewed_by_me = false;
+        s.my_reaction = null;
+      }
     }
 
     // Group into one "tray item" per user (matches the old story-tray.php partial)
