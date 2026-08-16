@@ -12,8 +12,7 @@ import {
 } from '@/lib/emailVerifications';
 import { sendMail } from '@/lib/mailer';
 import { verifyEmailEmail } from '@/lib/emailTemplates';
-
-const APP_URL = process.env.APP_URL || 'https://onecircle.dev';
+import { APP_URL } from '@/lib/appUrl';
 
 const REASON_MESSAGES: Record<string, string> = {
   not_found: 'This verification link is invalid. Please request a new one.',
